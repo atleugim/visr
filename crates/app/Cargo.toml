@@ -9,6 +9,7 @@ publish = false
 app-state.workspace = true
 config.workspace = true
 gpui.workspace = true
+gpui_platform.workspace = true
 hc-client.workspace = true
 hc-proto.workspace = true
 image.workspace = true

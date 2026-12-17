@@ -77,7 +77,7 @@ impl Workspace {
       && let Some(focused) = self.layout.focused()
       && let Some(pane) = self.panes.get(focused)
     {
-      pane.view.read(cx).focus(window);
+      pane.view.update(cx, |view, cx| view.focus(window, cx));
     }
   }
 

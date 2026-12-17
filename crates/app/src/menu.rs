@@ -1,7 +1,7 @@
 //! Quit and Settings as GPUI actions, so their keys work in every window, and the macOS app
 //! menu that shows them.
 
-use config::{Action, Keymap};
+use config::{Action, KeyPress, Keymap};
 use gpui::{App, KeyBinding, Menu, MenuItem, actions};
 
 use crate::workspace::open_settings;
@@ -29,18 +29,15 @@ pub(crate) fn bind(keys: &Keymap, cx: &mut App) {
   let press = keys
     .binding(Action::Quit)
     .expect("quit always has its platform key");
-  cx.bind_keys([KeyBinding::new(&input::gpui_keystroke(press), Quit, None)]);
+  cx.bind_keys([binding(press, Quit, cx)]);
   // The menu is set after the bindings because it reads the shortcuts from them.
   if cfg!(target_os = "macos") {
     if let Some(press) = keys.binding(Action::OpenSettings) {
-      cx.bind_keys([KeyBinding::new(
-        &input::gpui_keystroke(press),
-        OpenSettings,
-        None,
-      )]);
+      cx.bind_keys([binding(press, OpenSettings, cx)]);
     }
     cx.set_menus(vec![Menu {
       name: "Visr".into(),
+      disabled: false,
       items: vec![
         MenuItem::action("About Visr", About),
         MenuItem::separator(),
@@ -50,4 +47,11 @@ pub(crate) fn bind(keys: &Keymap, cx: &mut App) {
       ],
     }]);
   }
+}
+
+/// `press` as a GPUI binding for `action`. The config only accepts keys GPUI can parse.
+fn binding(press: &KeyPress, action: impl gpui::Action, cx: &App) -> KeyBinding {
+  let keystroke = input::gpui_keystroke(press);
+  KeyBinding::load(&keystroke, Box::new(action), None, false, None, cx)
+    .expect("the config only accepts keys GPUI can parse")
 }

@@ -25,7 +25,7 @@ use std::borrow::Cow;
 use config::{Config, LoadedTheme};
 use connection::Connection;
 use gpui::{
-  App, Application, Bounds, SharedString, TitlebarOptions, WindowAppearance, WindowBounds,
+  App, Bounds, SharedString, Task, TitlebarOptions, WindowAppearance, WindowBounds, WindowHandle,
   WindowOptions, point, prelude::*, px, size,
 };
 use setup::{Launch, Setup};
@@ -56,7 +56,7 @@ fn main() {
     Err(error) => (Config::defaults(), Some(error.to_string())),
   };
 
-  Application::new()
+  gpui_platform::application()
     .with_assets(assets::Assets)
     .run(move |cx: &mut App| {
       let fonts = FONTS.iter().map(|font| Cow::Borrowed(*font)).collect();
@@ -66,7 +66,7 @@ fn main() {
       menu::install(&config.keys, cx);
       #[cfg(target_os = "macos")]
       dock::show_icon_outside_bundle();
-      cx.on_window_closed(|cx| {
+      cx.on_window_closed(|cx, _| {
         if cx.windows().is_empty() {
           cx.quit();
         }
@@ -93,9 +93,9 @@ fn main() {
         }),
         ..Default::default()
       };
-      let opened = match connection {
-        Ok(connection) => cx
-          .open_window(options, |window, cx| {
+      match connection {
+        Ok(connection) => expect_opened(
+          cx.open_window(options, move |window, cx| {
             cx.new(|cx| {
               Workspace::new(
                 connection,
@@ -107,8 +107,9 @@ fn main() {
                 cx,
               )
             })
-          })
-          .map(|_| ()),
+          }),
+          cx,
+        ),
         // Missing or out of date, herdr-core is something Visr can install.
         Err(error) => match setup::reason(&error) {
           Some(reason) => {
@@ -118,21 +119,36 @@ fn main() {
               config_error,
               theme_notice,
             };
-            cx.open_window(options, |window, cx| {
-              cx.new(|cx| Setup::new(reason, launch, window, cx))
-            })
-            .map(|_| ())
+            expect_opened(
+              cx.open_window(options, move |window, cx| {
+                cx.new(|cx| Setup::new(reason, launch, window, cx))
+              }),
+              cx,
+            );
           }
           None => {
             let message = startup_message(&error);
-            cx.open_window(options, |_, cx| cx.new(|_| StartupError { message }))
-              .map(|_| ())
+            expect_opened(
+              cx.open_window(options, move |_, cx| cx.new(|_| StartupError { message })),
+              cx,
+            );
           }
         },
-      };
-      opened.expect("open the window");
+      }
       cx.activate(true);
     });
+}
+
+/// Waits for the first window, which GPUI opens on the next tick, and stops the app when it can't
+/// be opened, as there is nothing else to show. Detached: nothing owns the app's first window.
+fn expect_opened<V: 'static, E: std::fmt::Debug + 'static>(
+  opened: Task<Result<WindowHandle<V>, E>>,
+  cx: &App,
+) {
+  cx.spawn(async move |_| {
+    opened.await.expect("open the window");
+  })
+  .detach();
 }
 
 /// Which built-in theme the system appearance asks for when `config.toml` names none.

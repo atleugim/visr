@@ -1,6 +1,6 @@
 //! The buttons under the panes, for the active terminal, and the menu that opens from them.
 
-use gpui::Corner;
+use gpui::Anchor;
 
 use super::*;
 
@@ -250,7 +250,7 @@ impl Workspace {
     Some(deferred(
       anchored()
         .position(menu.position)
-        .anchor(Corner::BottomRight)
+        .anchor(Anchor::BottomRight)
         .snap_to_window()
         .child(div().opacity(menu.shown.value(now)).child(panel)),
     ))

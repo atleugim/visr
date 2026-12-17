@@ -10,7 +10,8 @@ license = "GPL-3.0-or-later"
 [workspace.dependencies]
 app-state = { path = "crates/app-state" }
 config = { path = "crates/config" }
-gpui = "0.2.2"
+gpui = "0.3.0"
+gpui_platform = { version = "0.3.0", features = ["font-kit"] }
 image = "0.25.10"
 hc-client = { path = "crates/hc-client" }
 hc-proto = { path = "crates/hc-proto" }

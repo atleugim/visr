@@ -7,7 +7,7 @@ use std::time::Duration;
 use gpui::{
   App, Bounds, ClipboardItem, Context, ElementInputHandler, EntityInputHandler, EventEmitter,
   FocusHandle, Font, FontStyle, FontWeight, Global, Hsla, KeyDownEvent, Modifiers, MouseButton,
-  MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Rgba, ScrollWheelEvent, StyledText,
+  MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Rgba, ScrollEvent, StyledText,
   Subscription, Task, TextRun, UTF16Selection, UnderlineStyle, Window, canvas, div, fill, font,
   point, prelude::*, px, size,
 };
@@ -253,8 +253,8 @@ impl TerminalView {
     }
   }
 
-  pub(crate) fn focus(&self, window: &mut Window) {
-    self.focus_handle.focus(window);
+  pub(crate) fn focus(&self, window: &mut Window, cx: &mut App) {
+    self.focus_handle.focus(window, cx);
   }
 
   pub(crate) fn cell_size(&self) -> (f32, f32) {
@@ -352,7 +352,7 @@ impl TerminalView {
   }
 
   fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-    self.focus_handle.focus(window);
+    self.focus_handle.focus(window, cx);
     cx.emit(PaneFocused);
     let button = match event.button {
       MouseButton::Left => Button::Left,
@@ -406,12 +406,7 @@ impl TerminalView {
     cx.notify();
   }
 
-  fn on_scroll_wheel(
-    &mut self,
-    event: &ScrollWheelEvent,
-    _window: &mut Window,
-    cx: &mut Context<Self>,
-  ) {
+  fn on_scroll_wheel(&mut self, event: &ScrollEvent, _window: &mut Window, cx: &mut Context<Self>) {
     let delta = event.delta.pixel_delta(self.line_height).y / px(1.0);
     let lines = self.wheel.lines(delta, self.line_height / px(1.0));
     if lines == 0 {
@@ -682,7 +677,7 @@ impl Render for TerminalView {
       .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
       .on_mouse_up(MouseButton::Middle, cx.listener(Self::on_mouse_up))
       .on_mouse_up(MouseButton::Right, cx.listener(Self::on_mouse_up))
-      .on_scroll_wheel(cx.listener(Self::on_scroll_wheel))
+      .on_scroll(cx.listener(Self::on_scroll_wheel))
       .relative()
       .size_full()
       .overflow_hidden()

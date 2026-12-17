@@ -6,7 +6,7 @@ use std::cell::Cell;
 
 use gpui::{
   FontWeight, Global, PromptButton, PromptLevel, TitlebarOptions, WindowBounds, WindowHandle,
-  WindowKind, WindowOptions, size,
+  WindowOptions, size,
 };
 use theme::Rgba;
 use ui::color_picker::parse_hex_input;
@@ -154,24 +154,23 @@ pub(crate) fn open_settings(cx: &mut App) {
       appears_transparent: cfg!(target_os = "macos"),
       traffic_light_position: Some(point(px(TRAFFIC_LIGHTS_LEFT), px(TRAFFIC_LIGHTS_TOP))),
     }),
-    kind: WindowKind::Floating,
     is_minimizable: false,
     window_min_size: Some(size(px(MIN_WIDTH), px(MIN_HEIGHT))),
     ..Default::default()
   };
-  let opened = cx.open_window(options, |window, cx| {
+  // GPUI opens the window on the next tick, so it is recorded and kept above the main one as it is
+  // built. Nothing waits for the open, and a failed one leaves the running app as it was.
+  cx.open_window(options, move |window, cx| {
+    if let Some(handle) = window.window_handle().downcast::<Settings>() {
+      cx.set_global(SettingsWindow(handle));
+    }
+    let parent = workspace.update(cx, |_, window, _| NativeWindow::of(window));
+    if let (Some(child), Ok(Some(parent))) = (NativeWindow::of(window), parent) {
+      keep_above(child, parent);
+    }
     cx.new(|cx| Settings::new(workspace, &entity, window, cx))
-  });
-  // A failed open leaves the running app as it was.
-  let Ok(handle) = opened else {
-    return;
-  };
-  let parent = workspace.update(cx, |_, window, _| NativeWindow::of(window));
-  let child = handle.update(cx, |_, window, _| NativeWindow::of(window));
-  if let (Ok(Some(child)), Ok(Some(parent))) = (child, parent) {
-    keep_above(child, parent);
-  }
-  cx.set_global(SettingsWindow(handle));
+  })
+  .detach();
 }
 
 impl Settings {
@@ -182,7 +181,7 @@ impl Settings {
     cx: &mut Context<Self>,
   ) -> Self {
     let focus = cx.focus_handle();
-    window.focus(&focus);
+    window.focus(&focus, cx);
     let changed = cx.observe(entity, |_, _, cx| cx.notify());
     let closed = cx.observe_release_in(entity, window, |_, _, window, _| window.remove_window());
     let choice = entity.read(cx).config.theme.clone();
@@ -364,7 +363,7 @@ impl Settings {
   pub(super) fn toggle_color(&mut self, role: Role, window: &mut Window, cx: &mut Context<Self>) {
     if self.editing.as_ref().is_some_and(|edit| edit.role == role) {
       self.editing = None;
-      window.focus(&self.handles.colors[role.index()]);
+      window.focus(&self.handles.colors[role.index()], cx);
       cx.notify();
       return;
     }
@@ -450,8 +449,8 @@ impl Settings {
     }
     match event.keystroke.key.as_str() {
       "escape" if !event.is_held => window.remove_window(),
-      "tab" if modifiers.shift => window.focus_prev(),
-      "tab" => window.focus_next(),
+      "tab" if modifiers.shift => window.focus_prev(cx),
+      "tab" => window.focus_next(cx),
       _ => return,
     }
     cx.stop_propagation();

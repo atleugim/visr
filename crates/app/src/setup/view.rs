@@ -556,7 +556,7 @@ impl Render for Setup {
     // Where Enter has something to do, the window takes the keyboard.
     if matches!(self.state, State::Ready(_) | State::Done) && !self.focus_handle.is_focused(window)
     {
-      window.focus(&self.focus_handle);
+      window.focus(&self.focus_handle, cx);
     }
     let colors = Colors::active(cx);
     let dim = colors.text_secondary;

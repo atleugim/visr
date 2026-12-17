@@ -79,7 +79,7 @@ impl Render for Workspace {
       && self.renaming.is_none()
       && !self.focus_handle.contains_focused(window, cx)
     {
-      window.focus(&self.focus_handle);
+      window.focus(&self.focus_handle, cx);
     }
     let config_error = self.config_error.as_ref().map(|error| {
       banner(

@@ -87,7 +87,7 @@ impl RenderOnce for Slider {
             .as_ref()
             .filter(|handle| !handle.is_focused(window))
           {
-            window.focus(handle);
+            window.focus(handle, cx);
           }
           let x = f32::from(position.x - bounds.origin.x);
           on_change(

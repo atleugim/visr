@@ -59,14 +59,15 @@ pub(crate) fn open(cx: &mut App) {
     ..Default::default()
   };
   let core_version = cx.try_global::<CoreVersion>().map(|core| core.0.clone());
-  let opened = cx.open_window(options, |window, cx| {
+  // GPUI opens the window on the next tick, so it is recorded as it is built. Nothing waits for
+  // the open, and a failed one leaves the running app as it was.
+  cx.open_window(options, |window, cx| {
+    if let Some(handle) = window.window_handle().downcast::<About>() {
+      cx.set_global(AboutWindow(handle));
+    }
     cx.new(|cx| About::new(core_version, window, cx))
-  });
-  // A failed open leaves the running app as it was.
-  let Ok(handle) = opened else {
-    return;
-  };
-  cx.set_global(AboutWindow(handle));
+  })
+  .detach();
 }
 
 /// The About window's content.
@@ -82,7 +83,7 @@ struct About {
 impl About {
   fn new(core_version: Option<SharedString>, window: &mut Window, cx: &mut Context<Self>) -> Self {
     let link_focus = cx.focus_handle().tab_stop(true);
-    window.focus(&link_focus);
+    window.focus(&link_focus, cx);
     let theme = cx.observe_global::<Colors>(|_, cx| cx.notify());
     Self {
       core_version,

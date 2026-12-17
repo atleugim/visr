@@ -575,7 +575,7 @@ impl Workspace {
     // template squeezed out of the tail could not be scrolled to.
     let tail = div()
       .relative()
-      .flex_grow()
+      .flex_grow(1.0)
       .flex_shrink_0()
       .min_h(px(ROW_HEIGHT))
       .flex()
