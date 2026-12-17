@@ -79,6 +79,14 @@ pub struct WindowLook {
   pub blur: bool,
 }
 
+impl WindowLook {
+  /// The terminals' opacity while the window is see-through. `None` for an opaque window, which
+  /// `opacity = 1` is as much as a missing `opacity`.
+  pub fn see_through(&self) -> Option<f32> {
+    self.opacity.filter(|opacity| *opacity < 1.0)
+  }
+}
+
 /// The `[window]` table as written.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -696,6 +704,18 @@ mod tests {
       }
     );
     assert!(config.messages.is_empty());
+  }
+
+  #[test]
+  fn only_an_opacity_below_one_is_see_through() {
+    let look = |opacity| WindowLook {
+      opacity,
+      blur: false,
+    };
+    assert_eq!(look(None).see_through(), None);
+    assert_eq!(look(Some(1.0)).see_through(), None);
+    assert_eq!(look(Some(0.6)).see_through(), Some(0.6));
+    assert_eq!(look(Some(0.0)).see_through(), Some(0.0));
   }
 
   #[test]

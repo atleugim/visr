@@ -105,7 +105,7 @@ impl Render for Workspace {
     // A see-through window paints the terminals' background once, behind everything, so a pane
     // shows at the terminals' opacity. The sidebar and side panel add a layer of the window's color
     // over it, which makes them always more opaque than the panes.
-    let see_through = self.see_through();
+    let see_through = self.config.window.see_through();
     let base = see_through.map_or(colors.surface, |opacity| {
       glass(hsla(TerminalColors::palette(cx).background), opacity)
     });
@@ -206,6 +206,9 @@ impl Render for Workspace {
           .child(self.sidebar_toggle(cx)),
       )
       .when(!self.entrance.done(now), |root| {
+        // The cover is the window's own background, so in a see-through window it is as
+        // see-through as the panes and they fade in from there, not from nothing. An opaque cover
+        // would flash a solid frame the window never shows otherwise.
         root.child(
           div()
             .absolute()

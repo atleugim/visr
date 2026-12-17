@@ -154,10 +154,11 @@ dim = 0.3
 
 The image is drawn only behind the terminals: each pane shows it cropped to cover the pane, with
 rounded corners like the pane's, and `dim` drawn over it. The gaps between panes keep the theme's
-colors. Each terminal's background is drawn at most 72%
-opaque, so the image shows through, or as opaque as `[window]`'s `opacity` when you set one. The sidebar, side panel, toolbar, menus and other popups keep
-their theme colors, exactly as without a wallpaper. Text colors are not changed, so choose `dim`
-for the contrast you need.
+colors, or the terminals' background over the desktop in a see-through window. Each terminal's
+background is drawn over the image at most 72% opaque, so the image shows through. In a
+see-through window it is drawn as opaque as `[window]`'s `opacity` instead. The sidebar, side
+panel, toolbar, menus and other popups keep their theme colors, exactly as without a wallpaper.
+Text colors are not changed, so choose `dim` for the contrast you need.
 
 ## See-through window
 
@@ -178,17 +179,18 @@ blur = true
 - `opacity` is the terminals' background. The sidebar and side panel are always more opaque:
   half way from it to fully opaque. Text stays fully opaque, and the gaps between panes take the
   terminals' background.
-- Over a wallpaper, `opacity` is how much of the image shows through the terminals.
-- An `opacity` outside `0` to `1` is clamped, and Visr tells you once. With `opacity = 1`, or
-  without it, `blur` has no effect.
+- Over a wallpaper, `opacity` is how opaque the terminals' background is over the image: the
+  lower it is, the more of the image shows.
+- `opacity = 1` is the same as leaving it out: the window is opaque, a wallpaper keeps its usual
+  72%, and `blur` has no effect.
+- An `opacity` outside `0` to `1` is clamped, and Visr tells you once.
 - On macOS the blur has a fixed radius of 20 points and keeps the theme's colors, through a private
   macOS call that other terminals use too; a later macOS could stop honoring it. Windows uses the
   system's blur.
 - Menus, popups and the Settings and About windows stay opaque.
+- A zoomed pane is drawn opaque, so the panes under it don't show through.
 - The Window section of Appearance in Settings sets both, as the Opacity slider and the Blur
-  switch. Without an explicit opacity, Settings shows the window as opaque even if the wallpaper
-  shows through the terminals. A zoomed pane has an opaque backing so other panes don't show
-  through it.
+  switch. Blur is disabled while the slider is at Opaque.
 
 ## Partial themes and errors
 

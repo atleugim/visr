@@ -18,6 +18,8 @@ const FOCUS_RING_WIDTH: f32 = 2.0;
 /// Opacity of the switch under the pointer, and while it is pressed.
 const HOVER_OPACITY: f32 = 0.9;
 const PRESSED_OPACITY: f32 = 0.7;
+/// Opacity of a disabled switch, which keeps its on and off colors so its value still reads.
+const DISABLED_OPACITY: f32 = 0.4;
 
 /// What the component calls with its new value.
 type ToggleHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
@@ -26,8 +28,8 @@ type ToggleHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 /// with the opposite of `on`. It holds no state: the caller passes the new value back in.
 ///
 /// Give it the caller-owned [`FocusHandle`] with [`Switch::track_focus`] to make it reachable from
-/// the keyboard: it shows a ring while focused. [`Switch::disabled`] shows it muted and ignores
-/// presses, for a setting that has no effect right now.
+/// the keyboard: it shows a ring while focused. [`Switch::disabled`] shows it faded, ignores
+/// presses and leaves the keyboard's tab order, for a setting that has no effect right now.
 #[derive(IntoElement)]
 pub struct Switch {
   id: ElementId,
@@ -66,15 +68,16 @@ impl Switch {
 impl RenderOnce for Switch {
   fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
     let colors = Colors::active(cx);
-    let focused = self
-      .focus_handle
+    let (on, disabled, on_toggle) = (self.on, self.disabled, self.on_toggle);
+    // A disabled switch takes no focus, so Tab never stops on a control that does nothing.
+    let focus_handle = self.focus_handle.filter(|_| !disabled);
+    let focused = focus_handle
       .as_ref()
       .is_some_and(|handle| handle.is_focused(window));
-    let (on, disabled, on_toggle) = (self.on, self.disabled, self.on_toggle);
-    let (track, knob) = match (on, disabled) {
-      (_, true) => (colors.surface_hover, colors.text_muted),
-      (true, false) => (colors.button_primary, colors.text),
-      (false, false) => (colors.surface_active, colors.text_secondary),
+    let (track, knob) = if on {
+      (colors.button_primary, colors.text)
+    } else {
+      (colors.surface_active, colors.text_secondary)
     };
     let ring = if focused {
       colors.border_focused
@@ -89,9 +92,7 @@ impl RenderOnce for Switch {
     // The hit target is a full row tall even though the pill is shorter.
     div()
       .id(self.id)
-      .when_some(self.focus_handle, |switch, handle| {
-        switch.track_focus(&handle)
-      })
+      .when_some(focus_handle, |switch, handle| switch.track_focus(&handle))
       .flex()
       .flex_none()
       .items_center()
@@ -116,6 +117,7 @@ impl RenderOnce for Switch {
               .bg(knob),
           ),
       )
+      .when(disabled, |switch| switch.opacity(DISABLED_OPACITY))
       .when(!disabled, |switch| {
         switch
           .cursor_pointer()

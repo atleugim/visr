@@ -192,6 +192,9 @@ pub(crate) struct Workspace {
   _appearance_write: Option<Task<()>>,
   /// The file picker and the copy of the image it returned.
   _appearance_choose: Option<Task<()>>,
+  /// The window background and blur last put on the window, so a slider drag that changes neither
+  /// makes no native call.
+  applied_look: Option<(gpui::WindowBackgroundAppearance, bool)>,
   /// The connection to the core dropped and a new one is being tried.
   reconnecting: bool,
   menu: Option<SidebarMenu>,
@@ -390,6 +393,7 @@ impl Workspace {
       _appearance_debounce: None,
       _appearance_write: None,
       _appearance_choose: None,
+      applied_look: None,
       reconnecting: false,
       menu: None,
       toolbar_menu: None,
@@ -442,18 +446,21 @@ impl Workspace {
     workspace
   }
 
-  /// The terminals' opacity while the window is see-through; `None` keeps it opaque.
-  fn see_through(&self) -> Option<f32> {
-    self.config.window.opacity.filter(|opacity| *opacity < 1.0)
-  }
-
   /// Puts the configured `[window]` look on the window: its background and, on macOS, the blur
-  /// radius of what shows through, which an opaque window has none of.
-  fn apply_window_look(&self, window: &Window) {
-    window.set_background_appearance(crate::window_background(&self.config.window));
+  /// radius of what shows through, which an opaque window has none of. Does nothing when neither
+  /// changed since the last call.
+  fn apply_window_look(&mut self, window: &Window) {
+    let look = self.config.window;
+    let background = crate::window_background(&look);
+    let blur = look.see_through().is_some() && look.blur;
+    let previous = self.applied_look.replace((background, blur));
+    if previous.map(|(background, _)| background) != Some(background) {
+      window.set_background_appearance(background);
+    }
     #[cfg(target_os = "macos")]
-    if let Some(native) = crate::stay_above::NativeWindow::of(window) {
-      let blur = self.see_through().is_some() && self.config.window.blur;
+    if previous.map(|(_, blur)| blur) != Some(blur)
+      && let Some(native) = crate::stay_above::NativeWindow::of(window)
+    {
       crate::stay_above::set_blur(native, blur);
     }
   }

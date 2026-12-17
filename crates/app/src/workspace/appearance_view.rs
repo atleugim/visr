@@ -219,12 +219,17 @@ impl Settings {
     cx: &Context<Self>,
   ) -> Vec<Row> {
     let look = workspace.config.window;
-    let opacity = look.opacity.unwrap_or(1.0);
-    let see_through = opacity < 1.0;
-    let hint = if look.opacity.is_none() && workspace.config.wallpaper.is_some() {
-      "The wallpaper still shows through the terminals, but the window is opaque."
-    } else {
-      "The sidebar stays more opaque than the terminals when the window is see-through."
+    let see_through = look.see_through();
+    let opacity = see_through.unwrap_or(1.0);
+    // Blur is disabled while the window is opaque, so the note says why, and that a wallpaper
+    // keeps its own glass then.
+    let hint = match (see_through, workspace.config.wallpaper.is_some()) {
+      (Some(_), _) => "The sidebar stays more opaque than the terminals.",
+      (None, true) => {
+        "Lower the opacity to see the desktop and use blur. The wallpaper still shows through \
+         the terminals."
+      }
+      (None, false) => "Lower the opacity to see the desktop and use blur.",
     };
     let handles = &self.handles;
     let opacity_this = cx.entity();
@@ -252,7 +257,7 @@ impl Settings {
       });
     })
     .track_focus(&handles.blur)
-    .disabled(!see_through);
+    .disabled(see_through.is_none());
     vec![
       Row::plain(section_title("Window", colors)),
       Row::new(

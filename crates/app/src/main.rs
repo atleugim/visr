@@ -157,10 +157,7 @@ fn expect_opened<V: 'static, E: std::fmt::Debug + 'static>(
 /// uses the system's blur.
 pub(crate) fn window_background(look: &config::WindowLook) -> WindowBackgroundAppearance {
   let system_blur = cfg!(windows) && look.blur;
-  match (
-    look.opacity.is_some_and(|opacity| opacity < 1.0),
-    system_blur,
-  ) {
+  match (look.see_through().is_some(), system_blur) {
     (false, _) => WindowBackgroundAppearance::Opaque,
     (true, false) => WindowBackgroundAppearance::Transparent,
     (true, true) => WindowBackgroundAppearance::Blurred,
@@ -179,4 +176,35 @@ pub(crate) fn system_appearance(appearance: WindowAppearance) -> Appearance {
 pub(crate) fn notice(config: &[String], theme: &[String]) -> Option<SharedString> {
   let messages: Vec<&str> = config.iter().chain(theme).map(String::as_str).collect();
   (!messages.is_empty()).then(|| messages.join("\n").into())
+}
+
+#[cfg(test)]
+mod tests {
+  use config::WindowLook;
+  use gpui::WindowBackgroundAppearance;
+
+  use super::window_background;
+
+  #[test]
+  fn the_window_is_see_through_only_below_full_opacity() {
+    let look = |opacity, blur| WindowLook { opacity, blur };
+    let blurred = if cfg!(windows) {
+      WindowBackgroundAppearance::Blurred
+    } else {
+      WindowBackgroundAppearance::Transparent
+    };
+    assert_eq!(
+      window_background(&look(None, true)),
+      WindowBackgroundAppearance::Opaque
+    );
+    assert_eq!(
+      window_background(&look(Some(1.0), true)),
+      WindowBackgroundAppearance::Opaque
+    );
+    assert_eq!(
+      window_background(&look(Some(0.5), false)),
+      WindowBackgroundAppearance::Transparent
+    );
+    assert_eq!(window_background(&look(Some(0.5), true)), blurred);
+  }
 }
