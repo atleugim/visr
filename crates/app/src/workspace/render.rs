@@ -121,11 +121,9 @@ impl Render for Workspace {
       .h_full()
       .flex()
       .flex_col()
-      .pb(px(WINDOW_GAP))
-      .pr(px(WINDOW_GAP))
-      .pt(px(WINDOW_GAP))
-      // Hidden, the sidebar leaves the same margin the other edges have.
-      .pl(px(WINDOW_GAP * (1.0 - shown)))
+      // The same margin on every edge, the sidebar's and the side panel's included, so the panes
+      // stand apart from them as from the window's edges.
+      .p(px(WINDOW_GAP))
       .child(
         div()
           .relative()
