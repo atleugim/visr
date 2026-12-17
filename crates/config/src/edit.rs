@@ -52,7 +52,12 @@ pub fn set_window(text: &str, look: &WindowLook) -> Result<String, ConfigError> 
     .as_table_mut()
     .expect("the window item was just made a table");
   match look.opacity {
-    Some(opacity) => set_value(table, "opacity", rounded(opacity).into()),
+    Some(opacity) => {
+      let existing = table.get("opacity").and_then(Item::as_float);
+      if existing.is_none_or(|value| value as f32 != opacity) {
+        set_value(table, "opacity", rounded(opacity).into());
+      }
+    }
     None => {
       table.remove("opacity");
     }
@@ -231,6 +236,19 @@ mod tests {
     };
     let out = set_window(HAND_WRITTEN, &look).expect("valid");
     assert!(out.starts_with("# my settings\ntheme = \"default\" # pinned\n"));
+    assert_eq!(Config::parse(&out).expect("valid").window, look);
+  }
+
+  #[test]
+  fn toggling_blur_preserves_the_existing_opacity() {
+    let text = "[window]\nopacity = 0.999 # almost opaque\nblur = false\n";
+    let mut look = Config::parse(text).expect("valid").window;
+    look.blur = true;
+    let out = set_window(text, &look).expect("valid");
+    assert_eq!(
+      out,
+      "[window]\nopacity = 0.999 # almost opaque\nblur = true\n"
+    );
     assert_eq!(Config::parse(&out).expect("valid").window, look);
   }
 
