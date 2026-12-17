@@ -11,7 +11,7 @@ use toml::{Table, Value};
 
 mod edit;
 
-pub use edit::{set_theme, set_wallpaper};
+pub use edit::{set_theme, set_wallpaper, set_window};
 
 const COMMON_DEFAULTS: &str = include_str!("../defaults/common.toml");
 #[cfg(target_os = "macos")]
@@ -39,6 +39,8 @@ pub struct Config {
   pub keys: Keymap,
   /// The image drawn behind the window, when `config.toml` has a `[wallpaper]` table.
   pub wallpaper: Option<Wallpaper>,
+  /// How see-through the window is, from the `[window]` table.
+  pub window: WindowLook,
   /// What was left out of the file, ready to show to the person. Empty when all of it applied.
   pub messages: Vec<String>,
 }
@@ -68,6 +70,23 @@ pub struct Wallpaper {
   pub dim: f32,
 }
 
+/// How see-through the window is. `opacity` is the terminals', from 0 to 1, and the sidebar is
+/// always more opaque than them. `None` keeps the window opaque, and over a wallpaper keeps the
+/// terminals' usual glass. `blur` blurs what shows through.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct WindowLook {
+  pub opacity: Option<f32>,
+  pub blur: bool,
+}
+
+/// The `[window]` table as written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawWindow {
+  opacity: Option<f32>,
+  blur: Option<bool>,
+}
+
 /// The `[wallpaper]` table as written; missing keys take the defaults in `Config::parse`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -84,6 +103,7 @@ struct RawConfig {
   theme: Option<String>,
   keys: BTreeMap<String, String>,
   wallpaper: Option<RawWallpaper>,
+  window: Option<RawWindow>,
 }
 
 impl Config {
@@ -133,11 +153,27 @@ impl Config {
         dim: clamped,
       }
     });
+    let window = raw.window.map_or_else(WindowLook::default, |raw| {
+      // NaN is valid TOML and survives `clamp`, so it is dropped first.
+      let opacity = raw.opacity.filter(|opacity| !opacity.is_nan());
+      let clamped = opacity.map(|opacity| opacity.clamp(0.0, 1.0));
+      if raw.opacity.is_some_and(f32::is_nan) || clamped != opacity {
+        let using = clamped.map_or("an opaque window".to_string(), |value| value.to_string());
+        messages.push(format!(
+          "window.opacity must be between 0 and 1; using {using}"
+        ));
+      }
+      WindowLook {
+        opacity: clamped,
+        blur: raw.blur.unwrap_or(false),
+      }
+    });
     Ok(Self {
       font: raw.font,
       theme: raw.theme.map_or(ThemeChoice::System, ThemeChoice::Named),
       keys,
       wallpaper,
+      window,
       messages,
     })
   }
@@ -639,6 +675,41 @@ mod tests {
     let config = Config::parse("[wallpaper]\nimage = \"/a.png\"\ndim = nan\n").expect("valid");
     assert_eq!(config.wallpaper.expect("set").dim, 0.0);
     assert!(config.messages.iter().any(|m| m.contains("wallpaper.dim")));
+  }
+
+  #[test]
+  fn no_window_table_keeps_the_window_opaque() {
+    assert_eq!(
+      Config::parse("").expect("valid").window,
+      WindowLook::default()
+    );
+  }
+
+  #[test]
+  fn window_table_is_read() {
+    let config = Config::parse("[window]\nopacity = 0.6\nblur = true\n").expect("valid");
+    assert_eq!(
+      config.window,
+      WindowLook {
+        opacity: Some(0.6),
+        blur: true,
+      }
+    );
+    assert!(config.messages.is_empty());
+  }
+
+  #[test]
+  fn window_opacity_out_of_range_is_clamped_and_reported() {
+    let config = Config::parse("[window]\nopacity = 1.5\n").expect("valid");
+    assert_eq!(config.window.opacity, Some(1.0));
+    assert!(config.messages.iter().any(|m| m.contains("window.opacity")));
+  }
+
+  #[test]
+  fn window_opacity_nan_is_reported_and_ignored() {
+    let config = Config::parse("[window]\nopacity = nan\n").expect("valid");
+    assert_eq!(config.window.opacity, None);
+    assert!(config.messages.iter().any(|m| m.contains("window.opacity")));
   }
 
   #[test]

@@ -30,7 +30,7 @@ use hc_proto::types::{
   Change, RemoveResult, RunParams, Size, SubscribeResult, TemplateInfo, Terminal, TerminalParams,
   TerminalState,
 };
-use ui::colors::{Colors, dim_overlay, glass};
+use ui::colors::{Colors, chrome_opacity, dim_overlay, glass, layer_opacity};
 use ui::icons::{
   ICON_CODE, ICON_ELLIPSIS, ICON_EXPAND, ICON_FOLDER, ICON_FOLDER_OPENED, ICON_FONT, ICON_RESTORE,
   ICON_SOURCE_CONTROL, ICON_TERMINAL, ShellColors, StackColors, close_icon, glyph_icon, plus_icon,
@@ -40,11 +40,11 @@ use ui::menu::{MenuColors, menu_item, menu_item_icon, menu_separator};
 use ui::motion::{self, Tween};
 use ui::text_field::{FieldEvent, TextField, TextFieldColors};
 use ui::tokens::{
-  DIVIDER_WIDTH, DROP_MARKER_HEIGHT, HEADER_PADDING, ICON_BOX, LINE_GAP, MENU_MAX_WIDTH,
-  MENU_MIN_WIDTH, MENU_WINDOW_MARGIN, PANE_BORDER_WIDTH, PANE_CHROME_HEIGHT, PANE_CHROME_WIDTH,
-  PANE_EDGE, PANE_HEADER_HEIGHT, PANE_INNER_RADIUS, PANE_PADDING_BOTTOM, PANE_PADDING_LEFT,
-  PANE_RADIUS, ROW_HEIGHT, ROW_INSET, ROW_TEXT_SIZE, TITLEBAR_BUTTON, TITLEBAR_HEIGHT,
-  TITLEBAR_NUDGE, TOGGLE_GAP, TOGGLE_LEFT, TOGGLE_TOP, WINDOW_GAP,
+  DIVIDER_WIDTH, DROP_MARKER_HEIGHT, GLASS_ALPHA, HEADER_PADDING, ICON_BOX, LINE_GAP,
+  MENU_MAX_WIDTH, MENU_MIN_WIDTH, MENU_WINDOW_MARGIN, PANE_BORDER_WIDTH, PANE_CHROME_HEIGHT,
+  PANE_CHROME_WIDTH, PANE_EDGE, PANE_HEADER_HEIGHT, PANE_INNER_RADIUS, PANE_PADDING_BOTTOM,
+  PANE_PADDING_LEFT, PANE_RADIUS, ROW_HEIGHT, ROW_INSET, ROW_TEXT_SIZE, TITLEBAR_BUTTON,
+  TITLEBAR_HEIGHT, TITLEBAR_NUDGE, TOGGLE_GAP, TOGGLE_LEFT, TOGGLE_TOP, WINDOW_GAP,
 };
 
 mod actions;
@@ -437,8 +437,25 @@ impl Workspace {
     workspace.changed(window, cx);
     workspace.check_config(window, cx);
     workspace.load_wallpaper(cx);
+    workspace.apply_window_look(window);
     workspace.follow_system_appearance(window, cx);
     workspace
+  }
+
+  /// The terminals' opacity while the window is see-through; `None` keeps it opaque.
+  fn see_through(&self) -> Option<f32> {
+    self.config.window.opacity.filter(|opacity| *opacity < 1.0)
+  }
+
+  /// Puts the configured `[window]` look on the window: its background and, on macOS, the blur
+  /// radius of what shows through, which an opaque window has none of.
+  fn apply_window_look(&self, window: &Window) {
+    window.set_background_appearance(crate::window_background(&self.config.window));
+    #[cfg(target_os = "macos")]
+    if let Some(native) = crate::stay_above::NativeWindow::of(window) {
+      let blur = self.see_through().is_some() && self.config.window.blur;
+      crate::stay_above::set_blur(native, blur);
+    }
   }
 
   /// With no theme named in `config.toml`, swaps both built-in themes in at once: the globals

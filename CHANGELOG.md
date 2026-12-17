@@ -7,6 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Make the window see-through with a background opacity and an optional blur, from Settings or a `[window]` table in `config.toml`; the sidebar always stays more opaque than the terminals
+
 ## [0.3.0] - 2026-12-16
 
 ### Added

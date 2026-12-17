@@ -91,6 +91,7 @@ impl Workspace {
         self.appearance_pending.overlay_config(&mut config);
         self.config = config;
         self.config_error = None;
+        self.apply_window_look(window);
         crate::menu::bind(&self.config.keys, cx);
         for pane in self.panes.values() {
           pane

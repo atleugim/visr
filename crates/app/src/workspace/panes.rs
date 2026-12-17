@@ -322,6 +322,16 @@ impl Workspace {
     } else {
       colors.border
     };
+    let see_through = self.see_through();
+    // A see-through window already paints the terminals' background behind every pane, so a card
+    // adds none, but the zoomed copy, drawn over the other panes, has to hide them.
+    let fill = match see_through {
+      None => Some(background),
+      Some(opacity) => zoomed.then(|| glass(background, opacity)),
+    };
+    // What lies around a card, for the ring that covers a wallpaper's corners.
+    let around = see_through.map_or(colors.surface, |opacity| glass(background, opacity));
+    let wallpaper_glass = self.config.window.opacity.unwrap_or(GLASS_ALPHA);
     // Over a wallpaper each card draws the image itself, so the gaps between panes keep the theme's
     // colors. The terminal's background goes on top, see-through, so it is the same under the
     // header and the screen. GPUI rounds a cover-fit image at its own, larger bounds and clips only
@@ -346,7 +356,9 @@ impl Workspace {
           .object_fit(ObjectFit::Cover)
           .into_any_element(),
         layer().bg(dim_overlay(dim)).into_any_element(),
-        layer().bg(glass(background)).into_any_element(),
+        layer()
+          .bg(glass(background, wallpaper_glass))
+          .into_any_element(),
         // Insets are from inside the card's border; this one reaches PANE_RADIUS past its outer
         // edge, so the ring's inner curve is the card's outer curve.
         div()
@@ -357,7 +369,7 @@ impl Workspace {
           .bottom(px(-PANE_BORDER_WIDTH - PANE_RADIUS))
           .rounded(px(2.0 * PANE_RADIUS))
           .border(px(PANE_RADIUS))
-          .border_color(colors.surface)
+          .border_color(around)
           .into_any_element(),
         div()
           .absolute()
@@ -380,7 +392,9 @@ impl Workspace {
       .rounded(px(PANE_RADIUS))
       .border(px(PANE_BORDER_WIDTH))
       .border_color(border)
-      .when(layers.is_none(), |card| card.bg(background))
+      .when(layers.is_none(), |card| {
+        card.when_some(fill, |card, fill| card.bg(fill))
+      })
       .children(layers.into_iter().flatten())
       .when(!zoomed, |card| card.child(self.measure_pane(address)))
       .child(header)

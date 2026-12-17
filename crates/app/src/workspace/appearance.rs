@@ -7,7 +7,7 @@ use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 
-use config::Wallpaper;
+use config::{Wallpaper, WindowLook};
 use gpui::PathPromptOptions;
 use theme::{Rgba, Theme};
 
@@ -15,12 +15,16 @@ use super::appearance_write::{CUSTOM_THEME, copied_wallpaper_name, copy_image, w
 use super::*;
 
 /// How long an edit waits for a slider or a color to stop moving before it writes the file.
-const DEBOUNCE: Duration = Duration::from_millis(250);
+pub(super) const DEBOUNCE: Duration = Duration::from_millis(250);
 
 /// The values the dim slider covers: from lighter to darker.
 pub(super) const DIM_RANGE: RangeInclusive<f32> = -1.0..=1.0;
 /// How far one step of the dim slider moves.
 pub(super) const DIM_STEP: f32 = 0.05;
+/// The values the terminals' opacity slider covers, from fully see-through to opaque.
+pub(super) const OPACITY_RANGE: RangeInclusive<f32> = 0.0..=1.0;
+/// How far one step of the opacity slider moves.
+pub(super) const OPACITY_STEP: f32 = 0.05;
 
 /// The colors of Custom the settings window lets a person change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -160,6 +164,32 @@ impl Workspace {
     cx.notify();
   }
 
+  /// Changes how see-through the window is: it shows at once, and is saved after `delay`.
+  pub(super) fn set_window_look(
+    &mut self,
+    look: WindowLook,
+    delay: Duration,
+    window: &mut Window,
+    cx: &mut Context<Self>,
+  ) {
+    self.config.window = look;
+    self.apply_window_look(window);
+    self.appearance_pending.window = Some(look);
+    self.schedule_appearance_write(delay, cx);
+    cx.notify();
+  }
+
+  /// The terminals' opacity as the person sees it: the one set, else the wallpaper's usual glass
+  /// over a wallpaper, else opaque.
+  pub(super) fn shown_opacity(&self) -> f32 {
+    let usual = if self.config.wallpaper.is_some() {
+      GLASS_ALPHA
+    } else {
+      1.0
+    };
+    self.config.window.opacity.unwrap_or(usual)
+  }
+
   pub(super) fn set_dim(&mut self, dim: f32, cx: &mut Context<Self>) {
     self.edit_wallpaper(DEBOUNCE, |wallpaper| wallpaper.dim = dim, cx);
   }
@@ -285,6 +315,16 @@ pub(super) fn theme_label(name: &str) -> String {
   }
 }
 
+/// The opacity slider's value in words.
+pub(super) fn opacity_label(opacity: f32) -> String {
+  let percent = (opacity * 100.0).round();
+  if percent >= 100.0 {
+    "Opaque".to_string()
+  } else {
+    format!("{percent}%")
+  }
+}
+
 /// What the dim slider's value does to the image, in words.
 pub(super) fn dim_label(dim: f32) -> String {
   let percent = (dim.abs() * 100.0).round();
@@ -333,5 +373,7 @@ mod tests {
     assert_eq!(dim_label(0.0), "None");
     assert_eq!(dim_label(0.35), "35% darker");
     assert_eq!(dim_label(-0.2), "20% lighter");
+    assert_eq!(opacity_label(1.0), "Opaque");
+    assert_eq!(opacity_label(0.6), "60%");
   }
 }

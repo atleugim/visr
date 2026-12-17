@@ -155,9 +155,38 @@ dim = 0.3
 The image is drawn only behind the terminals: each pane shows it cropped to cover the pane, with
 rounded corners like the pane's, and `dim` drawn over it. The gaps between panes keep the theme's
 colors. Each terminal's background is drawn at most 72%
-opaque, so the image shows through. The sidebar, side panel, toolbar, menus and other popups keep
+opaque, so the image shows through, or as opaque as `[window]`'s `opacity` when you set one. The sidebar, side panel, toolbar, menus and other popups keep
 their theme colors, exactly as without a wallpaper. Text colors are not changed, so choose `dim`
 for the contrast you need.
+
+## See-through window
+
+An optional `[window]` table in `config.toml` makes the window see-through, so the desktop shows
+behind the terminals:
+
+```toml
+[window]
+opacity = 0.8
+blur = true
+```
+
+| Key       | Default | What it does                                                         |
+| --------- | ------- | -------------------------------------------------------------------- |
+| `opacity` | none    | How opaque the backgrounds are, from `0` to `1`. Without it, opaque. |
+| `blur`    | `false` | Blurs what shows through the window.                                 |
+
+- `opacity` is the terminals' background. The sidebar and side panel are always more opaque:
+  half way from it to fully opaque. Text stays fully opaque, and the gaps between panes take the
+  terminals' background.
+- Over a wallpaper, `opacity` is how much of the image shows through the terminals.
+- An `opacity` outside `0` to `1` is clamped, and Visr tells you once. With `opacity = 1`, or
+  without it, `blur` has no effect.
+- On macOS the blur has a fixed radius of 20 points and keeps the theme's colors, through a private
+  macOS call that other terminals use too; a later macOS could stop honoring it. Windows uses the
+  system's blur.
+- Menus, popups and the Settings and About windows stay opaque.
+- The Window section of Appearance in Settings sets both, as the Opacity slider and the Blur
+  switch.
 
 ## Partial themes and errors
 

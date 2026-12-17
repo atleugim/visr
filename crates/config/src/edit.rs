@@ -2,7 +2,7 @@
 
 use toml_edit::{Decor, DocumentMut, Item, Table, Value, value};
 
-use crate::{ConfigError, ThemeChoice, Wallpaper};
+use crate::{ConfigError, ThemeChoice, Wallpaper, WindowLook};
 
 /// Sets or removes the `theme` line. `System` removes it so the theme follows the system.
 pub fn set_theme(text: &str, choice: &ThemeChoice) -> Result<String, ConfigError> {
@@ -34,6 +34,30 @@ pub fn set_wallpaper(text: &str, wallpaper: Option<&Wallpaper>) -> Result<String
     wallpaper.image.to_string_lossy().as_ref().into(),
   );
   set_value(table, "dim", rounded(wallpaper.dim).into());
+  Ok(doc.to_string())
+}
+
+/// Writes the `[window]` table, or removes it when `look` is the default: an opaque window with no
+/// blur. Other keys, comments and layout stay as they were.
+pub fn set_window(text: &str, look: &WindowLook) -> Result<String, ConfigError> {
+  let mut doc = parse(text)?;
+  if *look == WindowLook::default() {
+    remove_keeping_comment(&mut doc, "window");
+    return Ok(doc.to_string());
+  }
+  if !doc.get("window").is_some_and(Item::is_table) {
+    doc.insert("window", Item::Table(Table::new()));
+  }
+  let table = doc["window"]
+    .as_table_mut()
+    .expect("the window item was just made a table");
+  match look.opacity {
+    Some(opacity) => set_value(table, "opacity", rounded(opacity).into()),
+    None => {
+      table.remove("opacity");
+    }
+  }
+  set_value(table, "blur", look.blur.into());
   Ok(doc.to_string())
 }
 
@@ -89,8 +113,8 @@ fn prepend_comment(decor: &mut Decor, above: &str) {
 }
 
 /// Two decimals, so `0.1 + 0.2` is written as `0.3` and not `0.30000000000000004`.
-fn rounded(dim: f32) -> f64 {
-  (f64::from(dim) * 100.0).round() / 100.0
+fn rounded(value: f32) -> f64 {
+  (f64::from(value) * 100.0).round() / 100.0
 }
 
 #[cfg(test)]
@@ -196,6 +220,32 @@ mod tests {
         .expect("set")
         .image,
       w.image
+    );
+  }
+
+  #[test]
+  fn set_window_writes_and_reads_back() {
+    let look = WindowLook {
+      opacity: Some(0.6),
+      blur: true,
+    };
+    let out = set_window(HAND_WRITTEN, &look).expect("valid");
+    assert!(out.starts_with("# my settings\ntheme = \"default\" # pinned\n"));
+    assert_eq!(Config::parse(&out).expect("valid").window, look);
+  }
+
+  #[test]
+  fn set_window_default_removes_the_table() {
+    let look = WindowLook {
+      opacity: Some(0.6),
+      blur: false,
+    };
+    let with = set_window("", &look).expect("valid");
+    assert_eq!(
+      set_window(&with, &WindowLook::default())
+        .expect("valid")
+        .trim(),
+      ""
     );
   }
 

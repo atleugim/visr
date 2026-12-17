@@ -25,8 +25,8 @@ use std::borrow::Cow;
 use config::{Config, LoadedTheme};
 use connection::Connection;
 use gpui::{
-  App, Bounds, SharedString, Task, TitlebarOptions, WindowAppearance, WindowBounds, WindowHandle,
-  WindowOptions, point, prelude::*, px, size,
+  App, Bounds, SharedString, Task, TitlebarOptions, WindowAppearance, WindowBackgroundAppearance,
+  WindowBounds, WindowHandle, WindowOptions, point, prelude::*, px, size,
 };
 use setup::{Launch, Setup};
 use startup::{StartupError, startup_message};
@@ -91,6 +91,7 @@ fn main() {
           appears_transparent: cfg!(target_os = "macos"),
           traffic_light_position: Some(point(px(TRAFFIC_LIGHTS_LEFT), px(TRAFFIC_LIGHTS_TOP))),
         }),
+        window_background: window_background(&config.window),
         ..Default::default()
       };
       match connection {
@@ -149,6 +150,21 @@ fn expect_opened<V: 'static, E: std::fmt::Debug + 'static>(
     opened.await.expect("open the window");
   })
   .detach();
+}
+
+/// The window's background for `look`: opaque unless the terminals are see-through. macOS blurs
+/// what shows through by a radius set on the window itself (see `stay_above::set_blur`); Windows
+/// uses the system's blur.
+pub(crate) fn window_background(look: &config::WindowLook) -> WindowBackgroundAppearance {
+  let system_blur = cfg!(windows) && look.blur;
+  match (
+    look.opacity.is_some_and(|opacity| opacity < 1.0),
+    system_blur,
+  ) {
+    (false, _) => WindowBackgroundAppearance::Opaque,
+    (true, false) => WindowBackgroundAppearance::Transparent,
+    (true, true) => WindowBackgroundAppearance::Blurred,
+  }
 }
 
 /// Which built-in theme the system appearance asks for when `config.toml` names none.

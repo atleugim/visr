@@ -4,7 +4,7 @@
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
 
-use config::{Config, ThemeChoice, Wallpaper};
+use config::{Config, ThemeChoice, Wallpaper, WindowLook};
 use theme::Theme;
 
 /// The name Custom is saved under: `themes/custom.toml`.
@@ -20,6 +20,8 @@ pub(super) struct Pending {
   pub(super) theme: Option<Theme>,
   /// The wallpaper table as it should be, `Some(None)` for removed.
   pub(super) wallpaper: Option<Option<Wallpaper>>,
+  /// How see-through the window should be.
+  pub(super) window: Option<WindowLook>,
 }
 
 impl Pending {
@@ -36,6 +38,9 @@ impl Pending {
     if let Some(wallpaper) = &self.wallpaper {
       config.wallpaper = wallpaper.clone();
     }
+    if let Some(look) = self.window {
+      config.window = look;
+    }
   }
 
   /// Takes back changes whose write failed, so the next write retries them. What was edited since
@@ -50,6 +55,9 @@ impl Pending {
     }
     if self.wallpaper.is_none() {
       self.wallpaper = failed.wallpaper;
+    }
+    if self.window.is_none() {
+      self.window = failed.window;
     }
   }
 
@@ -105,6 +113,9 @@ pub(super) fn write(
   if let Some(wallpaper) = &pending.wallpaper {
     text = config::set_wallpaper(&text, wallpaper.as_ref())
       .map_err(|error| save_failure(config_path, error))?;
+  }
+  if let Some(look) = &pending.window {
+    text = config::set_window(&text, look).map_err(|error| save_failure(config_path, error))?;
   }
   if text != before {
     save(config_path, &text)?;
@@ -349,6 +360,26 @@ mod tests {
     assert!(text.starts_with("theme = \"ember\" # warm\n"), "{text}");
     let loaded = Config::load(&config).expect("loads").wallpaper;
     assert_eq!(loaded, Some(wallpaper));
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn the_window_look_is_saved_and_read_back() {
+    let dir = temp_dir("write-window");
+    let config = dir.join("config.toml");
+    std::fs::write(&config, "theme = \"ember\" # warm\n").expect("write");
+    let look = WindowLook {
+      opacity: Some(0.55),
+      blur: true,
+    };
+    let pending = Pending {
+      window: Some(look),
+      ..Pending::default()
+    };
+    write(&pending, &config, &dir.join("themes")).expect("saves");
+    let text = std::fs::read_to_string(&config).expect("config");
+    assert!(text.starts_with("theme = \"ember\" # warm\n"), "{text}");
+    assert_eq!(Config::load(&config).expect("loads").window, look);
     let _ = std::fs::remove_dir_all(&dir);
   }
 

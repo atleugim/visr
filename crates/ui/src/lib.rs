@@ -11,5 +11,6 @@ pub mod link;
 pub mod menu;
 pub mod motion;
 pub mod slider;
+pub mod switch;
 pub mod text_field;
 pub mod tokens;

@@ -1,16 +1,27 @@
 //! Drawing the Appearance section of the settings window: the themes, the colors and the
 //! wallpaper.
 
+use config::WindowLook;
 use gpui::{Div, ElementId, Stateful};
 use ui::color_picker::ColorPicker;
 use ui::slider::Slider;
+use ui::switch::Switch;
 use ui::tokens::MIN_HIT_HEIGHT;
 
-use super::appearance::{DIM_RANGE, DIM_STEP, Role, dim_label, theme_label};
+use super::appearance::{
+  DEBOUNCE, DIM_RANGE, DIM_STEP, OPACITY_RANGE, OPACITY_STEP, Role, dim_label, opacity_label,
+  theme_label,
+};
 use super::appearance_write::CUSTOM_THEME;
 use super::settings::Settings;
 use super::*;
 
+/// The width of a slider in a setting's row.
+const SLIDER_WIDTH: f32 = 160.0;
+/// Room for a slider's value in words, wide enough for the longest, "100% lighter".
+const VALUE_WIDTH: f32 = 88.0;
+/// The most a wallpaper's file name takes beside its buttons before it is cut short.
+const WALLPAPER_NAME_WIDTH: f32 = 120.0;
 /// The size of a color's swatch and of the dot that marks the chosen theme.
 const MARK_SIZE: f32 = 12.0;
 
@@ -101,6 +112,46 @@ fn swatch(color: theme::Rgba, colors: Colors) -> Div {
     .bg(ui::colors::hsla(color))
 }
 
+/// One setting on one line: its name on the left and its control on the right.
+fn setting_row(name: &'static str, control: impl IntoElement) -> Div {
+  div()
+    .flex()
+    .items_center()
+    .justify_between()
+    .gap_3()
+    .min_h(px(MIN_HIT_HEIGHT))
+    .px_2()
+    .py_1()
+    .text_size(px(ROW_TEXT_SIZE))
+    .child(div().flex_none().child(name))
+    .child(
+      div()
+        .flex()
+        .items_center()
+        .justify_end()
+        .min_w_0()
+        .child(control),
+    )
+}
+
+/// A slider with its value in words after it, as a setting's control. The value has room for its
+/// longest text, so the slider stays put as the value changes.
+fn slider_with_value(slider: Slider, value: String, colors: Colors) -> Div {
+  div()
+    .flex()
+    .items_center()
+    .gap_3()
+    .child(div().w(px(SLIDER_WIDTH)).child(slider))
+    .child(
+      div()
+        .w(px(VALUE_WIDTH))
+        .flex_none()
+        .text_right()
+        .text_color(colors.text_muted)
+        .child(value),
+    )
+}
+
 pub(super) fn section_title(title: &'static str, colors: Colors) -> Div {
   div()
     .px_2()
@@ -153,7 +204,65 @@ impl Settings {
     let mut rows = self.render_themes(workspace, colors, window, cx);
     rows.extend(self.render_colors(workspace, colors, window, cx));
     rows.extend(self.render_wallpaper(workspace, colors, window, cx));
+    rows.extend(self.render_window(workspace, colors, window, cx));
     rows
+  }
+
+  /// How see-through Visr's window is: the opacity of its backgrounds, the terminals' and through
+  /// them the sidebar's, and whether what shows through is blurred. Blur has no effect on an opaque
+  /// window, so it is shown disabled then.
+  fn render_window(
+    &self,
+    workspace: &Workspace,
+    colors: Colors,
+    window: &Window,
+    cx: &Context<Self>,
+  ) -> Vec<Row> {
+    let look = workspace.config.window;
+    let opacity = workspace.shown_opacity();
+    let see_through = look.opacity.is_some_and(|opacity| opacity < 1.0);
+    let handles = &self.handles;
+    let opacity_this = cx.entity();
+    let blur_this = cx.entity();
+    let slider = Slider::new(
+      "appearance-opacity",
+      opacity,
+      OPACITY_RANGE,
+      OPACITY_STEP,
+      move |opacity, _, cx| {
+        let look = WindowLook {
+          opacity: Some(opacity),
+          ..look
+        };
+        opacity_this.update(cx, |settings, cx| {
+          settings.set_window_look(look, DEBOUNCE, cx)
+        });
+      },
+    )
+    .track_focus(&handles.opacity);
+    let blur = Switch::new("appearance-blur", look.blur, move |blur, _, cx| {
+      let look = WindowLook { blur, ..look };
+      blur_this.update(cx, |settings, cx| {
+        settings.set_window_look(look, Duration::ZERO, cx)
+      });
+    })
+    .track_focus(&handles.blur)
+    .disabled(!see_through);
+    vec![
+      Row::plain(section_title("Window", colors)),
+      Row::new(
+        setting_row(
+          "Opacity",
+          slider_with_value(slider, opacity_label(opacity), colors),
+        ),
+        handles.opacity.is_focused(window),
+      ),
+      Row::new(setting_row("Blur", blur), handles.blur.is_focused(window)),
+      Row::plain(note(
+        "The sidebar always stays more opaque than the terminals.",
+        colors,
+      )),
+    ]
   }
 
   fn render_themes(
@@ -341,7 +450,6 @@ impl Settings {
   ) -> Vec<Row> {
     let handles = &self.handles;
     let wallpaper = workspace.config.wallpaper.as_ref();
-    let this = cx.entity();
     let choose = text_button(
       "appearance-choose",
       "Choose image",
@@ -364,79 +472,55 @@ impl Settings {
         settings.edit_workspace(cx, |workspace, cx| workspace.remove_wallpaper(cx));
       }))
     });
-    let name = wallpaper.and_then(|wallpaper| wallpaper.image.file_name()?.to_str());
-    let controls = wallpaper.map(|wallpaper| {
-      let dim_this = this.clone();
-      [
-        Row::plain(
-          div()
-            .px_2()
-            .pt_2()
-            .flex()
-            .justify_between()
-            .text_size(px(ROW_TEXT_SIZE))
-            .child("Dim")
-            .child(
-              div()
-                .text_color(colors.text_muted)
-                .child(dim_label(wallpaper.dim)),
-            ),
-        ),
-        Row::new(
-          div().px_2().child(
-            Slider::new(
-              "appearance-dim",
-              wallpaper.dim,
-              DIM_RANGE,
-              DIM_STEP,
-              move |dim, _, cx| {
-                dim_this.update(cx, |settings, cx| {
-                  settings.edit_workspace(cx, |workspace, cx| workspace.set_dim(dim, cx));
-                })
-              },
-            )
-            .track_focus(&handles.dim),
-          ),
-          handles.dim.is_focused(window),
-        ),
-        Row::plain(
-          div()
-            .px_2()
-            .flex()
-            .justify_between()
-            .text_size(px(12.0))
-            .text_color(colors.text_muted)
-            .child("Lighter")
-            .child("Darker"),
-        ),
-      ]
-    });
-    let buttons = Row::new(
-      div().px_2().flex().gap_2().child(choose).children(remove),
+    let name = wallpaper
+      .and_then(|wallpaper| wallpaper.image.file_name()?.to_str())
+      .map(|name| {
+        div()
+          .min_w_0()
+          .max_w(px(WALLPAPER_NAME_WIDTH))
+          .truncate()
+          .text_color(colors.text_muted)
+          .child(name.to_string())
+      });
+    let image = Row::new(
+      setting_row(
+        "Background image",
+        div()
+          .flex()
+          .items_center()
+          .gap_2()
+          .min_w_0()
+          .children(name)
+          .child(choose)
+          .children(remove),
+      ),
       handles.choose.is_focused(window) || handles.remove.is_focused(window),
     );
-    let name = name.map(|name| {
-      Row::plain(
-        div()
-          .px_2()
-          .pt_2()
-          .truncate()
-          .text_size(px(12.0))
-          .text_color(colors.text_muted)
-          .child(name.to_string()),
+    let dim = wallpaper.map(|wallpaper| {
+      let dim_this = cx.entity();
+      let slider = Slider::new(
+        "appearance-dim",
+        wallpaper.dim,
+        DIM_RANGE,
+        DIM_STEP,
+        move |dim, _, cx| {
+          dim_this.update(cx, |settings, cx| {
+            settings.edit_workspace(cx, |workspace, cx| workspace.set_dim(dim, cx));
+          })
+        },
+      )
+      .track_focus(&handles.dim);
+      Row::new(
+        setting_row(
+          "Dim",
+          slider_with_value(slider, dim_label(wallpaper.dim), colors),
+        ),
+        handles.dim.is_focused(window),
       )
     });
-    let hint = wallpaper.is_none().then(|| {
-      Row::plain(note(
-        "Pick an image from your computer to draw behind the terminals.",
-        colors,
-      ))
-    });
-    std::iter::once(Row::plain(section_title("Wallpaper", colors)))
-      .chain([buttons])
-      .chain(name)
-      .chain(controls.into_iter().flatten())
-      .chain(hint)
+    [Row::plain(section_title("Wallpaper", colors)), image]
+      .into_iter()
+      .chain(dim)
       .collect()
   }
 }

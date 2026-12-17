@@ -78,6 +78,8 @@ pub(super) struct Handles {
   pub(super) choose: FocusHandle,
   pub(super) remove: FocusHandle,
   pub(super) dim: FocusHandle,
+  pub(super) opacity: FocusHandle,
+  pub(super) blur: FocusHandle,
 }
 
 impl Handles {
@@ -89,6 +91,8 @@ impl Handles {
       choose: tab_stop(cx),
       remove: tab_stop(cx),
       dim: tab_stop(cx),
+      opacity: tab_stop(cx),
+      blur: tab_stop(cx),
     }
   }
 }
@@ -276,6 +280,18 @@ impl Settings {
       workspace.pick_theme(choice, window, cx)
     });
     cx.notify();
+  }
+
+  /// Changes how see-through Visr's window is, and saves it after `delay`.
+  pub(super) fn set_window_look(
+    &mut self,
+    look: config::WindowLook,
+    delay: Duration,
+    cx: &mut Context<Self>,
+  ) {
+    let _ = self.workspace.update(cx, |workspace, window, cx| {
+      workspace.set_window_look(look, delay, window, cx)
+    });
   }
 
   /// Picks Custom. The first time, it starts as a copy of Default.

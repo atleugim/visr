@@ -2,8 +2,6 @@
 
 use gpui::{App, Global, Hsla, Rgba};
 
-use crate::tokens::GLASS_ALPHA;
-
 /// Every `[ui]` role of the active theme, named as in the theme file. Set once before the first
 /// frame with [`install`] and read with [`Colors::active`].
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -85,13 +83,28 @@ pub fn install(ui: &theme::UiColors, cx: &mut App) {
   cx.set_global(Colors::from_theme(ui));
 }
 
-/// `color` made see-through enough to show the wallpaper behind it, never more opaque than it
-/// already was. Used on the large surfaces that would otherwise hide the wallpaper.
-pub fn glass(color: Hsla) -> Hsla {
+/// `color` made see-through enough to show a wallpaper or the desktop behind it: no more opaque
+/// than `opacity`, nor than it already was. Used on the large surfaces that would otherwise hide
+/// them; `GLASS_ALPHA` is the opacity over a wallpaper when the person sets none.
+pub fn glass(color: Hsla, opacity: f32) -> Hsla {
   Hsla {
-    a: color.a.min(GLASS_ALPHA),
+    a: color.a.min(opacity),
     ..color
   }
+}
+
+/// How opaque the chrome (sidebar and side panel) is when the terminals are `terminal` opaque:
+/// half way from them to fully opaque, so the chrome always reads as more solid than the panes.
+pub fn chrome_opacity(terminal: f32) -> f32 {
+  terminal + (1.0 - terminal) / 2.0
+}
+
+/// The opacity a layer needs over one of opacity `below` for the two together to show as `total`.
+pub fn layer_opacity(below: f32, total: f32) -> f32 {
+  if below >= 1.0 {
+    return 0.0;
+  }
+  ((total - below) / (1.0 - below)).clamp(0.0, 1.0)
 }
 
 /// The layer that makes the wallpaper darker (`dim` above 0) or lighter (below 0), from -1 to 1.
@@ -123,15 +136,34 @@ mod tests {
   use gpui::hsla;
 
   use super::*;
+  use crate::tokens::GLASS_ALPHA;
 
   #[test]
   fn glass_caps_alpha() {
-    assert_eq!(glass(hsla(0., 0., 0., 1.)).a, GLASS_ALPHA);
+    assert_eq!(glass(hsla(0., 0., 0., 1.), GLASS_ALPHA).a, GLASS_ALPHA);
   }
 
   #[test]
   fn glass_keeps_lower_alpha() {
-    assert_eq!(glass(hsla(0., 0., 0., 0.3)).a, 0.3);
+    assert_eq!(glass(hsla(0., 0., 0., 0.3), GLASS_ALPHA).a, 0.3);
+  }
+
+  #[test]
+  fn chrome_is_always_more_opaque_than_the_terminals() {
+    for terminal in [0.0, 0.3, 0.6, 0.99] {
+      assert!(chrome_opacity(terminal) > terminal, "{terminal}");
+    }
+    assert_eq!(chrome_opacity(0.6), 0.8);
+    assert_eq!(chrome_opacity(1.0), 1.0);
+  }
+
+  #[test]
+  fn a_layer_over_another_adds_up_to_the_total() {
+    let (below, total) = (0.6, 0.8);
+    let layer = layer_opacity(below, total);
+    let shown = 1.0 - (1.0 - below) * (1.0 - layer);
+    assert!((shown - total).abs() < 1e-6, "{shown}");
+    assert_eq!(layer_opacity(1.0, 1.0), 0.0);
   }
 
   #[test]

@@ -102,6 +102,19 @@ impl Render for Workspace {
     let reconnecting = self
       .reconnecting
       .then(|| banner("Lost the connection to herdr-core. Reconnecting…", colors));
+    // A see-through window paints the terminals' background once, behind everything, so a pane
+    // shows at the terminals' opacity. The sidebar and side panel add a layer of the window's color
+    // over it, which makes them always more opaque than the panes.
+    let see_through = self.see_through();
+    let base = see_through.map_or(colors.surface, |opacity| {
+      glass(hsla(TerminalColors::palette(cx).background), opacity)
+    });
+    let chrome = see_through.map(|opacity| {
+      glass(
+        colors.surface,
+        layer_opacity(opacity, chrome_opacity(opacity)),
+      )
+    });
     let main = div()
       .flex_1()
       .min_w_0()
@@ -139,7 +152,7 @@ impl Render for Workspace {
       .relative()
       .flex()
       .size_full()
-      .bg(colors.surface)
+      .bg(base)
       .text_color(colors.text)
       .when(shown > 0.0, |root| {
         root.child(
@@ -148,6 +161,7 @@ impl Render for Workspace {
             .h_full()
             .flex_none()
             .overflow_hidden()
+            .when_some(chrome, |sidebar, chrome| sidebar.bg(chrome))
             .child(self.render_sidebar(&items, cx)),
         )
       })
@@ -159,6 +173,7 @@ impl Render for Workspace {
             .h_full()
             .flex_none()
             .overflow_hidden()
+            .when_some(chrome, |panel, chrome| panel.bg(chrome))
             .child(
               div()
                 .w(px(self.panel_drawn))
@@ -199,7 +214,7 @@ impl Render for Workspace {
             .top_0()
             .left_0()
             .size_full()
-            .bg(colors.surface)
+            .bg(base)
             .opacity(1.0 - self.entrance.value(now)),
         )
       })
