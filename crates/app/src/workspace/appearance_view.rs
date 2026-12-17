@@ -219,8 +219,13 @@ impl Settings {
     cx: &Context<Self>,
   ) -> Vec<Row> {
     let look = workspace.config.window;
-    let opacity = workspace.shown_opacity();
-    let see_through = look.opacity.is_some_and(|opacity| opacity < 1.0);
+    let opacity = look.opacity.unwrap_or(1.0);
+    let see_through = opacity < 1.0;
+    let hint = if look.opacity.is_none() && workspace.config.wallpaper.is_some() {
+      "The wallpaper still shows through the terminals, but the window is opaque."
+    } else {
+      "The sidebar stays more opaque than the terminals when the window is see-through."
+    };
     let handles = &self.handles;
     let opacity_this = cx.entity();
     let blur_this = cx.entity();
@@ -258,10 +263,7 @@ impl Settings {
         handles.opacity.is_focused(window),
       ),
       Row::new(setting_row("Blur", blur), handles.blur.is_focused(window)),
-      Row::plain(note(
-        "The sidebar always stays more opaque than the terminals.",
-        colors,
-      )),
+      Row::plain(note(hint, colors)),
     ]
   }
 

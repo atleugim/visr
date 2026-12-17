@@ -323,11 +323,15 @@ impl Workspace {
       colors.border
     };
     let see_through = self.see_through();
-    // A see-through window already paints the terminals' background behind every pane, so a card
-    // adds none, but the zoomed copy, drawn over the other panes, has to hide them.
-    let fill = match see_through {
-      None => Some(background),
-      Some(opacity) => zoomed.then(|| glass(background, opacity)),
+    // The zoomed card needs an opaque backing so text from the panes below cannot show through.
+    // Other see-through cards get their background from the window itself.
+    let fill = if zoomed && see_through.is_some() {
+      Some(Hsla {
+        a: 1.0,
+        ..background
+      })
+    } else {
+      (see_through.is_none() && wallpaper.is_none()).then_some(background)
     };
     // What lies around a card, for the ring that covers a wallpaper's corners.
     let around = see_through.map_or(colors.surface, |opacity| glass(background, opacity));
@@ -392,9 +396,7 @@ impl Workspace {
       .rounded(px(PANE_RADIUS))
       .border(px(PANE_BORDER_WIDTH))
       .border_color(border)
-      .when(layers.is_none(), |card| {
-        card.when_some(fill, |card, fill| card.bg(fill))
-      })
+      .when_some(fill, |card, fill| card.bg(fill))
       .children(layers.into_iter().flatten())
       .when(!zoomed, |card| card.child(self.measure_pane(address)))
       .child(header)

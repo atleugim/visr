@@ -186,7 +186,9 @@ blur = true
   system's blur.
 - Menus, popups and the Settings and About windows stay opaque.
 - The Window section of Appearance in Settings sets both, as the Opacity slider and the Blur
-  switch.
+  switch. Without an explicit opacity, Settings shows the window as opaque even if the wallpaper
+  shows through the terminals. A zoomed pane has an opaque backing so other panes don't show
+  through it.
 
 ## Partial themes and errors
 

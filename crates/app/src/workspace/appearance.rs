@@ -179,17 +179,6 @@ impl Workspace {
     cx.notify();
   }
 
-  /// The terminals' opacity as the person sees it: the one set, else the wallpaper's usual glass
-  /// over a wallpaper, else opaque.
-  pub(super) fn shown_opacity(&self) -> f32 {
-    let usual = if self.config.wallpaper.is_some() {
-      GLASS_ALPHA
-    } else {
-      1.0
-    };
-    self.config.window.opacity.unwrap_or(usual)
-  }
-
   pub(super) fn set_dim(&mut self, dim: f32, cx: &mut Context<Self>) {
     self.edit_wallpaper(DEBOUNCE, |wallpaper| wallpaper.dim = dim, cx);
   }
@@ -318,8 +307,10 @@ pub(super) fn theme_label(name: &str) -> String {
 /// The opacity slider's value in words.
 pub(super) fn opacity_label(opacity: f32) -> String {
   let percent = (opacity * 100.0).round();
-  if percent >= 100.0 {
+  if opacity >= 1.0 {
     "Opaque".to_string()
+  } else if percent >= 100.0 {
+    ">99%".to_string()
   } else {
     format!("{percent}%")
   }
@@ -374,6 +365,7 @@ mod tests {
     assert_eq!(dim_label(0.35), "35% darker");
     assert_eq!(dim_label(-0.2), "20% lighter");
     assert_eq!(opacity_label(1.0), "Opaque");
+    assert_eq!(opacity_label(0.999), ">99%");
     assert_eq!(opacity_label(0.6), "60%");
   }
 }
