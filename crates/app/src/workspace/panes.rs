@@ -101,7 +101,7 @@ impl Workspace {
       } => {
         let axis = *axis;
         let horizontal = axis == Axis::Horizontal;
-        let ratio = self.moving_ratio(&path).unwrap_or(*ratio);
+        let (ratio, divider_width) = self.moving_split(&path).unwrap_or((*ratio, DIVIDER_WIDTH));
         let first_path = [path.as_slice(), &[Branch::First]].concat();
         let (top, left) = edges;
         let second_edges = if horizontal {
@@ -120,10 +120,10 @@ impl Workspace {
           .id(path_id("divider", &path))
           .flex_none()
           .when(horizontal, |divider| {
-            divider.w(px(DIVIDER_WIDTH)).h_full().cursor_col_resize()
+            divider.w(px(divider_width)).h_full().cursor_col_resize()
           })
           .when(!horizontal, |divider| {
-            divider.h(px(DIVIDER_WIDTH)).w_full().cursor_row_resize()
+            divider.h(px(divider_width)).w_full().cursor_row_resize()
           })
           .on_mouse_down(
             MouseButton::Left,
@@ -443,18 +443,21 @@ impl Workspace {
     )
   }
 
-  /// The ratio a split is drawn at while it eases in.
-  pub(super) fn moving_ratio(&self, path: &[Branch]) -> Option<f32> {
+  /// The ratio and divider width a split is drawn at while it opens or closes. The divider grows
+  /// and shrinks with the pane, so the pane that stays ends at its full size instead of jumping by
+  /// the divider's width when the split is gone.
+  pub(super) fn moving_split(&self, path: &[Branch]) -> Option<(f32, f32)> {
     let now = Instant::now();
     let active = self.layout.active_tab;
     if let Some(closing) = &self.closing_pane
       && closing.tab == active
       && closing.path == path
     {
-      return Some(closing.tween.value(now));
+      let shown = 1.0 - closing.tween.eased(now);
+      return Some((closing.tween.value(now), DIVIDER_WIDTH * shown));
     }
     let (tab, moving, tween) = self.split_motion.as_ref()?;
-    (*tab == active && moving == path).then(|| tween.value(now))
+    (*tab == active && moving == path).then(|| (tween.value(now), DIVIDER_WIDTH * tween.eased(now)))
   }
 
   /// The pane zoomed in the active tab, while it still is.

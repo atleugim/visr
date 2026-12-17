@@ -104,8 +104,13 @@ impl Tween {
 
   /// Ease-out cubic: moves off quickly and settles gently.
   pub fn value(&self, now: Instant) -> f32 {
-    let eased = 1.0 - (1.0 - self.progress(now)).powi(3);
-    self.from + (self.to - self.from) * eased
+    self.from + (self.to - self.from) * self.eased(now)
+  }
+
+  /// How far along the tween is at `now`, from 0 to 1, eased like `value`, for something that
+  /// has to move in step with it.
+  pub fn eased(&self, now: Instant) -> f32 {
+    1.0 - (1.0 - self.progress(now)).powi(3)
   }
 
   /// Whether the tween has reached its target by `now`.
