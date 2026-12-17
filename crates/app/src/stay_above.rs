@@ -1,5 +1,9 @@
-//! Keeps one of the app's windows above another, as the settings window above the main one.
-//! GPUI has no such option, so this talks to each platform's window system directly.
+//! Keeps one of the app's windows above another, as the settings window above the main one, and
+//! fades a window in as it opens. GPUI has neither option, so this talks to each platform's window
+//! system directly.
+
+#[cfg(target_os = "macos")]
+use std::time::Duration;
 
 use gpui::Window;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -32,6 +36,18 @@ pub(crate) fn keep_above(child: NativeWindow, parent: NativeWindow) {
       set_owner(child.hwnd, parent.hwnd)
     }
     _ => {}
+  }
+}
+
+/// Fades `window` in from fully transparent over `duration`, the whole window with its frame. Call
+/// it as the window opens; a zero duration, as when the system reduces motion, leaves it as it is.
+/// Windows animates a window that opens by itself, so this is macOS only.
+#[cfg(target_os = "macos")]
+pub(crate) fn fade_in(window: NativeWindow, duration: Duration) {
+  if let RawWindowHandle::AppKit(handle) = window.0
+    && !duration.is_zero()
+  {
+    fade_in_window(handle.ns_view, duration.as_secs_f64());
   }
 }
 
@@ -89,5 +105,50 @@ fn set_owner(child: std::num::NonZeroIsize, parent: std::num::NonZeroIsize) {
   // their GPUI windows on the UI thread. Setting the owner changes only stacking and minimizing.
   unsafe {
     SetWindowLongPtrW(child.get(), GWLP_HWNDPARENT, parent.get());
+  }
+}
+
+/// Sets the window of `view` fully transparent and animates it back to opaque over `seconds`.
+#[cfg(target_os = "macos")]
+fn fade_in_window(view: std::ptr::NonNull<std::ffi::c_void>, seconds: f64) {
+  use std::ffi::{CStr, c_char, c_void};
+
+  type Id = *mut c_void;
+  type Sel = *const c_void;
+  type SendId = unsafe extern "C" fn(Id, Sel) -> Id;
+  type SendVoid = unsafe extern "C" fn(Id, Sel);
+  type SendFloat = unsafe extern "C" fn(Id, Sel, f64);
+
+  #[link(name = "objc")]
+  unsafe extern "C" {
+    fn objc_getClass(name: *const c_char) -> Id;
+    fn sel_registerName(name: *const c_char) -> Sel;
+    fn objc_msgSend();
+  }
+
+  // SAFETY: `objc_msgSend` is called through pointers cast to the exact signature of each message
+  // sent: `-[NSView window]`, `-[NSWindow animator]` and `+[NSAnimationContext currentContext]`
+  // take nothing and return an object; `+beginGrouping` and `+endGrouping` take and return
+  // nothing; `-setAlphaValue:` and `-[NSAnimationContext setDuration:]` take a `CGFloat` or an
+  // `NSTimeInterval`, both `f64`. The view belongs to a window of this app that the caller has
+  // just read it from, on the main thread.
+  unsafe {
+    let send_id = std::mem::transmute::<unsafe extern "C" fn(), SendId>(objc_msgSend);
+    let send_void = std::mem::transmute::<unsafe extern "C" fn(), SendVoid>(objc_msgSend);
+    let send_float = std::mem::transmute::<unsafe extern "C" fn(), SendFloat>(objc_msgSend);
+    let selector = |name: &CStr| sel_registerName(name.as_ptr());
+
+    let window = send_id(view.as_ptr(), selector(c"window"));
+    if window.is_null() {
+      return;
+    }
+    send_float(window, selector(c"setAlphaValue:"), 0.0);
+    let context_class = objc_getClass(c"NSAnimationContext".as_ptr());
+    send_void(context_class, selector(c"beginGrouping"));
+    let context = send_id(context_class, selector(c"currentContext"));
+    send_float(context, selector(c"setDuration:"), seconds);
+    let animator = send_id(window, selector(c"animator"));
+    send_float(animator, selector(c"setAlphaValue:"), 1.0);
+    send_void(context_class, selector(c"endGrouping"));
   }
 }

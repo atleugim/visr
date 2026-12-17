@@ -16,6 +16,8 @@ use super::appearance::{Role, theme_label};
 use super::appearance_view::option_row;
 use super::appearance_write::CUSTOM_THEME;
 use super::*;
+#[cfg(target_os = "macos")]
+use crate::stay_above::fade_in;
 use crate::stay_above::{NativeWindow, keep_above};
 
 const WINDOW_WIDTH: f32 = 720.0;
@@ -158,15 +160,18 @@ pub(crate) fn open_settings(cx: &mut App) {
     window_min_size: Some(size(px(MIN_WIDTH), px(MIN_HEIGHT))),
     ..Default::default()
   };
-  // GPUI opens the window on the next tick, so it is recorded and kept above the main one as it is
-  // built. Nothing waits for the open, and a failed one leaves the running app as it was.
+  // GPUI opens the window on the next tick, so it is recorded, kept above the main one and faded
+  // in as it is built. Nothing waits for the open, and a failed one leaves the running app as it was.
   cx.open_window(options, move |window, cx| {
     if let Some(handle) = window.window_handle().downcast::<Settings>() {
       cx.set_global(SettingsWindow(handle));
     }
-    let parent = workspace.update(cx, |_, window, _| NativeWindow::of(window));
-    if let (Some(child), Ok(Some(parent))) = (NativeWindow::of(window), parent) {
-      keep_above(child, parent);
+    if let Some(child) = NativeWindow::of(window) {
+      if let Ok(Some(parent)) = workspace.update(cx, |_, window, _| NativeWindow::of(window)) {
+        keep_above(child, parent);
+      }
+      #[cfg(target_os = "macos")]
+      fade_in(child, motion::duration());
     }
     cx.new(|cx| Settings::new(workspace, &entity, window, cx))
   })
