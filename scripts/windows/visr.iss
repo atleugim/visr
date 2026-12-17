@@ -24,6 +24,7 @@ AppPublisher={#AppName}
 DefaultDirName={localappdata}\Programs\{#AppName}
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\{#AppExeName}
+SetupIconFile=..\..\packaging\windows\visr.ico
 OutputDir={#OutputDir}
 OutputBaseFilename={#SetupName}
 Compression=lzma2

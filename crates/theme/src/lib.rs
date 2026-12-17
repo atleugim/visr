@@ -7,6 +7,14 @@ use toml::{Table, Value};
 
 const DEFAULT_SOURCE: &str = include_str!("../themes/default.toml");
 const DEFAULT_LIGHT_SOURCE: &str = include_str!("../themes/default_light.toml");
+const MIDNIGHT_SOURCE: &str = include_str!("../themes/midnight.toml");
+const EMBER_SOURCE: &str = include_str!("../themes/ember.toml");
+const PAPER_SOURCE: &str = include_str!("../themes/paper.toml");
+const MIST_SOURCE: &str = include_str!("../themes/mist.toml");
+
+/// The first line of every theme file Visr's settings write. Visr only rewrites files that start
+/// with it, so a theme the person wrote by hand is never overwritten.
+pub const VISR_HEADER: &str = "# Written by Visr's settings.";
 
 /// A color as written in a theme file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -189,8 +197,111 @@ pub fn builtin(name: &str) -> Option<ParsedTheme> {
   match name {
     "default" => Some(default_theme(Appearance::Dark)),
     "default_light" => Some(default_theme(Appearance::Light)),
+    "midnight" => Some(built_in(MIDNIGHT_SOURCE)),
+    "ember" => Some(built_in(EMBER_SOURCE)),
+    "paper" => Some(built_in(PAPER_SOURCE)),
+    "mist" => Some(built_in(MIST_SOURCE)),
     _ => None,
   }
+}
+
+/// The names of the built-in themes, in the order a picker shows them.
+pub fn builtin_names() -> &'static [&'static str] {
+  &[
+    "default",
+    "default_light",
+    "midnight",
+    "ember",
+    "paper",
+    "mist",
+  ]
+}
+
+/// Whether `text` is a theme file written by Visr's settings.
+pub fn is_written_by_visr(text: &str) -> bool {
+  text.lines().next() == Some(VISR_HEADER)
+}
+
+/// A theme as a complete theme file: Visr's header, then every role. Reading it back with
+/// `parse` gives the same theme.
+pub fn to_toml(theme: &Theme, name: &str) -> String {
+  let appearance = match theme.appearance {
+    Appearance::Dark => "dark",
+    Appearance::Light => "light",
+  };
+  let mut out = format!(
+    "{VISR_HEADER}\n\n[meta]\nname = {}\nappearance = \"{appearance}\"\n\n[ui]\n",
+    Value::String(name.to_string())
+  );
+  let ui = &theme.ui;
+  let roles = [
+    ("surface", ui.surface),
+    ("surface_hover", ui.surface_hover),
+    ("surface_active", ui.surface_active),
+    ("surface_hover_strong", ui.surface_hover_strong),
+    ("surface_raised", ui.surface_raised),
+    ("surface_raised_hover", ui.surface_raised_hover),
+    ("surface_sunken", ui.surface_sunken),
+    ("surface_error", ui.surface_error),
+    ("border", ui.border),
+    ("border_focused", ui.border_focused),
+    ("border_snapped", ui.border_snapped),
+    ("text", ui.text),
+    ("text_muted", ui.text_muted),
+    ("text_secondary", ui.text_secondary),
+    ("text_link", ui.text_link),
+    ("text_warning", ui.text_warning),
+    ("selection", ui.selection),
+    ("button_primary", ui.button_primary),
+    ("git_modified", ui.git_modified),
+    ("git_added", ui.git_added),
+    ("git_deleted", ui.git_deleted),
+    ("git_untracked", ui.git_untracked),
+    ("git_conflict", ui.git_conflict),
+    ("status_quiet", ui.status_quiet),
+    ("status_working", ui.status_working),
+    ("status_blocked", ui.status_blocked),
+    ("status_done", ui.status_done),
+    ("status_exited", ui.status_exited),
+  ];
+  for (key, color) in roles {
+    out.push_str(&format!("{key} = \"{}\"\n", hex(color)));
+  }
+  let terminal = &theme.terminal;
+  out.push_str("\n[terminal]\n");
+  for (key, color) in [
+    ("foreground", terminal.foreground),
+    ("background", terminal.background),
+    ("cursor", terminal.cursor),
+    ("selection", terminal.selection),
+  ] {
+    out.push_str(&format!("{key} = \"{}\"\n", hex(color)));
+  }
+  out.push_str("ansi = [\n");
+  for row in terminal.ansi.chunks(8) {
+    let row: Vec<String> = row
+      .iter()
+      .map(|color| format!("\"{}\"", hex(*color)))
+      .collect();
+    out.push_str(&format!("  {},\n", row.join(", ")));
+  }
+  out.push_str("]\n");
+  out
+}
+
+/// `#rrggbb`, or `#rrggbbaa` when the color is not opaque.
+pub fn hex(color: Rgba) -> String {
+  let Rgba { r, g, b, a } = color;
+  if a == u8::MAX {
+    format!("#{r:02x}{g:02x}{b:02x}")
+  } else {
+    format!("#{r:02x}{g:02x}{b:02x}{a:02x}")
+  }
+}
+
+/// A built-in theme file. Its issues are about the file itself, like for `default_theme`.
+fn built_in(source: &str) -> ParsedTheme {
+  read(source, Base::None).expect("the built-in themes are valid TOML")
 }
 
 /// The built-in theme for an appearance: `default` for dark, `default_light` for light. Its issues
@@ -200,7 +311,7 @@ pub fn default_theme(appearance: Appearance) -> ParsedTheme {
     Appearance::Dark => DEFAULT_SOURCE,
     Appearance::Light => DEFAULT_LIGHT_SOURCE,
   };
-  read(source, Base::None).expect("the built-in themes are valid TOML")
+  built_in(source)
 }
 
 /// Where the roles a file lacks come from.
@@ -436,4 +547,50 @@ fn parse_hex(text: &str) -> Option<Rgba> {
     value.to_be_bytes()
   };
   Some(Rgba { r, g, b, a })
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn every_builtin_round_trips_through_to_toml() {
+    for name in builtin_names() {
+      let parsed = builtin(name).expect("built-in exists");
+      assert!(
+        parsed.issues.is_empty(),
+        "{name} has issues: {:?}",
+        parsed.issues
+      );
+      let again = parse(&to_toml(&parsed.theme, name)).expect("valid");
+      assert!(
+        again.issues.is_empty(),
+        "{name} written back has issues: {:?}",
+        again.issues
+      );
+      assert_eq!(again.theme, parsed.theme, "{name}");
+    }
+  }
+
+  #[test]
+  fn to_toml_is_marked_as_written_by_visr() {
+    let text = to_toml(&default_theme(Appearance::Dark).theme, "x");
+    assert!(is_written_by_visr(&text));
+    assert!(!is_written_by_visr(DEFAULT_SOURCE));
+  }
+
+  #[test]
+  fn alpha_is_kept_when_not_opaque() {
+    let mut theme = default_theme(Appearance::Dark).theme;
+    theme.ui.surface.a = 0x80;
+    assert_eq!(
+      parse(&to_toml(&theme, "x"))
+        .expect("valid")
+        .theme
+        .ui
+        .surface
+        .a,
+      0x80
+    );
+  }
 }

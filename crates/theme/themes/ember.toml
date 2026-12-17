@@ -1,0 +1,43 @@
+[meta]
+name = "Ember"
+appearance = "dark"
+
+[ui]
+surface = "#1a1412"
+surface_hover = "#2a201c"
+surface_active = "#352823"
+surface_hover_strong = "#4a3830"
+surface_raised = "#2b211d"
+surface_raised_hover = "#3d2e27"
+surface_sunken = "#130e0c"
+surface_error = "#5a2420"
+border = "#33271f"
+border_focused = "#6b5244"
+border_snapped = "#e8863a"
+text = "#ead9c8"
+text_muted = "#9a8472"
+text_secondary = "#b9a28e"
+text_link = "#f0a35c"
+text_warning = "#f2b84b"
+selection = "#503a2c"
+button_primary = "#c8622a"
+git_modified = "#e8c07a"
+git_added = "#9bc37a"
+git_deleted = "#e0564a"
+git_untracked = "#79c4a0"
+git_conflict = "#ee6f7a"
+status_quiet = "#7d6a5b"
+status_working = "#f2b84b"
+status_blocked = "#e5584d"
+status_done = "#8fc46a"
+status_exited = "#43342b"
+
+[terminal]
+foreground = "#ead9c8"
+background = "#16100e"
+cursor = "#f0a35c"
+selection = "#503a2c"
+ansi = [
+  "#241a16", "#e5584d", "#8fc46a", "#f2b84b", "#6f9bd1", "#c58bb5", "#6dbfa9", "#d8c5b3",
+  "#6e5a4c", "#f2776b", "#a9d884", "#ffd069", "#8db4e6", "#dba3ca", "#8ad6c0", "#fbeede",
+]

@@ -9,3 +9,4 @@ publish = false
 serde.workspace = true
 theme.workspace = true
 toml.workspace = true
+toml_edit.workspace = true

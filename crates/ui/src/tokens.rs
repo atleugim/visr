@@ -39,6 +39,8 @@ pub const TOGGLE_TOP: f32 = TITLE_CENTER - TITLEBAR_BUTTON / 2.0;
 pub const TOGGLE_GAP: f32 = 8.0;
 /// The corner radius of a pane's card.
 pub const PANE_RADIUS: f32 = 10.0;
+/// The radius of what is drawn inside a pane's border, so it follows the border's inner curve.
+pub const PANE_INNER_RADIUS: f32 = PANE_RADIUS - PANE_BORDER_WIDTH;
 /// The height of a pane's header.
 pub const PANE_HEADER_HEIGHT: f32 = 30.0;
 /// A pane header's left padding when nothing in the corner needs room.
@@ -76,3 +78,6 @@ pub const LINE_GAP: f32 = 2.0;
 /// The height of the marker that shows where a dragged line lands. It sits in the gap between two
 /// lines, so it is exactly as tall as that gap.
 pub const DROP_MARKER_HEIGHT: f32 = LINE_GAP;
+/// The most opaque a surface may be while a wallpaper shows behind it: low enough for the image
+/// to read through, high enough to keep text on it legible.
+pub const GLASS_ALPHA: f32 = 0.72;

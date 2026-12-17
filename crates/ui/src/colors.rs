@@ -2,6 +2,8 @@
 
 use gpui::{App, Global, Hsla, Rgba};
 
+use crate::tokens::GLASS_ALPHA;
+
 /// Every `[ui]` role of the active theme, named as in the theme file. Set once before the first
 /// frame with [`install`] and read with [`Colors::active`].
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -83,8 +85,30 @@ pub fn install(ui: &theme::UiColors, cx: &mut App) {
   cx.set_global(Colors::from_theme(ui));
 }
 
+/// `color` made see-through enough to show the wallpaper behind it, never more opaque than it
+/// already was. Used on the large surfaces that would otherwise hide the wallpaper.
+pub fn glass(color: Hsla) -> Hsla {
+  Hsla {
+    a: color.a.min(GLASS_ALPHA),
+    ..color
+  }
+}
+
+/// The layer that makes the wallpaper darker (`dim` above 0) or lighter (below 0), from -1 to 1.
+/// It is a brightness shift on an image, not a theme role, so black and white live here and
+/// nowhere else.
+pub fn dim_overlay(dim: f32) -> Hsla {
+  let lightness = if dim < 0.0 { 1.0 } else { 0.0 };
+  Hsla {
+    h: 0.0,
+    s: 0.0,
+    l: lightness,
+    a: dim.abs(),
+  }
+}
+
 /// A theme color as a GPUI color.
-fn hsla(color: theme::Rgba) -> Hsla {
+pub fn hsla(color: theme::Rgba) -> Hsla {
   Rgba {
     r: f32::from(color.r) / 255.0,
     g: f32::from(color.g) / 255.0,
@@ -92,4 +116,30 @@ fn hsla(color: theme::Rgba) -> Hsla {
     a: f32::from(color.a) / 255.0,
   }
   .into()
+}
+
+#[cfg(test)]
+mod tests {
+  use gpui::hsla;
+
+  use super::*;
+
+  #[test]
+  fn glass_caps_alpha() {
+    assert_eq!(glass(hsla(0., 0., 0., 1.)).a, GLASS_ALPHA);
+  }
+
+  #[test]
+  fn glass_keeps_lower_alpha() {
+    assert_eq!(glass(hsla(0., 0., 0., 0.3)).a, 0.3);
+  }
+
+  #[test]
+  fn dim_overlay_darkens_and_lightens() {
+    assert_eq!(dim_overlay(0.4).l, 0.0);
+    assert_eq!(dim_overlay(0.4).a, 0.4);
+    assert_eq!(dim_overlay(-0.5).l, 1.0);
+    assert_eq!(dim_overlay(-0.5).a, 0.5);
+    assert_eq!(dim_overlay(0.0).a, 0.0);
+  }
 }

@@ -20,7 +20,8 @@ then among the built-in themes, so a user file with a built-in's name replaces i
 folder is the one holding `config.toml`: `~/.config/visr` on macOS and Linux, `%APPDATA%\visr` on
 Windows, or the folder of the file `VISR_CONFIG` points at.
 
-The built-in themes are `default` (dark) and `default_light` (light).
+The built-in themes are `default`, `midnight` and `ember` (dark), and `default_light`, `paper` and
+`mist` (light).
 
 ### Applying changes
 
@@ -30,6 +31,28 @@ files in `themes/`. After editing a theme file, press the `reload_theme` shortcu
 `cmd-shift-r` on macOS and `ctrl-shift-r` elsewhere, and `reload_theme` under `[keys]` in
 `config.toml` changes it. While no `theme` line is set, the system appearance is followed on its
 own.
+
+### The Appearance settings
+
+The Appearance section of the Settings window (the `open_settings` shortcut, `cmd-,` on macOS and
+`ctrl-shift-,` elsewhere, also in the app menu on macOS and in the toolbar's menu) changes all of
+this without editing a file. Settings opens in a window of its own that stays above Visr's
+window, and the terminals show each change while it stays open. It lists
+"Match system", every theme it finds and Custom, and sets the wallpaper: it copies the image you
+choose into `wallpapers/` next to `config.toml`, with dim. On macOS a HEIC photo is copied as a
+JPEG, made with the system's `sips`; Windows can't read HEIC, so choose a JPEG or PNG there.
+
+Each theme shows a few of its colors beside its name. Custom is the one theme whose colors you
+edit there. Picking it the first time makes it a copy of `default`; "Based on" starts it again
+from any built-in theme, and asks first when that would replace colors you set. It edits nine colors: the background and sidebar, text, muted text, the
+focused pane edge, the accent, and the terminal's text, background, cursor and selection.
+
+Changes show at once and are saved a moment later. Wallpaper and theme changes edit `config.toml`
+in place and keep its comments and other keys. Custom is saved as a complete theme file,
+`themes/custom.toml`, and `theme = "custom"` is set. Visr starts that file with the line
+`# Written by Visr's settings.` and rewrites only files that begin with it: if a
+`custom.toml` you wrote exists, Visr shows it as Custom but doesn't save over it. Remove that line
+to keep a file as it is. Built-in themes are never written to disk.
 
 ## The file
 
@@ -106,6 +129,35 @@ The colors the terminal grids draw with. The grids use only these.
 
 Terminal colors are always drawn opaque. An `#rrggbbaa` value is accepted, but its alpha is
 ignored. In `[ui]`, alpha is honored.
+
+## Wallpaper
+
+An optional `[wallpaper]` table in `config.toml` (not in a theme file) draws an image behind the
+terminals.
+
+```toml
+[wallpaper]
+image = "wallpapers/forest.jpg"
+dim = 0.3
+```
+
+| Key     | Default | What it does                                                |
+| ------- | ------- | ----------------------------------------------------------- |
+| `image` | none    | The image file. Required: a table without it is an error.   |
+| `dim`   | `0.0`   | From `-1` (lighter) to `1` (darker), to keep text readable. |
+
+- A relative `image` path is read from the folder that holds `config.toml`.
+- A `dim` outside `-1` to `1` is clamped, and Visr tells you once.
+- Unknown keys in the table are an error.
+
+### How the image shows
+
+The image is drawn only behind the terminals: each pane shows it cropped to cover the pane, with
+rounded corners like the pane's, and `dim` drawn over it. The gaps between panes keep the theme's
+colors. Each terminal's background is drawn at most 72%
+opaque, so the image shows through. The sidebar, side panel, toolbar, menus and other popups keep
+their theme colors, exactly as without a wallpaper. Text colors are not changed, so choose `dim`
+for the contrast you need.
 
 ## Partial themes and errors
 

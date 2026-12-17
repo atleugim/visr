@@ -1,0 +1,43 @@
+[meta]
+name = "Midnight"
+appearance = "dark"
+
+[ui]
+surface = "#0e1220"
+surface_hover = "#18203a"
+surface_active = "#1f2948"
+surface_hover_strong = "#2e3a62"
+surface_raised = "#182036"
+surface_raised_hover = "#26304f"
+surface_sunken = "#0a0e19"
+surface_error = "#4d1f33"
+border = "#1f2845"
+border_focused = "#4a5a96"
+border_snapped = "#6d8dff"
+text = "#d3dbf2"
+text_muted = "#7683a8"
+text_secondary = "#97a3c7"
+text_link = "#7fb0ff"
+text_warning = "#f0b35a"
+selection = "#2c3a6b"
+button_primary = "#4a63d8"
+git_modified = "#e6c07b"
+git_added = "#7fd1a0"
+git_deleted = "#f0707a"
+git_untracked = "#5fd0c5"
+git_conflict = "#ff6b9a"
+status_quiet = "#5a6690"
+status_working = "#f2c14e"
+status_blocked = "#f2677a"
+status_done = "#6fd49a"
+status_exited = "#2c3556"
+
+[terminal]
+foreground = "#d3dbf2"
+background = "#0b0f1c"
+cursor = "#8fa8ff"
+selection = "#2c3a6b"
+ansi = [
+  "#141a2e", "#f2677a", "#6fd49a", "#f2c14e", "#6d8dff", "#b48cf5", "#5fd0c5", "#c2cbe6",
+  "#4a5578", "#ff8294", "#8be8b2", "#ffd777", "#8fa8ff", "#c8a6ff", "#7fe3d8", "#eef2ff",
+]

@@ -24,6 +24,10 @@ sed "s/VERSION/$version/g" "$root/packaging/macos/Info.plist" > "$app/Contents/I
 
 "$root/scripts/licenses.sh" "$app/Contents/Resources"
 
+# Assets.car is the icon of macOS 26 and later, Visr.icns the one of earlier versions. Both are
+# made by scripts/icons.sh.
+cp "$root/packaging/macos/Assets.car" "$root/packaging/macos/Visr.icns" "$app/Contents/Resources/"
+
 codesign --force --sign - "$app"
 
 echo "$app"

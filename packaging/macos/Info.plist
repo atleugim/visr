@@ -12,6 +12,10 @@
   <string>dev.visr.app</string>
   <key>CFBundleExecutable</key>
   <string>visr</string>
+  <key>CFBundleIconFile</key>
+  <string>Visr</string>
+  <key>CFBundleIconName</key>
+  <string>Visr</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleVersion</key>

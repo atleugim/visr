@@ -232,6 +232,20 @@ impl Workspace {
             workspace.new_tab_in(new_terminal.clone(), window, cx);
           }))
         }),
+      )
+      .child(menu_separator(menu_colors))
+      .child(
+        menu_item(
+          "settings",
+          "Settings",
+          self.shortcut(Action::OpenSettings),
+          true,
+          menu_colors,
+        )
+        .on_click(cx.listener(|workspace, _, _, cx| {
+          workspace.toolbar_menu = None;
+          cx.defer(open_settings);
+        })),
       );
     Some(deferred(
       anchored()

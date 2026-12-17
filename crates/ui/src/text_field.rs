@@ -50,7 +50,8 @@ impl TextField {
     window: &mut Window,
     cx: &mut Context<Self>,
   ) -> Self {
-    let focus = cx.focus_handle();
+    // A tab stop, so the keyboard can move into a field that a screen has laid out among others.
+    let focus = cx.focus_handle().tab_stop(true);
     window.focus(&focus);
     Self {
       buffer: EditBuffer::new(text),
@@ -64,8 +65,22 @@ impl TextField {
     }
   }
 
+  /// Whether the keyboard is in this field.
+  pub fn is_focused(&self, window: &Window) -> bool {
+    self.focus.is_focused(window)
+  }
+
   pub fn text(&self) -> &str {
     self.buffer.text()
+  }
+
+  /// Replaces the text with `text` when it differs, for an owner that shows a value it also
+  /// changes by other means. The caller must not call it while the person is typing.
+  pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
+    if self.buffer.text() != text {
+      self.buffer = EditBuffer::new(text);
+      cx.notify();
+    }
   }
 
   fn on_key_down(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {

@@ -98,6 +98,11 @@ impl Workspace {
         self.reload_theme(window, cx);
         return;
       }
+      Action::OpenSettings => {
+        // Deferred: a window can't be opened or brought forward while this one is being updated.
+        cx.defer(open_settings);
+        return;
+      }
       Action::Quit => {
         cx.quit();
         return;

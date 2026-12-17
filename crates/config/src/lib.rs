@@ -9,6 +9,10 @@ use serde::Deserialize;
 use theme::{Appearance, Theme};
 use toml::{Table, Value};
 
+mod edit;
+
+pub use edit::{set_theme, set_wallpaper};
+
 const COMMON_DEFAULTS: &str = include_str!("../defaults/common.toml");
 #[cfg(target_os = "macos")]
 const PLATFORM_DEFAULTS: &str = include_str!("../defaults/macos.toml");
@@ -33,6 +37,8 @@ pub struct Config {
   pub font: FontConfig,
   pub theme: ThemeChoice,
   pub keys: Keymap,
+  /// The image drawn behind the window, when `config.toml` has a `[wallpaper]` table.
+  pub wallpaper: Option<Wallpaper>,
   /// What was left out of the file, ready to show to the person. Empty when all of it applied.
   pub messages: Vec<String>,
 }
@@ -55,6 +61,21 @@ pub struct FontConfig {
   pub line_height: f32,
 }
 
+/// The wallpaper drawn behind the terminals. `dim` runs from -1 (lighter) to 1 (darker).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Wallpaper {
+  pub image: PathBuf,
+  pub dim: f32,
+}
+
+/// The `[wallpaper]` table as written; missing keys take the defaults in `Config::parse`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawWallpaper {
+  image: PathBuf,
+  dim: Option<f32>,
+}
+
 /// The merged TOML as read, before bindings are checked.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -62,6 +83,7 @@ struct RawConfig {
   font: FontConfig,
   theme: Option<String>,
   keys: BTreeMap<String, String>,
+  wallpaper: Option<RawWallpaper>,
 }
 
 impl Config {
@@ -95,11 +117,27 @@ impl Config {
     let raw: RawConfig = Value::Table(merged)
       .try_into()
       .map_err(|error| ConfigError(error.to_string()))?;
-    let (keys, messages) = Keymap::from_names(&raw.keys, &user_keys, quit_ignored, platform_keys)?;
+    let (keys, mut messages) =
+      Keymap::from_names(&raw.keys, &user_keys, quit_ignored, platform_keys)?;
+    let wallpaper = raw.wallpaper.map(|raw| {
+      // NaN is valid TOML and survives `clamp`, so it is replaced first.
+      let dim = raw.dim.filter(|dim| !dim.is_nan()).unwrap_or(0.0);
+      let clamped = dim.clamp(-1.0, 1.0);
+      if raw.dim.is_some_and(f32::is_nan) || clamped != dim {
+        messages.push(format!(
+          "wallpaper.dim must be between -1 and 1; using {clamped}"
+        ));
+      }
+      Wallpaper {
+        image: raw.image,
+        dim: clamped,
+      }
+    });
     Ok(Self {
       font: raw.font,
       theme: raw.theme.map_or(ThemeChoice::System, ThemeChoice::Named),
       keys,
+      wallpaper,
       messages,
     })
   }
@@ -108,6 +146,10 @@ impl Config {
   pub fn load(path: &Path) -> Result<Self, ConfigError> {
     match std::fs::read_to_string(path) {
       Ok(text) => Self::parse(&text).map(|mut config| {
+        if let (Some(wallpaper), Some(folder)) = (&mut config.wallpaper, path.parent()) {
+          // A relative image path is read from the config's own folder, so the file moves with it.
+          wallpaper.image = folder.join(&wallpaper.image);
+        }
         for message in &mut config.messages {
           *message = format!("In {}, {message}", path.display());
         }
@@ -135,6 +177,34 @@ pub fn config_path() -> PathBuf {
 /// The folder of the user's themes: `themes/` next to the config file.
 pub fn themes_dir() -> PathBuf {
   config_path().with_file_name("themes")
+}
+
+/// The folder of the user's wallpaper copies: `wallpapers/` next to the config file.
+pub fn wallpapers_dir() -> PathBuf {
+  config_path().with_file_name("wallpapers")
+}
+
+/// Every theme name the person can pick: the built-ins plus the `*.toml` files in `themes_dir`,
+/// sorted and without repeats. A folder that can't be read adds nothing.
+pub fn theme_names(themes_dir: &Path) -> Vec<String> {
+  let mut names: Vec<String> = theme::builtin_names()
+    .iter()
+    .map(|name| (*name).to_owned())
+    .collect();
+  let files = std::fs::read_dir(themes_dir)
+    .into_iter()
+    .flatten()
+    .flatten();
+  names.extend(files.filter_map(|entry| {
+    let path = entry.path();
+    if path.extension()? != "toml" {
+      return None;
+    }
+    path.file_stem()?.to_str().map(str::to_owned)
+  }));
+  names.sort();
+  names.dedup();
+  names
 }
 
 /// A theme ready to draw with, and what the person should be told about how it was found.
@@ -311,6 +381,8 @@ pub enum Action {
   Copy,
   Paste,
   ReloadTheme,
+  /// Opens the settings window, or brings it to the front when it is open.
+  OpenSettings,
   Quit,
 }
 
@@ -334,6 +406,7 @@ fn action_named(name: &str) -> Option<Action> {
     "copy" => Action::Copy,
     "paste" => Action::Paste,
     "reload_theme" => Action::ReloadTheme,
+    "open_settings" => Action::OpenSettings,
     "quit" => Action::Quit,
     _ => match name.strip_prefix("select_tab_")?.parse() {
       Ok(tab @ 1..=9) => Action::SelectTab(tab - 1),
@@ -512,6 +585,80 @@ impl Keymap {
 mod tests {
   use super::*;
 
+  #[test]
+  fn theme_names_lists_builtins_and_user_files() {
+    let dir = std::env::temp_dir().join("visr-config-theme-names");
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    std::fs::write(dir.join("mine.toml"), "").expect("write");
+    std::fs::write(dir.join("default.toml"), "").expect("write");
+    std::fs::write(dir.join("notes.txt"), "").expect("write");
+    let names = theme_names(&dir);
+    std::fs::remove_dir_all(&dir).expect("cleanup");
+    assert!(names.contains(&"mine".to_owned()));
+    assert!(!names.contains(&"notes".to_owned()));
+    assert_eq!(names.iter().filter(|name| *name == "default").count(), 1);
+    assert!(
+      theme::builtin_names()
+        .iter()
+        .all(|built_in| names.iter().any(|n| n == built_in))
+    );
+  }
+
+  #[test]
+  fn theme_names_without_a_folder_is_just_the_builtins() {
+    let names = theme_names(Path::new("/definitely/not/here"));
+    assert_eq!(names.len(), theme::builtin_names().len());
+  }
+
+  #[test]
+  fn no_wallpaper_table_means_no_wallpaper() {
+    assert_eq!(Config::parse("").expect("valid").wallpaper, None);
+  }
+
+  #[test]
+  fn wallpaper_table_is_read_with_defaults() {
+    let config = Config::parse("[wallpaper]\nimage = \"/a/b.png\"\n").expect("valid");
+    assert_eq!(
+      config.wallpaper,
+      Some(Wallpaper {
+        image: "/a/b.png".into(),
+        dim: 0.0,
+      })
+    );
+  }
+
+  #[test]
+  fn wallpaper_dim_out_of_range_is_clamped_and_reported() {
+    let config = Config::parse("[wallpaper]\nimage = \"/a.png\"\ndim = 3.0\n").expect("valid");
+    assert_eq!(config.wallpaper.expect("set").dim, 1.0);
+    assert!(config.messages.iter().any(|m| m.contains("wallpaper.dim")));
+  }
+
+  #[test]
+  fn wallpaper_dim_nan_is_reported_and_becomes_zero() {
+    let config = Config::parse("[wallpaper]\nimage = \"/a.png\"\ndim = nan\n").expect("valid");
+    assert_eq!(config.wallpaper.expect("set").dim, 0.0);
+    assert!(config.messages.iter().any(|m| m.contains("wallpaper.dim")));
+  }
+
+  #[test]
+  fn wallpaper_without_an_image_is_an_error() {
+    assert!(Config::parse("[wallpaper]\ndim = 0.5\n").is_err());
+  }
+
+  #[test]
+  fn relative_wallpaper_path_resolves_against_the_config_folder() {
+    let dir = std::env::temp_dir().join("visr-config-wallpaper-rel");
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let path = dir.join("config.toml");
+    std::fs::write(&path, "[wallpaper]\nimage = \"wallpapers/x.png\"\n").expect("write");
+    let config = Config::load(&path).expect("valid");
+    assert_eq!(
+      config.wallpaper.expect("set").image,
+      dir.join("wallpapers/x.png")
+    );
+  }
+
   const DEFAULT_FILES: [(&str, &str); 2] = [
     ("macos", include_str!("../defaults/macos.toml")),
     ("other", include_str!("../defaults/other.toml")),
@@ -541,6 +688,17 @@ mod tests {
         assert!(action_named(name).is_some(), "{name} is not an action");
         assert!(keys.contains_key(name), "{platform} has no key for {name}");
       }
+    }
+  }
+
+  #[test]
+  fn open_settings_has_a_default_key_on_every_platform() {
+    for (platform, file) in DEFAULT_FILES {
+      assert!(action_named("open_settings").is_some());
+      assert!(
+        default_keys(file).contains_key("open_settings"),
+        "{platform} has no key for open_settings"
+      );
     }
   }
 

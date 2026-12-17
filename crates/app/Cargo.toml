@@ -11,8 +11,13 @@ config.workspace = true
 gpui.workspace = true
 hc-client.workspace = true
 hc-proto.workspace = true
+image.workspace = true
 notify.workspace = true
+raw-window-handle.workspace = true
 serde_json.workspace = true
 term.workspace = true
 theme.workspace = true
 ui.workspace = true
+
+[build-dependencies]
+winresource.workspace = true

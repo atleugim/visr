@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 
@@ -11,6 +11,7 @@ license = "GPL-3.0-or-later"
 app-state = { path = "crates/app-state" }
 config = { path = "crates/config" }
 gpui = "0.2.2"
+image = "0.25.10"
 hc-client = { path = "crates/hc-client" }
 hc-proto = { path = "crates/hc-proto" }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -20,7 +21,22 @@ term = { path = "crates/term" }
 theme = { path = "crates/theme" }
 ui = { path = "crates/ui" }
 toml = "1.2.1"
+toml_edit = "0.25.19"
 notify = "8.2.2"
+raw-window-handle = "0.6.2"
+winresource = "0.1.34"
+
+# Wallpapers are decoded and scaled in Rust, which unoptimized takes about ten seconds for a
+# 6000 px photo. Optimizing only these crates keeps dev builds quick to compile and the pick quick.
+[profile.dev.package]
+image.opt-level = 3
+zune-jpeg.opt-level = 3
+zune-core.opt-level = 3
+png.opt-level = 3
+fdeflate.opt-level = 3
+miniz_oxide.opt-level = 3
+image-webp.opt-level = 3
+moxcms.opt-level = 3
 
 [profile.release]
 strip = "symbols"

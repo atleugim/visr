@@ -114,6 +114,8 @@ jobs:
           hdiutil attach -readonly -nobrowse -mountpoint "$PWD/mnt" "$dmg"
           test -f mnt/Visr.app/Contents/MacOS/visr
           test -f mnt/Visr.app/Contents/Resources/licenses/LICENSE
+          test -f mnt/Visr.app/Contents/Resources/Assets.car
+          test -f mnt/Visr.app/Contents/Resources/Visr.icns
           hdiutil detach "$PWD/mnt"
       - uses: actions/upload-artifact@v7
         with:

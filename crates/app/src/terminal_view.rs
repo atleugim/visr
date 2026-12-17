@@ -687,7 +687,7 @@ impl Render for TerminalView {
       .size_full()
       .overflow_hidden()
       .whitespace_nowrap()
-      .bg(hsla(self.palette.background))
+      // No background of its own: the pane's card paints it, so a wallpaper can show through.
       .font_family(self.font.family.clone())
       .text_size(self.font_size)
       .line_height(self.line_height)
