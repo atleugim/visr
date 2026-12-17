@@ -6,6 +6,8 @@
 # - packaging/windows/visr.ico: the whole square with rounded, transparent corners.
 # - packaging/macos/Visr.icns: for macOS before 26, which draws an icon as it is, so it is already
 #   rounded and inset on the standard 1024 px grid (an 824 px tile).
+# - packaging/macos/dock.png: the same tile at 512 px, which the app shows in the Dock when it runs
+#   outside Visr.app, as from `cargo run`.
 # - packaging/macos/Visr.icon and Assets.car: for macOS 26, which shapes, lights and tints the
 #   icon itself. The Icon Composer bundle holds the glyph alone over a white fill, and actool
 #   compiles it into Assets.car, which Info.plist names with CFBundleIconName.
@@ -36,6 +38,8 @@ for size in 16 32 128 256 512; do
   magick "$work/tile.png" -resize "$((size * 2))x$((size * 2))" "$iconset/icon_${size}x${size}@2x.png"
 done
 iconutil -c icns "$iconset" -o "$macos/Visr.icns"
+# Stripped of metadata, so the bytes embedded in the binary change only with the picture.
+magick "$work/tile.png" -resize 512x512 -strip "$macos/dock.png"
 
 # The glyph alone: dark pixels become opaque black, white ones transparent, so macOS 26 can put
 # it over its own dark and tinted fills.

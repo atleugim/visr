@@ -6,6 +6,8 @@
 mod about;
 mod assets;
 mod connection;
+#[cfg(target_os = "macos")]
+mod dock;
 mod editors;
 mod git;
 mod input;
@@ -62,6 +64,8 @@ fn main() {
         .add_fonts(fonts)
         .expect("load the bundled fonts");
       menu::install(&config.keys, cx);
+      #[cfg(target_os = "macos")]
+      dock::show_icon_outside_bundle();
       cx.on_window_closed(|cx| {
         if cx.windows().is_empty() {
           cx.quit();
