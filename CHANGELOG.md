@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-16
+
 ### Added
 
 - Change the look from inside Visr: Settings (Cmd+, on macOS, Ctrl+Shift+, elsewhere, and in the app menu and the toolbar's menu) opens in its own window, which stays above Visr's, and its Appearance section lists the themes with a preview of their colors, makes a Custom theme from any built-in one with its main colors edited, and sets a wallpaper from an image on your computer, with dim
@@ -60,7 +62,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Reload the theme with a shortcut, so edits to its file show without a restart
 - Your own themes in the `themes` folder next to `config.toml`
 
-[Unreleased]: https://github.com/atleugim/visr/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/atleugim/visr/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/atleugim/visr/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/atleugim/visr/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/atleugim/visr/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/atleugim/visr/commits/v0.1.0
