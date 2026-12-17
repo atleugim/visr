@@ -1,8 +1,7 @@
 name: ci
 
+# Everything reaches dev through a PR, so a change is checked once, on its PR.
 on:
-  push:
-    branches: [main]
   pull_request:
 
 jobs:

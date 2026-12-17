@@ -21,10 +21,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 ## Branches
 
-- `main` holds released code only. Every merge into `main` is a release.
-- `dev` is the integration branch and the default one.
+- `dev` is the only long-lived branch and the default one. Releases are tags on it.
 - Start your branch from `dev` and name it `feat/…`, `fix/…`, `chore/…`, `docs/…` or `ci/…`.
-- Nothing is pushed directly to `main` or `dev`. Everything goes through a PR.
+- Nothing is pushed directly to `dev`. Everything goes through a PR.
 
 ## Commits
 
@@ -64,10 +63,9 @@ notice file kept next to them. No GPL, LGPL, AGPL or MPL code.
 
 ## Releases
 
-Only the maintainer cuts releases. From `dev`, a `release/vX.Y.Z` branch bumps the version and
-moves `Unreleased` in `CHANGELOG.md` to the new version. It is merged into `main` with a merge
-commit, the maintainer tags it, and the tag push builds and publishes the release. Then `main` is
-merged back into `dev`.
+Only the maintainer cuts releases. A `chore/release-X.Y.Z` PR into `dev` bumps the version and
+moves `Unreleased` in `CHANGELOG.md` to the new version. Once it is merged, the maintainer tags
+its commit on `dev`, and the tag push builds and publishes the release.
 
 ## License
 

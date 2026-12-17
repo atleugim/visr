@@ -372,14 +372,11 @@ installer at a mirror or a `file://` fixture, and the app warns when it is set.
 
 ## Branches
 
-- `main` is the principal branch and holds released code only. It receives PRs only from `dev`,
-  and each one is a release.
-- `dev` is the work branch and the repository's default. Every PR except a release PR targets
-  `dev`, and `dev` never takes a PR from `main`. `## [Unreleased]` in `CHANGELOG.md` lists what is
-  on `dev` but not yet on `main`.
+- `dev` is the only long-lived branch and the repository's default. Every PR targets it, and
+  releases are tagged on it. `## [Unreleased]` in `CHANGELOG.md` lists what is on `dev` since the
+  last tag.
 - Work branches start from `dev` and are named `feat/…`, `fix/…`, `chore/…`, `docs/…` or `ci/…`.
-- Nothing is pushed directly to `main` or `dev`. Everything goes through a PR.
-- PRs into `dev` are squash-merged. Release PRs from `dev` into `main` use a merge commit.
+- Nothing is pushed directly to `dev`. Everything goes through a PR, and PRs are squash-merged.
 
 ## Commits
 
@@ -434,9 +431,8 @@ release notes, which GitHub generates (see Releases), and these rules still appl
    `## [Unreleased]` above it, and update the links.
    While on 0.x, a `feat` since the last release bumps the minor version, and fixes alone bump the
    patch.
-2. Open a release PR from `dev` into `main` and merge it with a merge commit.
-3. A maintainer tags the merge commit on `main` and pushes the tag:
-   `git tag -a vX.Y.Z -m "visr X.Y.Z" && git push origin vX.Y.Z`. The tag push runs the release
+2. Once it is merged, a maintainer tags its commit on `dev` and pushes the tag:
+   `git tag -a vX.Y.Z -m "visr X.Y.Z" <commit> && git push origin vX.Y.Z`. The tag push runs the release
    workflow, which builds the universal macOS dmg and the Windows x64 and arm64 executables and
    publishes the GitHub release. Its notes are GitHub's generated list of the PRs merged since the
    previous tag, with their titles, authors and numbers. It can be dry-run from the Actions tab,
