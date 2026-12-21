@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use gpui::ClipboardItem;
+use gpui::{ClipboardItem, Div};
 use hc_proto::PROTOCOL_GENERATION;
 
 use super::appearance_view::{Row, note, section_title, setting_row, text_button};
@@ -20,6 +20,7 @@ const LOG_LINES: usize = 8;
 const LOG_KEPT: usize = 5000;
 /// How often the installer's output is read while it runs.
 const LOG_POLL: Duration = Duration::from_millis(100);
+const UPDATE_DOT_SIZE: f32 = 6.0;
 
 /// Where looking for and installing an update is.
 enum State {
@@ -105,7 +106,63 @@ fn judge(listed: Result<Manifest, String>, current: &str) -> State {
   }
 }
 
+/// A small dot in the accent color that says an update of herdr-core is waiting.
+pub(super) fn update_dot(colors: Colors) -> Div {
+  div()
+    .size(px(UPDATE_DOT_SIZE))
+    .flex_none()
+    .rounded_full()
+    .bg(colors.button_primary)
+}
+
+impl Workspace {
+  /// Looks once, in the background, for a herdr-core newer than the one connected, so Settings
+  /// and the toolbar can say so. A failed look stays quiet: Settings can look again by hand.
+  pub(super) fn check_core_update(&mut self, cx: &mut Context<Self>) {
+    self._core_check = Some(cx.spawn(async move |this, cx| {
+      let plan = cx
+        .background_executor()
+        .spawn(async move {
+          if install::running_as_root() {
+            return None;
+          }
+          let manifest = install::fetch_manifest(&install::releases_url()).ok()?;
+          let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
+          manifest::check(&manifest, PROTOCOL_GENERATION, os, arch).ok()
+        })
+        .await;
+      let _ = this.update(cx, |workspace, cx| {
+        workspace.latest_core = plan;
+        cx.notify();
+      });
+    }));
+  }
+
+  /// The latest release, when it is newer than the core connected now.
+  pub(super) fn core_update(&self) -> Option<&Plan> {
+    self
+      .latest_core
+      .as_ref()
+      .filter(|plan| manifest::is_newer(&plan.version, &self.client.hello().version))
+  }
+}
+
 impl Settings {
+  /// Shows an update the workspace found on its own, unless the section is busy with another.
+  pub(super) fn note_core_update(&mut self, cx: &App) {
+    if !matches!(self.updates.state, State::Idle) {
+      return;
+    }
+    let found = self
+      .workspace
+      .read(cx)
+      .ok()
+      .and_then(|workspace| workspace.core_update().cloned());
+    if let Some(plan) = found {
+      self.updates.state = State::Available(plan);
+    }
+  }
+
   /// The version of the core the workspace is connected to.
   fn core_version(&self, cx: &App) -> Option<String> {
     let workspace = self.workspace.read(cx).ok()?;
@@ -154,6 +211,14 @@ impl Settings {
         .await;
       let _ = this.update(cx, |settings, cx| {
         settings.updates.state = judge(listed, &current);
+        // The rest of the app shows a found update too.
+        if let State::Available(plan) = &settings.updates.state {
+          let plan = plan.clone();
+          settings.edit_workspace(cx, |workspace, cx| {
+            workspace.latest_core = Some(plan);
+            cx.notify();
+          });
+        }
         cx.notify();
       });
     }));

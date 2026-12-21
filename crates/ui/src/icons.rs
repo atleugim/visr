@@ -21,6 +21,8 @@ pub const ICON_FOLDER_OPENED: (&str, f32) = ("\u{eaf7}", 20.0);
 pub const ICON_TERMINAL: (&str, f32) = ("\u{ea85}", 20.0);
 /// For an editor without a logo of its own.
 pub const ICON_CODE: (&str, f32) = ("\u{eac4}", 20.0);
+/// Codicon chevron-down: a select that opens a list.
+pub const ICON_CHEVRON_DOWN: (&str, f32) = ("\u{eab4}", 16.0);
 
 /// A codicon centered in a box of one size, so every toolbar icon sits in the same place.
 pub fn glyph_icon((glyph, size): (&'static str, f32)) -> impl IntoElement {

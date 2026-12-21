@@ -2,7 +2,9 @@
 
 use toml_edit::{Decor, DocumentMut, Item, Table, Value, value};
 
-use crate::{ConfigError, ThemeChoice, Wallpaper, WindowLook};
+use crate::{
+  Action, Config, ConfigError, FontConfig, KeySetting, ThemeChoice, Wallpaper, WindowLook,
+};
 
 /// Sets or removes the `theme` line. `System` removes it so the theme follows the system.
 pub fn set_theme(text: &str, choice: &ThemeChoice) -> Result<String, ConfigError> {
@@ -10,6 +12,16 @@ pub fn set_theme(text: &str, choice: &ThemeChoice) -> Result<String, ConfigError
   match choice {
     ThemeChoice::System => remove_keeping_comment(&mut doc, "theme"),
     ThemeChoice::Named(name) => set_value(doc.as_table_mut(), "theme", name.as_str().into()),
+  }
+  Ok(doc.to_string())
+}
+
+/// Sets or removes the `ui_font` line. `None` removes it so the app uses the system's font.
+pub fn set_ui_font(text: &str, family: Option<&str>) -> Result<String, ConfigError> {
+  let mut doc = parse(text)?;
+  match family {
+    None => remove_keeping_comment(&mut doc, "ui_font"),
+    Some(family) => set_value(doc.as_table_mut(), "ui_font", family.into()),
   }
   Ok(doc.to_string())
 }
@@ -63,6 +75,58 @@ pub fn set_window(text: &str, look: &WindowLook) -> Result<String, ConfigError> 
     }
   }
   set_value(table, "blur", look.blur.into());
+  Ok(doc.to_string())
+}
+
+/// Writes the `[font]` table, or removes it when `font` is the platform's default. Other keys,
+/// comments and layout stay as they were.
+pub fn set_font(text: &str, font: &FontConfig) -> Result<String, ConfigError> {
+  let mut doc = parse(text)?;
+  if *font == Config::defaults().font {
+    remove_keeping_comment(&mut doc, "font");
+    return Ok(doc.to_string());
+  }
+  if !doc.get("font").is_some_and(Item::is_table) {
+    doc.insert("font", Item::Table(Table::new()));
+  }
+  let table = doc["font"]
+    .as_table_mut()
+    .expect("the font item was just made a table");
+  set_value(table, "family", font.family.as_str().into());
+  set_value(table, "size", rounded(font.size).into());
+  set_value(table, "line_height", rounded(font.line_height).into());
+  if font.weight == crate::Weight::default() {
+    table.remove("weight");
+  } else {
+    set_value(table, "weight", font.weight.name().into());
+  }
+  Ok(doc.to_string())
+}
+
+/// Writes each action's line under `[keys]`: the key, an empty string for none, or no line for
+/// the default. The table goes away once it is empty. Other keys, comments and layout stay as they
+/// were.
+pub fn set_keys(text: &str, keys: &[(Action, KeySetting)]) -> Result<String, ConfigError> {
+  let mut doc = parse(text)?;
+  if !doc.get("keys").is_some_and(Item::is_table) {
+    doc.insert("keys", Item::Table(Table::new()));
+  }
+  let table = doc["keys"]
+    .as_table_mut()
+    .expect("the keys item was just made a table");
+  for (action, setting) in keys {
+    let name = action.name();
+    match setting {
+      KeySetting::Default => {
+        table.remove(name);
+      }
+      KeySetting::Unbound => set_value(table, name, "".into()),
+      KeySetting::Key(press) => set_value(table, name, press.binding_text().as_str().into()),
+    }
+  }
+  if table.is_empty() {
+    remove_keeping_comment(&mut doc, "keys");
+  }
   Ok(doc.to_string())
 }
 
@@ -125,7 +189,7 @@ fn rounded(value: f32) -> f64 {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::Config;
+  use crate::{Config, KeyPress, Keymap, parse_binding};
 
   const HAND_WRITTEN: &str =
     "# my settings\ntheme = \"default\" # pinned\n\n[keys]\nnew_tab = \"cmd-t\"\n";
@@ -271,5 +335,88 @@ mod tests {
   fn unparsable_text_is_an_error_not_a_rewrite() {
     assert!(set_theme("theme = = \"x\"", &ThemeChoice::System).is_err());
     assert!(set_wallpaper("theme = = \"x\"", None).is_err());
+  }
+
+  #[test]
+  fn taking_another_actions_key_leaves_it_with_none() {
+    let config = Config::parse("").expect("valid");
+    let split = config
+      .keys
+      .binding(Action::SplitRight)
+      .cloned()
+      .expect("split right has a default key");
+    let changes = config
+      .keys
+      .changes_for(Action::NewTab, KeySetting::Key(split.clone()));
+    let out = set_keys(HAND_WRITTEN, &changes).expect("valid");
+    assert!(out.contains("# my settings"));
+    let read = Config::parse(&out).expect("valid").keys;
+    let mut in_memory = config.keys.clone();
+    for (action, setting) in &changes {
+      in_memory.set(*action, setting);
+    }
+    for keys in [read, in_memory] {
+      assert_eq!(keys.binding(Action::NewTab), Some(&split));
+      assert_eq!(keys.binding(Action::SplitRight), None);
+    }
+  }
+
+  #[test]
+  fn going_back_to_the_default_removes_the_line_and_the_empty_table() {
+    let text = "theme = \"default\"\n\n[keys]\nnew_tab = \"ctrl-alt-y\"\n";
+    let keys = Config::parse(text).expect("valid").keys;
+    let default = Keymap::defaults().binding(Action::NewTab).cloned();
+    let as_key = KeySetting::Key(default.clone().expect("new tab has a default key"));
+    let changes = keys.changes_for(Action::NewTab, as_key);
+    assert_eq!(changes, vec![(Action::NewTab, KeySetting::Default)]);
+    let out = set_keys(text, &changes).expect("valid");
+    assert!(!out.contains("keys"));
+    let read = Config::parse(&out).expect("valid").keys;
+    assert_eq!(read.binding(Action::NewTab), default.as_ref());
+  }
+
+  #[test]
+  fn binding_text_reads_back_as_the_same_press() {
+    for text in [
+      "cmd--",
+      "ctrl-shift-]",
+      "alt-enter",
+      "ctrl-alt-shift-cmd-f5",
+    ] {
+      let press: KeyPress = parse_binding(text).expect("valid");
+      assert_eq!(parse_binding(&press.binding_text()), Ok(press));
+    }
+  }
+
+  #[test]
+  fn set_font_writes_and_reads_back_and_the_default_removes_it() {
+    let font = FontConfig {
+      family: "Menlo".into(),
+      size: 15.0,
+      line_height: 20.0,
+      weight: crate::Weight::Medium,
+    };
+    let out = set_font(HAND_WRITTEN, &font).expect("valid");
+    assert!(out.contains("# my settings"));
+    assert_eq!(Config::parse(&out).expect("valid").font, font);
+    let back = set_font(&out, &Config::defaults().font).expect("valid");
+    assert!(!back.contains("[font]"));
+    assert_eq!(
+      Config::parse(&back).expect("valid").font,
+      Config::defaults().font
+    );
+  }
+
+  #[test]
+  fn set_ui_font_writes_and_removes_the_line() {
+    let out = set_ui_font(HAND_WRITTEN, Some("Inter")).expect("valid");
+    assert_eq!(
+      Config::parse(&out).expect("valid").ui_font.as_deref(),
+      Some("Inter")
+    );
+    assert!(out.contains("# my settings"));
+    let back = set_ui_font(&out, None).expect("valid");
+    assert!(!back.contains("ui_font"));
+    assert_eq!(Config::parse(&back).expect("valid").ui_font, None);
   }
 }

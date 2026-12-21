@@ -7,7 +7,7 @@ use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 
-use config::{Wallpaper, WindowLook};
+use config::{FontConfig, KeySetting, Wallpaper, WindowLook};
 use gpui::PathPromptOptions;
 use theme::{Rgba, Theme};
 
@@ -176,6 +176,48 @@ impl Workspace {
     self.apply_window_look(window);
     self.appearance_pending.window = Some(look);
     self.schedule_appearance_write(delay, cx);
+    cx.notify();
+  }
+
+  /// Gives actions new keys: they work at once, and are saved right away. `changes` comes from
+  /// `Keymap::changes_for`, so an action that lost its key to another is saved without one.
+  pub(super) fn set_keys(&mut self, changes: Vec<(Action, KeySetting)>, cx: &mut Context<Self>) {
+    for (action, setting) in changes {
+      self.config.keys.set(action, &setting);
+      self.appearance_pending.set_key(action, setting);
+    }
+    // The Settings key is a GPUI binding, so it works in every window.
+    crate::menu::bind(&self.config.keys, cx);
+    self.schedule_appearance_write(Duration::ZERO, cx);
+    cx.notify();
+  }
+
+  /// Changes the terminal font: every pane shows it at once, and it is saved after `delay`.
+  pub(super) fn set_font(
+    &mut self,
+    font: FontConfig,
+    delay: Duration,
+    window: &mut Window,
+    cx: &mut Context<Self>,
+  ) {
+    self.config.font = font.clone();
+    for pane in self.panes.values() {
+      pane
+        .view
+        .update(cx, |view, cx| view.set_config(&self.config, window, cx));
+    }
+    self.appearance_pending.font = Some(font);
+    self.schedule_appearance_write(delay, cx);
+    cx.notify();
+  }
+
+  /// Draws the rest of the app in `family`, or the system's font for `None`, and saves it right
+  /// away.
+  pub(super) fn set_ui_font(&mut self, family: Option<String>, cx: &mut Context<Self>) {
+    self.config.ui_font = family.clone();
+    crate::set_ui_font(&self.config, cx);
+    self.appearance_pending.ui_font = Some(family);
+    self.schedule_appearance_write(Duration::ZERO, cx);
     cx.notify();
   }
 

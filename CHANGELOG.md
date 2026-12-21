@@ -11,6 +11,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Make the window see-through with a background opacity and an optional blur, from Settings or a `[window]` table in `config.toml`; the sidebar stays more opaque than the terminals in a see-through window
 - Check for a newer herdr-core and install it from the new Updates section in Settings; your terminals keep running through the update
+- See every shortcut and its default in the new Keyboard section of Settings, search them, change one by pressing the new keys or remove it with Backspace; Visr asks before taking a shortcut another action uses
+- Pick the terminal font's family and style (its weight) from lists, and set its size and line height, from the new Font section in Settings, or go back to the default; `weight` under `[font]` in `config.toml` sets the style too
+- Draw the rest of the app in a font of your own, picked in Settings → Font → Interface or set with `ui_font` in `config.toml`
+- Visr looks for a newer herdr-core when it opens and points to it with a dot on the toolbar's menu button and an Update herdr-core item
 
 ### Changed
 

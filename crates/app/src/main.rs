@@ -25,8 +25,9 @@ use std::borrow::Cow;
 use config::{Config, LoadedTheme};
 use connection::Connection;
 use gpui::{
-  App, Bounds, SharedString, Task, TitlebarOptions, WindowAppearance, WindowBackgroundAppearance,
-  WindowBounds, WindowHandle, WindowOptions, point, prelude::*, px, size,
+  App, Bounds, Global, SharedString, Task, TitlebarOptions, WindowAppearance,
+  WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowOptions, point, prelude::*, px,
+  size,
 };
 use setup::{Launch, Setup};
 use startup::{StartupError, startup_message};
@@ -64,6 +65,7 @@ fn main() {
         .add_fonts(fonts)
         .expect("load the bundled fonts");
       menu::install(&config.keys, cx);
+      set_ui_font(&config, cx);
       #[cfg(target_os = "macos")]
       dock::show_icon_outside_bundle();
       cx.on_window_closed(|cx, _| {
@@ -162,6 +164,35 @@ pub(crate) fn window_background(look: &config::WindowLook) -> WindowBackgroundAp
     (true, false) => WindowBackgroundAppearance::Transparent,
     (true, true) => WindowBackgroundAppearance::Blurred,
   }
+}
+
+/// The family the app's own text is drawn in, from `ui_font`; `None` draws it in the system's.
+struct UiFont(Option<SharedString>);
+
+impl Global for UiFont {}
+
+/// Uses `config`'s `ui_font` in every window from the next frame. Does nothing when it is the
+/// family already in use.
+pub(crate) fn set_ui_font(config: &Config, cx: &mut App) {
+  let family = config.ui_font.clone().map(SharedString::from);
+  if cx
+    .try_global::<UiFont>()
+    .is_some_and(|font| font.0 == family)
+  {
+    return;
+  }
+  cx.set_global(UiFont(family));
+  cx.refresh_windows();
+}
+
+/// The family set by `ui_font`, which each window's root applies to the text inside it.
+pub(crate) fn ui_font(cx: &App) -> Option<SharedString> {
+  cx.try_global::<UiFont>()?.0.clone()
+}
+
+/// The family a text field outside the window's text style draws in: the app's own.
+pub(crate) fn ui_font_family(window: &gpui::Window, cx: &App) -> SharedString {
+  ui_font(cx).unwrap_or_else(|| window.text_style().font_family)
 }
 
 /// Which built-in theme the system appearance asks for when `config.toml` names none.

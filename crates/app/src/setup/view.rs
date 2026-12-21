@@ -657,6 +657,7 @@ impl Render for Setup {
 
     div()
       .id("setup")
+      .when_some(crate::ui_font(cx), |root, family| root.font_family(family))
       .track_focus(&self.focus_handle)
       .on_key_down(cx.listener(Self::on_key_down))
       .size_full()

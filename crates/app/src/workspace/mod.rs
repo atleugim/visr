@@ -55,6 +55,8 @@ mod changes;
 mod config_watch;
 mod drag;
 mod files;
+mod font_view;
+mod keys_view;
 mod panel;
 mod panes;
 mod reload;
@@ -198,6 +200,9 @@ pub(crate) struct Workspace {
   applied_look: Option<(gpui::WindowBackgroundAppearance, bool)>,
   /// The connection to the core dropped and a new one is being tried.
   reconnecting: bool,
+  /// The latest herdr-core release, once the look at startup found one that runs here.
+  latest_core: Option<crate::setup::manifest::Plan>,
+  _core_check: Option<Task<()>>,
   menu: Option<SidebarMenu>,
   toolbar_menu: Option<ToolbarMenu>,
   /// Where the toolbar's menu button was laid out, for the menu to open from.
@@ -396,6 +401,8 @@ impl Workspace {
       _appearance_choose: None,
       applied_look: None,
       reconnecting: false,
+      latest_core: None,
+      _core_check: None,
       menu: None,
       toolbar_menu: None,
       more_bounds: Rc::default(),
@@ -444,6 +451,7 @@ impl Workspace {
     workspace.load_wallpaper(cx);
     workspace.apply_window_look(window);
     workspace.follow_system_appearance(window, cx);
+    workspace.check_core_update(cx);
     workspace
   }
 

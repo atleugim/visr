@@ -15,7 +15,9 @@ use ui::tokens::{TRAFFIC_LIGHTS_LEFT, TRAFFIC_LIGHTS_TOP};
 use super::appearance::{Role, theme_label};
 use super::appearance_view::option_row;
 use super::appearance_write::CUSTOM_THEME;
-use super::updates::Updates;
+use super::font_view::FontFamilies;
+use super::keys_view::{KeyNotice, KeySearch};
+use super::updates::{Updates, update_dot};
 use super::*;
 #[cfg(target_os = "macos")]
 use crate::stay_above::fade_in;
@@ -36,18 +38,27 @@ impl Global for SettingsWindow {}
 
 /// A part of the settings, listed on the left of the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Section {
+pub(super) enum Section {
   Appearance,
+  Font,
+  Keyboard,
   Updates,
 }
 
 impl Section {
   /// Every section, in the order the window lists them.
-  const ALL: [Section; 2] = [Section::Appearance, Section::Updates];
+  const ALL: [Section; 4] = [
+    Section::Appearance,
+    Section::Font,
+    Section::Keyboard,
+    Section::Updates,
+  ];
 
   fn label(self) -> &'static str {
     match self {
       Section::Appearance => "Appearance",
+      Section::Font => "Font",
+      Section::Keyboard => "Keyboard",
       Section::Updates => "Updates",
     }
   }
@@ -88,6 +99,15 @@ pub(super) struct Handles {
   /// The Updates section's button, whose label follows the update's state.
   pub(super) update: FocusHandle,
   pub(super) copy: FocusHandle,
+  /// One per action in the Keyboard section, in `config::ACTIONS` order: its row, then its Reset.
+  pub(super) keys: [FocusHandle; config::ACTIONS.len()],
+  pub(super) key_resets: [FocusHandle; config::ACTIONS.len()],
+  pub(super) font_family: FocusHandle,
+  pub(super) font_style: FocusHandle,
+  pub(super) ui_font: FocusHandle,
+  pub(super) font_size: FocusHandle,
+  pub(super) line_height: FocusHandle,
+  pub(super) font_reset: FocusHandle,
 }
 
 impl Handles {
@@ -103,6 +123,14 @@ impl Handles {
       blur: tab_stop(cx),
       update: tab_stop(cx),
       copy: tab_stop(cx),
+      keys: std::array::from_fn(|_| tab_stop(cx)),
+      key_resets: std::array::from_fn(|_| tab_stop(cx)),
+      font_family: tab_stop(cx),
+      font_style: tab_stop(cx),
+      ui_font: tab_stop(cx),
+      font_size: tab_stop(cx),
+      line_height: tab_stop(cx),
+      font_reset: tab_stop(cx),
     }
   }
 }
@@ -124,14 +152,25 @@ pub(super) struct Settings {
   pub(super) choosing_base: bool,
   pub(super) handles: Handles,
   pub(super) updates: Updates,
+  /// The platform's default keys, read once, shown beside a key that was changed.
+  pub(super) default_keys: config::Keymap,
+  /// The action waiting for its new shortcut to be pressed.
+  pub(super) recording: Option<Action>,
+  pub(super) key_notice: Option<KeyNotice>,
+  pub(super) key_search: Option<KeySearch>,
+  /// `None` until the installed families have been looked up.
+  pub(super) font_families: Option<FontFamilies>,
+  pub(super) _font_families_load: Option<Task<()>>,
+  /// The default font, read once, offered by Reset.
+  pub(super) default_font: config::FontConfig,
   /// The scrolling part of the section.
   scroll: ScrollHandle,
   /// The row the scroll was last moved to, so it moves once per row the keyboard lands on.
   scrolled_to: Cell<Option<usize>>,
   /// The look at the themes folder and the active theme.
   _load: Option<Task<()>>,
-  /// The question asked before Custom's colors are replaced.
-  _confirm: Option<Task<()>>,
+  /// The question asked before something is lost: Custom's colors, or another action's shortcut.
+  pub(super) _confirm: Option<Task<()>>,
   /// Repaints the window when the workspace changes, as after an edit or a theme switch.
   _workspace_changed: Subscription,
   /// Closes the window with the main one, as without it there is nothing to edit.
@@ -141,11 +180,27 @@ pub(super) struct Settings {
 /// Opens the settings window, or brings the one that is open to the front. Does nothing while
 /// there is no workspace, as on the setup screen.
 pub(crate) fn open_settings(cx: &mut App) {
+  open(None, cx);
+}
+
+/// Opens the settings window on `section`, or shows that section in the one that is open.
+pub(super) fn open_settings_on(section: Section, cx: &mut App) {
+  open(Some(section), cx);
+}
+
+/// Opens the window on `section`, Appearance by default; an open one keeps its own section
+/// unless one is asked for.
+fn open(section: Option<Section>, cx: &mut App) {
   let open = cx.try_global::<SettingsWindow>().map(|settings| settings.0);
   // A closed window fails the update, and then a new one opens.
   if let Some(handle) = open
     && handle
-      .update(cx, |_, window, _| window.activate_window())
+      .update(cx, |settings, window, cx| {
+        if let Some(section) = section {
+          settings.show_section(section, window, cx);
+        }
+        window.activate_window();
+      })
       .is_ok()
   {
     return;
@@ -186,7 +241,8 @@ pub(crate) fn open_settings(cx: &mut App) {
       #[cfg(target_os = "macos")]
       fade_in(child, motion::duration());
     }
-    cx.new(|cx| Settings::new(workspace, &entity, window, cx))
+    let section = section.unwrap_or(Section::Appearance);
+    cx.new(|cx| Settings::new(workspace, &entity, section, window, cx))
   })
   .detach();
 }
@@ -195,12 +251,16 @@ impl Settings {
   fn new(
     workspace: WindowHandle<Workspace>,
     entity: &Entity<Workspace>,
+    section: Section,
     window: &mut Window,
     cx: &mut Context<Self>,
   ) -> Self {
     let focus = cx.focus_handle();
     window.focus(&focus, cx);
-    let changed = cx.observe(entity, |_, _, cx| cx.notify());
+    let changed = cx.observe(entity, |settings, _, cx| {
+      settings.note_core_update(cx);
+      cx.notify();
+    });
     let closed = cx.observe_release_in(entity, window, |_, _, window, _| window.remove_window());
     let choice = entity.read(cx).config.theme.clone();
     let system = system_appearance(window.appearance());
@@ -229,22 +289,31 @@ impl Settings {
         .await;
       let _ = this.update(cx, |settings, cx| settings.loaded(themes, theme, bases, cx));
     });
-    Self {
+    let mut settings = Self {
       workspace,
-      section: Section::Appearance,
+      section,
       focus,
       themes: None,
       editing: None,
       choosing_base: false,
       handles: Handles::new(cx),
       updates: Updates::new(),
+      default_keys: config::Keymap::defaults(),
+      recording: None,
+      key_notice: None,
+      key_search: None,
+      font_families: None,
+      _font_families_load: None,
+      default_font: Config::defaults().font,
       scroll: ScrollHandle::new(),
       scrolled_to: Cell::new(None),
       _load: Some(load),
       _confirm: None,
       _workspace_changed: changed,
       _workspace_closed: closed,
-    }
+    };
+    settings.note_core_update(cx);
+    settings
   }
 
   fn loaded(
@@ -407,7 +476,7 @@ impl Settings {
       selection: colors.selection,
       cursor: colors.text,
     };
-    let family = window.text_style().font_family;
+    let family = crate::ui_font_family(window, cx);
     let field = cx.new(|cx| TextField::new(&text, family, field_colors, window, cx));
     let events = cx.subscribe_in(&field, window, move |settings, field, event, window, cx| {
       settings.on_hex_event(role, field, event, window, cx);
@@ -473,6 +542,14 @@ impl Settings {
   /// Escape closes the window, and the system hands focus back to the window it came from. Tab
   /// moves through the controls.
   fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    // While a shortcut is recorded, every key is the shortcut, Escape aside.
+    if let Some(action) = self.recording {
+      cx.stop_propagation();
+      if !event.is_held {
+        self.record_key(action, &event.keystroke, window, cx);
+      }
+      return;
+    }
     // Ctrl or Cmd with these keys is some other shortcut, which the window must not take.
     let modifiers = &event.keystroke.modifiers;
     if modifiers.control || modifiers.platform {
@@ -487,12 +564,29 @@ impl Settings {
     cx.stop_propagation();
   }
 
+  /// Shows `section`, with a shortcut being recorded given up.
+  fn show_section(&mut self, section: Section, window: &mut Window, cx: &mut Context<Self>) {
+    self.section = section;
+    self.recording = None;
+    self.key_notice = None;
+    match section {
+      Section::Keyboard => self.open_key_search(window, cx),
+      Section::Font => self.load_font_families(cx),
+      _ => {}
+    }
+    cx.notify();
+  }
+
   fn render_sections(
     &self,
     colors: Colors,
     window: &Window,
     cx: &Context<Self>,
   ) -> impl IntoElement {
+    let update_found = self
+      .workspace
+      .read(cx)
+      .is_ok_and(|workspace| workspace.core_update().is_some());
     let rows = Section::ALL
       .into_iter()
       .zip(&self.handles.sections)
@@ -504,10 +598,12 @@ impl Settings {
           colors,
           window,
         )
-        .child(section.label())
-        .on_click(cx.listener(move |settings, _, _, cx| {
-          settings.section = section;
-          cx.notify();
+        .child(div().flex_1().child(section.label()))
+        .when(section == Section::Updates && update_found, |row| {
+          row.child(update_dot(colors))
+        })
+        .on_click(cx.listener(move |settings, _, window, cx| {
+          settings.show_section(section, window, cx);
         }))
       });
     div()
@@ -546,6 +642,8 @@ impl Render for Settings {
     let cx = &*cx;
     let mut rows = match (self.section, self.workspace.read(cx)) {
       (Section::Appearance, Ok(workspace)) => self.render_appearance(workspace, colors, window, cx),
+      (Section::Font, Ok(workspace)) => self.render_font(workspace, colors, window, cx),
+      (Section::Keyboard, Ok(workspace)) => self.render_keys(workspace, colors, window, cx),
       (Section::Updates, Ok(_)) => self.render_updates(colors, window, cx),
       // The main window is closing, and this one with it.
       (_, Err(_)) => Vec::new(),
@@ -579,6 +677,7 @@ impl Render for Settings {
       .children(rows.drain(..).map(|row| row.element));
     div()
       .id("settings")
+      .when_some(crate::ui_font(cx), |root, family| root.font_family(family))
       .track_focus(&self.focus)
       .on_key_down(cx.listener(Self::on_key_down))
       .size_full()

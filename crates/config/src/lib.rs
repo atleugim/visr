@@ -11,7 +11,7 @@ use toml::{Table, Value};
 
 mod edit;
 
-pub use edit::{set_theme, set_wallpaper, set_window};
+pub use edit::{set_font, set_keys, set_theme, set_ui_font, set_wallpaper, set_window};
 
 const COMMON_DEFAULTS: &str = include_str!("../defaults/common.toml");
 #[cfg(target_os = "macos")]
@@ -34,7 +34,10 @@ impl std::error::Error for ConfigError {}
 /// The settings Visr runs with: font, which theme to use and keybindings.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
+  /// The terminals' font.
   pub font: FontConfig,
+  /// The family the rest of the app is drawn in, from `ui_font`. `None` uses the system's.
+  pub ui_font: Option<String>,
   pub theme: ThemeChoice,
   pub keys: Keymap,
   /// The image drawn behind the window, when `config.toml` has a `[wallpaper]` table.
@@ -61,6 +64,70 @@ pub struct FontConfig {
   pub family: String,
   pub size: f32,
   pub line_height: f32,
+  /// How heavy the regular text is. Bold text is drawn heavier than it.
+  #[serde(default)]
+  pub weight: Weight,
+}
+
+/// A font's weight, by the names font menus use.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Weight {
+  Thin,
+  ExtraLight,
+  Light,
+  #[default]
+  Regular,
+  Medium,
+  Semibold,
+  Bold,
+  ExtraBold,
+  Black,
+}
+
+impl Weight {
+  /// Every weight, from the lightest.
+  pub const ALL: [Weight; 9] = [
+    Weight::Thin,
+    Weight::ExtraLight,
+    Weight::Light,
+    Weight::Regular,
+    Weight::Medium,
+    Weight::Semibold,
+    Weight::Bold,
+    Weight::ExtraBold,
+    Weight::Black,
+  ];
+
+  /// The weight on the usual 100 to 900 scale.
+  pub fn value(self) -> f32 {
+    match self {
+      Weight::Thin => 100.0,
+      Weight::ExtraLight => 200.0,
+      Weight::Light => 300.0,
+      Weight::Regular => 400.0,
+      Weight::Medium => 500.0,
+      Weight::Semibold => 600.0,
+      Weight::Bold => 700.0,
+      Weight::ExtraBold => 800.0,
+      Weight::Black => 900.0,
+    }
+  }
+
+  /// The weight as written in `config.toml`, as in `extra_light`.
+  pub fn name(self) -> &'static str {
+    match self {
+      Weight::Thin => "thin",
+      Weight::ExtraLight => "extra_light",
+      Weight::Light => "light",
+      Weight::Regular => "regular",
+      Weight::Medium => "medium",
+      Weight::Semibold => "semibold",
+      Weight::Bold => "bold",
+      Weight::ExtraBold => "extra_bold",
+      Weight::Black => "black",
+    }
+  }
 }
 
 /// The wallpaper drawn behind the terminals. `dim` runs from -1 (lighter) to 1 (darker).
@@ -108,6 +175,7 @@ struct RawWallpaper {
 #[serde(deny_unknown_fields)]
 struct RawConfig {
   font: FontConfig,
+  ui_font: Option<String>,
   theme: Option<String>,
   keys: BTreeMap<String, String>,
   wallpaper: Option<RawWallpaper>,
@@ -178,6 +246,7 @@ impl Config {
     });
     Ok(Self {
       font: raw.font,
+      ui_font: raw.ui_font.filter(|family| !family.is_empty()),
       theme: raw.theme.map_or(ThemeChoice::System, ThemeChoice::Named),
       keys,
       wallpaper,
@@ -367,6 +436,23 @@ pub struct KeyPress {
 }
 
 impl KeyPress {
+  /// The press as `config.toml` and GPUI write it, such as `ctrl-shift-d` or `cmd--`.
+  pub fn binding_text(&self) -> String {
+    let modifiers = [
+      (self.ctrl, "ctrl-"),
+      (self.alt, "alt-"),
+      (self.shift, "shift-"),
+      (self.platform, "cmd-"),
+    ];
+    let mut text: String = modifiers
+      .iter()
+      .filter(|(held, _)| *held)
+      .map(|(_, name)| *name)
+      .collect();
+    text.push_str(&self.key);
+    text
+  }
+
   /// How menus write the shortcut on this platform: `⌥⌘W` on macOS, `Alt+Win+W` elsewhere.
   pub fn label(&self) -> String {
     let mac = cfg!(target_os = "macos");
@@ -430,34 +516,56 @@ pub enum Action {
   Quit,
 }
 
+/// Every action with its name under `[keys]`, grouped as the settings window lists them: tabs,
+/// panes, folders, then the rest.
+pub const ACTIONS: [(&str, Action); 29] = [
+  ("new_tab", Action::NewTab),
+  ("close_tab", Action::CloseTab),
+  ("move_tab_up", Action::MoveTabUp),
+  ("move_tab_down", Action::MoveTabDown),
+  ("select_tab_1", Action::SelectTab(0)),
+  ("select_tab_2", Action::SelectTab(1)),
+  ("select_tab_3", Action::SelectTab(2)),
+  ("select_tab_4", Action::SelectTab(3)),
+  ("select_tab_5", Action::SelectTab(4)),
+  ("select_tab_6", Action::SelectTab(5)),
+  ("select_tab_7", Action::SelectTab(6)),
+  ("select_tab_8", Action::SelectTab(7)),
+  ("select_tab_9", Action::SelectTab(8)),
+  ("split_right", Action::SplitRight),
+  ("split_down", Action::SplitDown),
+  ("close_pane", Action::ClosePane),
+  ("zoom_pane", Action::ZoomPane),
+  ("focus_next", Action::FocusNext),
+  ("focus_prev", Action::FocusPrev),
+  ("new_folder", Action::NewFolder),
+  ("move_to_new_folder", Action::MoveToNewFolder),
+  ("toggle_folder", Action::ToggleFolder),
+  ("remove_from_folder", Action::RemoveFromFolder),
+  ("toggle_sidebar", Action::ToggleSidebar),
+  ("copy", Action::Copy),
+  ("paste", Action::Paste),
+  ("reload_theme", Action::ReloadTheme),
+  ("open_settings", Action::OpenSettings),
+  ("quit", Action::Quit),
+];
+
+impl Action {
+  /// The action's name under `[keys]`, as in `split_right`.
+  pub fn name(self) -> &'static str {
+    ACTIONS
+      .iter()
+      .find(|(_, action)| *action == self)
+      .map(|(name, _)| *name)
+      .expect("every action is listed in ACTIONS")
+  }
+}
+
 fn action_named(name: &str) -> Option<Action> {
-  let action = match name {
-    "new_tab" => Action::NewTab,
-    "split_right" => Action::SplitRight,
-    "split_down" => Action::SplitDown,
-    "close_pane" => Action::ClosePane,
-    "close_tab" => Action::CloseTab,
-    "focus_next" => Action::FocusNext,
-    "focus_prev" => Action::FocusPrev,
-    "move_tab_up" => Action::MoveTabUp,
-    "move_tab_down" => Action::MoveTabDown,
-    "move_to_new_folder" => Action::MoveToNewFolder,
-    "new_folder" => Action::NewFolder,
-    "toggle_folder" => Action::ToggleFolder,
-    "remove_from_folder" => Action::RemoveFromFolder,
-    "toggle_sidebar" => Action::ToggleSidebar,
-    "zoom_pane" => Action::ZoomPane,
-    "copy" => Action::Copy,
-    "paste" => Action::Paste,
-    "reload_theme" => Action::ReloadTheme,
-    "open_settings" => Action::OpenSettings,
-    "quit" => Action::Quit,
-    _ => match name.strip_prefix("select_tab_")?.parse() {
-      Ok(tab @ 1..=9) => Action::SelectTab(tab - 1),
-      _ => return None,
-    },
-  };
-  Some(action)
+  ACTIONS
+    .iter()
+    .find(|(listed, _)| *listed == name)
+    .map(|(_, action)| *action)
 }
 
 /// Parses `cmd-shift-d`, `ctrl--`, `alt-enter`.
@@ -504,6 +612,27 @@ pub struct Keymap {
   bindings: Vec<(KeyPress, Action)>,
 }
 
+/// What the person's `[keys]` says for one action.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeySetting {
+  /// No line: the platform's default key.
+  Default,
+  /// An empty line: no key at all.
+  Unbound,
+  Key(KeyPress),
+}
+
+impl KeySetting {
+  /// The key `action` ends up on with this setting.
+  fn press(&self, action: Action) -> Option<KeyPress> {
+    match self {
+      KeySetting::Default => Keymap::defaults().binding(action).cloned(),
+      KeySetting::Unbound => None,
+      KeySetting::Key(press) => Some(press.clone()),
+    }
+  }
+}
+
 /// An action whose binding was ignored because it used the quit key, and so fell back to its
 /// default.
 struct Restored<'a> {
@@ -515,6 +644,11 @@ struct Restored<'a> {
 }
 
 impl Keymap {
+  /// The platform's default keys, as if `config.toml` set none.
+  pub fn defaults() -> Self {
+    Config::defaults().keys
+  }
+
   /// `user_keys` are the actions the user's file sets: their keys are theirs, so a default on the
   /// same key gives way. Two bindings left on one key is an error, not a silent winner. `quit`
   /// can't be changed and no other action may use its key. Neither is an error: the binding is
@@ -613,6 +747,37 @@ impl Keymap {
       .iter()
       .find(|(_, bound)| *bound == action)
       .map(|(press, _)| press)
+  }
+
+  /// Gives `action` the key `setting` asks for. Any other action on that key loses it, as two
+  /// actions never share one.
+  pub fn set(&mut self, action: Action, setting: &KeySetting) {
+    let press = setting.press(action);
+    self
+      .bindings
+      .retain(|(bound, other)| *other != action && Some(bound) != press.as_ref());
+    if let Some(press) = press {
+      self.bindings.push((press, action));
+    }
+  }
+
+  /// What `[keys]` must say so `action` gets `setting`: that line, and an empty one for every
+  /// other action now on the same key, which is left with none. A key equal to the action's
+  /// default is written as the default, so the line goes away.
+  pub fn changes_for(&self, action: Action, setting: KeySetting) -> Vec<(Action, KeySetting)> {
+    let press = setting.press(action);
+    let setting = match setting {
+      KeySetting::Key(_) if press == KeySetting::Default.press(action) => KeySetting::Default,
+      setting => setting,
+    };
+    let mut changes: Vec<(Action, KeySetting)> = self
+      .bindings
+      .iter()
+      .filter(|(bound, other)| *other != action && Some(bound) == press.as_ref())
+      .map(|(_, other)| (*other, KeySetting::Unbound))
+      .collect();
+    changes.push((action, setting));
+    changes
   }
 
   /// The action bound to exactly this key press, if any.
@@ -794,6 +959,18 @@ mod tests {
   }
 
   #[test]
+  fn every_listed_action_has_a_default_key_and_one_name() {
+    for (platform, file) in DEFAULT_FILES {
+      let keys = default_keys(file);
+      assert_eq!(keys.len(), ACTIONS.len(), "{platform}");
+      for (name, action) in ACTIONS {
+        assert!(keys.contains_key(name), "{platform} has no key for {name}");
+        assert_eq!(action.name(), name);
+      }
+    }
+  }
+
+  #[test]
   fn default_keys_are_valid_and_never_shared() {
     for (platform, file) in DEFAULT_FILES {
       let mut seen: Vec<(KeyPress, String)> = Vec::new();
@@ -811,5 +988,14 @@ mod tests {
         seen.push((press, name));
       }
     }
+  }
+
+  #[test]
+  fn every_weight_reads_back_by_its_name() {
+    for weight in Weight::ALL {
+      let text = format!("[font]\nweight = \"{}\"\n", weight.name());
+      assert_eq!(Config::parse(&text).expect("valid").font.weight, weight);
+    }
+    assert_eq!(Config::defaults().font.weight, Weight::Regular);
   }
 }

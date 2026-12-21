@@ -2,6 +2,8 @@
 
 use gpui::Anchor;
 
+use super::settings::{Section, open_settings_on};
+use super::updates::update_dot;
 use super::*;
 
 /// The room under the panes: a button's height and a small gap above it. The window's own
@@ -87,6 +89,10 @@ impl Workspace {
         .left_0()
         .size_full(),
       )
+      // An update of herdr-core is waiting in the menu.
+      .when(self.core_update().is_some(), |button| {
+        button.child(update_dot(colors).absolute().top_0p5().right_0p5())
+      })
       .on_click(cx.listener(|workspace, _, _, cx| {
         workspace.toggle_toolbar_menu(cx);
       }));
@@ -246,7 +252,20 @@ impl Workspace {
           workspace.toolbar_menu = None;
           cx.defer(open_settings);
         })),
-      );
+      )
+      .children(self.core_update().map(|plan| {
+        menu_item(
+          "update-core",
+          "Update herdr-core",
+          Some(plan.version.clone()),
+          true,
+          menu_colors,
+        )
+        .on_click(cx.listener(|workspace, _, _, cx| {
+          workspace.toolbar_menu = None;
+          cx.defer(|cx| open_settings_on(Section::Updates, cx));
+        }))
+      }));
     Some(deferred(
       anchored()
         .position(menu.position)

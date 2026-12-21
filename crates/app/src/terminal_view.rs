@@ -112,7 +112,7 @@ impl TerminalView {
     window: &Window,
   ) -> Result<Attachment, hc_client::Error> {
     let (cols, rows) = size.unwrap_or_else(|| {
-      let font = font(config.font.family.clone());
+      let font = terminal_font(&config.font);
       let cell_width = cell_width(&font, px(config.font.size), window);
       grid_size(window, cell_width, px(config.font.line_height))
     });
@@ -132,7 +132,7 @@ impl TerminalView {
     window: &mut Window,
     cx: &mut Context<Self>,
   ) -> Self {
-    let font = font(config.font.family.clone());
+    let font = terminal_font(&config.font);
     let font_size = px(config.font.size);
     let line_height = px(config.font.line_height);
     let cell_width = cell_width(&font, font_size, window);
@@ -227,7 +227,7 @@ impl TerminalView {
     window: &mut Window,
     cx: &mut Context<Self>,
   ) {
-    self.font = font(config.font.family.clone());
+    self.font = terminal_font(&config.font);
     self.font_size = px(config.font.size);
     self.line_height = px(config.font.line_height);
     self.cell_width = cell_width(&self.font, self.font_size, window);
@@ -441,9 +441,9 @@ impl TerminalView {
           len: run.len,
           font: Font {
             weight: if run.bold {
-              FontWeight::BOLD
+              bold(self.font.weight)
             } else {
-              FontWeight::NORMAL
+              self.font.weight
             },
             style: if run.italic {
               FontStyle::Italic
@@ -561,6 +561,23 @@ fn snapped(bounds: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
   let top_left = point(down(bounds.origin.x), down(bounds.origin.y));
   let bottom_right = bounds.bottom_right();
   Bounds::from_corners(top_left, point(up(bottom_right.x), up(bottom_right.y)))
+}
+
+/// The terminals' font as configured: its family at its weight.
+fn terminal_font(config: &config::FontConfig) -> Font {
+  Font {
+    weight: FontWeight(config.weight.value()),
+    ..font(config.family.clone())
+  }
+}
+
+/// How bold text is drawn over `regular`: bold, or black when the regular text is already bold.
+fn bold(regular: FontWeight) -> FontWeight {
+  if regular.0 < FontWeight::BOLD.0 {
+    FontWeight::BOLD
+  } else {
+    FontWeight::BLACK
+  }
 }
 
 fn cell_width(font: &Font, font_size: Pixels, window: &Window) -> Pixels {

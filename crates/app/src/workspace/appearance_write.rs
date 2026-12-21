@@ -1,10 +1,10 @@
-//! Writing the Appearance settings' changes: the theme file, `config.toml` and the wallpaper copy.
+//! Writing the settings window's changes: the theme file, `config.toml` and the wallpaper copy.
 //! Plain functions over paths, run off the UI thread.
 
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
 
-use config::{Config, ThemeChoice, Wallpaper, WindowLook};
+use config::{Action, Config, FontConfig, KeySetting, ThemeChoice, Wallpaper, WindowLook};
 use theme::Theme;
 
 /// The name Custom is saved under: `themes/custom.toml`.
@@ -22,6 +22,12 @@ pub(super) struct Pending {
   pub(super) wallpaper: Option<Option<Wallpaper>>,
   /// How see-through the window should be.
   pub(super) window: Option<WindowLook>,
+  /// The terminal font as set in the Font section.
+  pub(super) font: Option<FontConfig>,
+  /// The family for the rest of the app, `Some(None)` for the system's.
+  pub(super) ui_font: Option<Option<String>>,
+  /// Keys set in the Keyboard section, oldest first, one per action.
+  pub(super) keys: Vec<(Action, KeySetting)>,
 }
 
 impl Pending {
@@ -41,6 +47,21 @@ impl Pending {
     if let Some(look) = self.window {
       config.window = look;
     }
+    if let Some(font) = &self.font {
+      config.font = font.clone();
+    }
+    if let Some(family) = &self.ui_font {
+      config.ui_font = family.clone();
+    }
+    for (action, setting) in &self.keys {
+      config.keys.set(*action, setting);
+    }
+  }
+
+  /// Notes the key `action` should have, in place of what was pending for it.
+  pub(super) fn set_key(&mut self, action: Action, setting: KeySetting) {
+    self.keys.retain(|(pending, _)| *pending != action);
+    self.keys.push((action, setting));
   }
 
   /// Takes back changes whose write failed, so the next write retries them. What was edited since
@@ -59,6 +80,19 @@ impl Pending {
     if self.window.is_none() {
       self.window = failed.window;
     }
+    if self.font.is_none() {
+      self.font = failed.font;
+    }
+    if self.ui_font.is_none() {
+      self.ui_font = failed.ui_font;
+    }
+    let mut keys: Vec<_> = failed
+      .keys
+      .into_iter()
+      .filter(|(action, _)| !self.keys.iter().any(|(edited, _)| edited == action))
+      .collect();
+    keys.append(&mut self.keys);
+    self.keys = keys;
   }
 
   /// The theme to show for `choice`: Custom's unwritten colors when that is Custom and there are
@@ -116,6 +150,17 @@ pub(super) fn write(
   }
   if let Some(look) = &pending.window {
     text = config::set_window(&text, look).map_err(|error| save_failure(config_path, error))?;
+  }
+  if let Some(font) = &pending.font {
+    text = config::set_font(&text, font).map_err(|error| save_failure(config_path, error))?;
+  }
+  if let Some(family) = &pending.ui_font {
+    text = config::set_ui_font(&text, family.as_deref())
+      .map_err(|error| save_failure(config_path, error))?;
+  }
+  if !pending.keys.is_empty() {
+    text =
+      config::set_keys(&text, &pending.keys).map_err(|error| save_failure(config_path, error))?;
   }
   if text != before {
     save(config_path, &text)?;
@@ -381,6 +426,49 @@ mod tests {
     assert!(text.starts_with("theme = \"ember\" # warm\n"), "{text}");
     assert_eq!(Config::load(&config).expect("loads").window, look);
     let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn keys_are_saved_and_a_reload_keeps_the_unsaved_ones() {
+    let dir = temp_dir("write-keys");
+    let config = dir.join("config.toml");
+    let press = config::KeyPress {
+      key: "y".into(),
+      ctrl: true,
+      alt: true,
+      shift: false,
+      platform: false,
+    };
+    let mut pending = Pending::default();
+    pending.set_key(Action::NewTab, KeySetting::Key(press.clone()));
+    pending.set_key(Action::SplitRight, KeySetting::Unbound);
+    write(&pending, &config, &dir.join("themes")).expect("saves");
+    let keys = Config::load(&config).expect("loads").keys;
+    assert_eq!(keys.binding(Action::NewTab), Some(&press));
+    assert_eq!(keys.binding(Action::SplitRight), None);
+    let mut reloaded = Config::defaults();
+    pending.overlay_config(&mut reloaded);
+    for (_, action) in config::ACTIONS {
+      assert_eq!(reloaded.keys.binding(action), keys.binding(action));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn a_failed_key_write_comes_back_behind_newer_edits() {
+    let mut pending = Pending::default();
+    pending.set_key(Action::NewTab, KeySetting::Unbound);
+    let mut failed = Pending::default();
+    failed.set_key(Action::NewTab, KeySetting::Default);
+    failed.set_key(Action::CloseTab, KeySetting::Unbound);
+    pending.restore(failed);
+    assert_eq!(
+      pending.keys,
+      vec![
+        (Action::CloseTab, KeySetting::Unbound),
+        (Action::NewTab, KeySetting::Unbound),
+      ]
+    );
   }
 
   #[test]

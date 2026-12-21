@@ -70,6 +70,11 @@ impl TextField {
     self.focus.is_focused(window)
   }
 
+  /// Puts the keyboard in this field.
+  pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+    window.focus(&self.focus, cx);
+  }
+
   pub fn text(&self) -> &str {
     self.buffer.text()
   }

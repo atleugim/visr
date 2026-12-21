@@ -93,6 +93,7 @@ impl Workspace {
         self.config_error = None;
         self.apply_window_look(window);
         crate::menu::bind(&self.config.keys, cx);
+        crate::set_ui_font(&self.config, cx);
         for pane in self.panes.values() {
           pane
             .view

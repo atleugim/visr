@@ -111,6 +111,7 @@ impl Render for About {
     let colors = Colors::active(cx);
     div()
       .id("about")
+      .when_some(crate::ui_font(cx), |root, family| root.font_family(family))
       .on_key_down(cx.listener(Self::on_key_down))
       .size_full()
       .flex()

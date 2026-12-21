@@ -67,7 +67,7 @@ fn focus_row(
 
 /// A button with a text label, in the same keyboard-reachable form as a row.
 pub(super) fn text_button(
-  id: &'static str,
+  id: impl Into<ElementId>,
   label: &'static str,
   handle: &FocusHandle,
   colors: Colors,
@@ -136,7 +136,7 @@ pub(super) fn setting_row(name: &'static str, control: impl IntoElement) -> Div 
 
 /// A slider with its value in words after it, as a setting's control. The value has room for its
 /// longest text, so the slider stays put as the value changes.
-fn slider_with_value(slider: Slider, value: String, colors: Colors) -> Div {
+pub(super) fn slider_with_value(slider: Slider, value: String, colors: Colors) -> Div {
   div()
     .flex()
     .items_center()

@@ -4,8 +4,8 @@
 use config::{Action, KeyPress, Keymap};
 use gpui::{App, KeyBinding, Menu, MenuItem, actions};
 
+use crate::about;
 use crate::workspace::open_settings;
-use crate::{about, input};
 
 actions!(visr, [About, OpenSettings, Quit]);
 
@@ -51,7 +51,7 @@ pub(crate) fn bind(keys: &Keymap, cx: &mut App) {
 
 /// `press` as a GPUI binding for `action`. The config only accepts keys GPUI can parse.
 fn binding(press: &KeyPress, action: impl gpui::Action, cx: &App) -> KeyBinding {
-  let keystroke = input::gpui_keystroke(press);
+  let keystroke = press.binding_text();
   KeyBinding::load(&keystroke, Box::new(action), None, false, None, cx)
     .expect("the config only accepts keys GPUI can parse")
 }

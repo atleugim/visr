@@ -10,6 +10,7 @@ pub mod icons;
 pub mod link;
 pub mod menu;
 pub mod motion;
+pub mod select;
 pub mod slider;
 pub mod switch;
 pub mod text_field;

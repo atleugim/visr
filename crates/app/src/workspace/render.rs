@@ -143,6 +143,7 @@ impl Render for Workspace {
         main.child(div().h(px(TOOLBAR_HEIGHT)).flex_none())
       });
     div()
+      .when_some(crate::ui_font(cx), |root, family| root.font_family(family))
       .track_focus(&self.focus_handle)
       .capture_key_down(cx.listener(Self::on_key_down))
       .on_mouse_move(cx.listener(Self::on_drag_move))
