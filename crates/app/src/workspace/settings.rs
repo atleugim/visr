@@ -15,6 +15,7 @@ use ui::tokens::{TRAFFIC_LIGHTS_LEFT, TRAFFIC_LIGHTS_TOP};
 use super::appearance::{Role, theme_label};
 use super::appearance_view::option_row;
 use super::appearance_write::CUSTOM_THEME;
+use super::updates::Updates;
 use super::*;
 #[cfg(target_os = "macos")]
 use crate::stay_above::fade_in;
@@ -37,15 +38,17 @@ impl Global for SettingsWindow {}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Section {
   Appearance,
+  Updates,
 }
 
 impl Section {
   /// Every section, in the order the window lists them.
-  const ALL: [Section; 1] = [Section::Appearance];
+  const ALL: [Section; 2] = [Section::Appearance, Section::Updates];
 
   fn label(self) -> &'static str {
     match self {
       Section::Appearance => "Appearance",
+      Section::Updates => "Updates",
     }
   }
 }
@@ -82,6 +85,9 @@ pub(super) struct Handles {
   pub(super) dim: FocusHandle,
   pub(super) opacity: FocusHandle,
   pub(super) blur: FocusHandle,
+  /// The Updates section's button, whose label follows the update's state.
+  pub(super) update: FocusHandle,
+  pub(super) copy: FocusHandle,
 }
 
 impl Handles {
@@ -95,6 +101,8 @@ impl Handles {
       dim: tab_stop(cx),
       opacity: tab_stop(cx),
       blur: tab_stop(cx),
+      update: tab_stop(cx),
+      copy: tab_stop(cx),
     }
   }
 }
@@ -105,7 +113,7 @@ fn tab_stop(cx: &App) -> FocusHandle {
 
 /// The settings window's content. It reads what it shows from the workspace on every frame.
 pub(super) struct Settings {
-  workspace: WindowHandle<Workspace>,
+  pub(super) workspace: WindowHandle<Workspace>,
   section: Section,
   /// The window as a whole, so a click on empty space still puts the keyboard in it.
   focus: FocusHandle,
@@ -115,6 +123,7 @@ pub(super) struct Settings {
   /// The list of themes Custom can start from is open.
   pub(super) choosing_base: bool,
   pub(super) handles: Handles,
+  pub(super) updates: Updates,
   /// The scrolling part of the section.
   scroll: ScrollHandle,
   /// The row the scroll was last moved to, so it moves once per row the keyboard lands on.
@@ -228,6 +237,7 @@ impl Settings {
       editing: None,
       choosing_base: false,
       handles: Handles::new(cx),
+      updates: Updates::new(),
       scroll: ScrollHandle::new(),
       scrolled_to: Cell::new(None),
       _load: Some(load),
@@ -536,6 +546,7 @@ impl Render for Settings {
     let cx = &*cx;
     let mut rows = match (self.section, self.workspace.read(cx)) {
       (Section::Appearance, Ok(workspace)) => self.render_appearance(workspace, colors, window, cx),
+      (Section::Updates, Ok(_)) => self.render_updates(colors, window, cx),
       // The main window is closing, and this one with it.
       (_, Err(_)) => Vec::new(),
     };

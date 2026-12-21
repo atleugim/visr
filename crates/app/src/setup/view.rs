@@ -2,7 +2,6 @@
 //! where, the install as it runs, and the way into the app once it is there.
 
 use std::path::PathBuf;
-use std::process::ExitStatus;
 use std::time::{Duration, Instant};
 
 use config::Config;
@@ -121,6 +120,14 @@ fn generation_message(theirs: u32, ours: u32) -> String {
   )
 }
 
+/// Why the latest release can't be installed here, in a sentence.
+pub(crate) fn refusal_message(refusal: Refusal) -> String {
+  match refusal {
+    Refusal::Generation { theirs, ours } => generation_message(theirs, ours),
+    Refusal::NoBuild { os, arch } => no_build_message(&os, &arch),
+  }
+}
+
 /// What the list of releases says about this machine.
 fn judge(listed: Result<Manifest, String>, os: &str, arch: &str) -> State {
   let manifest = match listed {
@@ -134,10 +141,7 @@ fn judge(listed: Result<Manifest, String>, os: &str, arch: &str) -> State {
   };
   match manifest::check(&manifest, PROTOCOL_GENERATION, os, arch) {
     Ok(plan) => State::Ready(plan),
-    Err(Refusal::Generation { theirs, ours }) => {
-      State::Unsupported(generation_message(theirs, ours))
-    }
-    Err(Refusal::NoBuild { os, arch }) => State::Unsupported(no_build_message(&os, &arch)),
+    Err(refusal) => State::Unsupported(refusal_message(refusal)),
   }
 }
 
@@ -162,7 +166,7 @@ fn done_message(reason: Reason) -> &'static str {
 }
 
 /// A warning that the installer would come from somewhere other than herdr's own server.
-fn override_warning(releases: &str) -> Option<String> {
+pub(crate) fn override_warning(releases: &str) -> Option<String> {
   (!install::is_official_releases(releases)).then(|| {
     format!(
       "Not herdr's official server: VISR_HERDR_RELEASES_URL points to {releases}. \
@@ -199,40 +203,6 @@ fn details(plan: &Plan, windows: bool, releases: &str) -> Vec<String> {
   }
   lines.push("herdr-core is open source under the Apache 2.0 license.".into());
   lines
-}
-
-/// Saves the installer in a private folder, ready to run; the folder is gone again on an error.
-/// Starting it is left to the caller, in the foreground: a task dropped while this downloads
-/// (Cancel, closing the window) must not leave a program running that nothing can stop.
-fn prepare(plan: &Plan) -> Result<(PathBuf, std::process::Command), String> {
-  let windows = cfg!(windows);
-  let releases = install::releases_url();
-  let dir = install::private_dir().map_err(|error| format!("couldn't make a folder: {error}"))?;
-  match install::download_script(&install::script_url(&releases, windows), &dir, windows) {
-    Ok(script) => {
-      let overridden = (!install::is_official_releases(&releases)).then_some(releases.as_str());
-      Ok((
-        dir,
-        install::install_command(plan, windows, &script, overridden),
-      ))
-    }
-    Err(message) => {
-      let _ = std::fs::remove_dir_all(&dir);
-      Err(message)
-    }
-  }
-}
-
-/// What the installer's exit says: nothing to report when it succeeded.
-fn install_outcome(status: std::io::Result<ExitStatus>) -> Result<(), String> {
-  match status {
-    Ok(status) if status.success() => Ok(()),
-    Ok(status) => Err(match status.code() {
-      Some(code) => format!("The installer stopped with code {code}."),
-      None => "The installer was stopped.".to_string(),
-    }),
-    Err(error) => Err(format!("Couldn't tell how the installer ended: {error}")),
-  }
 }
 
 /// A core just installed may not be running: if connecting fails for any reason but the program
@@ -325,7 +295,7 @@ impl Setup {
         .background_executor()
         .spawn({
           let plan = plan.clone();
-          async move { prepare(&plan) }
+          async move { install::prepare(&plan) }
         })
         .await;
       let started = prepared.and_then(|(dir, command)| match install::run(command) {
@@ -370,7 +340,7 @@ impl Setup {
           match finished {
             Some(status) => {
               setup.cleanup();
-              match install_outcome(status) {
+              match install::install_outcome(status) {
                 Ok(()) => {
                   setup.installed = Some(plan.version.clone());
                   setup.connect(window, cx);

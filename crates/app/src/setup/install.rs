@@ -17,7 +17,7 @@ use crate::editors::no_console;
 /// also the one way a non-https address gets in.
 const RELEASES_VARIABLE: &str = "VISR_HERDR_RELEASES_URL";
 
-pub(super) fn releases_url() -> String {
+pub(crate) fn releases_url() -> String {
   std::env::var(RELEASES_VARIABLE)
     .ok()
     .filter(|url| !url.is_empty())
@@ -77,7 +77,7 @@ fn curl(url: &str) -> Result<Vec<u8>, String> {
   Err(format!("couldn't download {url}: {reason}"))
 }
 
-pub(super) fn fetch_manifest(releases: &str) -> Result<Manifest, String> {
+pub(crate) fn fetch_manifest(releases: &str) -> Result<Manifest, String> {
   let bytes = curl(&manifest_url(releases))?;
   String::from_utf8(bytes)
     .ok()
@@ -115,6 +115,37 @@ pub(super) fn download_script(url: &str, dir: &Path, windows: bool) -> Result<Pa
   Ok(path)
 }
 
+/// Saves the installer in a private folder, ready to run; the folder is gone again on an error.
+/// Starting it is left to the caller, in the foreground: a task dropped while this downloads
+/// (Cancel, closing the window) must not leave a program running that nothing can stop.
+pub(crate) fn prepare(plan: &Plan) -> Result<(PathBuf, Command), String> {
+  let windows = cfg!(windows);
+  let releases = releases_url();
+  let dir = private_dir().map_err(|error| format!("couldn't make a folder: {error}"))?;
+  match download_script(&script_url(&releases, windows), &dir, windows) {
+    Ok(script) => {
+      let overridden = (!is_official_releases(&releases)).then_some(releases.as_str());
+      Ok((dir, install_command(plan, windows, &script, overridden)))
+    }
+    Err(message) => {
+      let _ = std::fs::remove_dir_all(&dir);
+      Err(message)
+    }
+  }
+}
+
+/// What the installer's exit says: nothing to report when it succeeded.
+pub(crate) fn install_outcome(status: io::Result<ExitStatus>) -> Result<(), String> {
+  match status {
+    Ok(status) if status.success() => Ok(()),
+    Ok(status) => Err(match status.code() {
+      Some(code) => format!("The installer stopped with code {code}."),
+      None => "The installer was stopped.".to_string(),
+    }),
+    Err(error) => Err(format!("Couldn't tell how the installer ended: {error}")),
+  }
+}
+
 /// The installer, run from `script`, for the version that was checked.
 pub(super) fn install_command(
   plan: &Plan,
@@ -142,7 +173,7 @@ pub(super) fn install_command(
 }
 
 /// The installer changes what it does as root, and a window should not install for the system.
-pub(super) fn running_as_root() -> bool {
+pub(crate) fn running_as_root() -> bool {
   if cfg!(windows) {
     return false;
   }
@@ -153,7 +184,7 @@ pub(super) fn running_as_root() -> bool {
 }
 
 /// What a running program reports back.
-pub(super) enum Event {
+pub(crate) enum Event {
   /// A line of output, from either stream.
   Line(String),
   /// The program is over, and every line it wrote has been sent.
@@ -162,13 +193,13 @@ pub(super) enum Event {
 
 /// Stops a running program and everything it started: the installer's own `curl`, `tar` and
 /// installing steps would otherwise carry on after it.
-pub(super) struct Cancel {
+pub(crate) struct Cancel {
   child: Arc<Mutex<Child>>,
   pid: u32,
 }
 
 impl Cancel {
-  pub(super) fn cancel(&self) {
+  pub(crate) fn cancel(&self) {
     #[cfg(unix)]
     {
       // The program leads its own process group, so the group is all of it.
@@ -189,7 +220,7 @@ impl Cancel {
 }
 
 /// Starts `command` and sends what it writes, line by line, as it writes it.
-pub(super) fn run(mut command: Command) -> io::Result<(Receiver<Event>, Cancel)> {
+pub(crate) fn run(mut command: Command) -> io::Result<(Receiver<Event>, Cancel)> {
   #[cfg(unix)]
   std::os::unix::process::CommandExt::process_group(&mut command, 0);
   let mut child = command

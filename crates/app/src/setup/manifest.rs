@@ -7,7 +7,7 @@ pub(super) const MANUAL_URL: &str = "https://herdr.dev";
 
 /// The latest herdr-core release, as `latest.json` describes it.
 #[derive(Debug, PartialEq)]
-pub(super) struct Manifest {
+pub(crate) struct Manifest {
   version: String,
   /// The protocol generation the release speaks.
   generation: u32,
@@ -48,14 +48,14 @@ fn target(os: &str, arch: &str) -> Option<&'static str> {
 
 /// What to install: the release's version, for this machine's target.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct Plan {
-  pub(super) version: String,
+pub(crate) struct Plan {
+  pub(crate) version: String,
   pub(super) target: &'static str,
 }
 
 /// Why a release can't be installed here.
 #[derive(Debug, PartialEq)]
-pub(super) enum Refusal {
+pub(crate) enum Refusal {
   /// The release speaks another protocol than this Visr does.
   Generation { theirs: u32, ours: u32 },
   /// There is no build for this machine.
@@ -63,7 +63,7 @@ pub(super) enum Refusal {
 }
 
 /// The build to install for this machine, or why there is none.
-pub(super) fn check(manifest: &Manifest, ours: u32, os: &str, arch: &str) -> Result<Plan, Refusal> {
+pub(crate) fn check(manifest: &Manifest, ours: u32, os: &str, arch: &str) -> Result<Plan, Refusal> {
   let target = target(os, arch)
     .filter(|target| manifest.targets.iter().any(|known| known == target))
     .ok_or_else(|| Refusal::NoBuild {
@@ -80,4 +80,39 @@ pub(super) fn check(manifest: &Manifest, ours: u32, os: &str, arch: &str) -> Res
     version: manifest.version.clone(),
     target,
   })
+}
+
+/// Whether `latest` is a later release than `current`, comparing `major.minor.patch` as numbers.
+/// A version that doesn't read that way counts as newer when it differs, so a core with an odd
+/// version can still be brought back to a release.
+pub(crate) fn is_newer(latest: &str, current: &str) -> bool {
+  match (numbers(latest), numbers(current)) {
+    (Some(latest), Some(current)) => latest > current,
+    _ => latest != current,
+  }
+}
+
+/// The leading `major.minor.patch` of a version, without a pre-release or build suffix.
+fn numbers(version: &str) -> Option<[u64; 3]> {
+  let core = version.split(['-', '+']).next()?;
+  let mut parts = core.split('.').map(|part| part.parse().ok());
+  let numbers = [parts.next()??, parts.next()??, parts.next()??];
+  parts.next().is_none().then_some(numbers)
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn compares_versions_as_numbers() {
+    assert!(is_newer("0.1.24", "0.1.23"));
+    assert!(is_newer("0.2.0", "0.1.99"));
+    assert!(is_newer("0.1.10", "0.1.9"));
+    assert!(!is_newer("0.1.23", "0.1.23"));
+    assert!(!is_newer("0.1.22", "0.1.23"));
+    assert!(!is_newer("0.1.23", "0.1.23-dev"));
+    assert!(is_newer("0.1.23", "dev"));
+    assert!(!is_newer("dev", "dev"));
+  }
 }

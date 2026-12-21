@@ -66,7 +66,7 @@ fn focus_row(
 }
 
 /// A button with a text label, in the same keyboard-reachable form as a row.
-fn text_button(
+pub(super) fn text_button(
   id: &'static str,
   label: &'static str,
   handle: &FocusHandle,
@@ -113,7 +113,7 @@ fn swatch(color: theme::Rgba, colors: Colors) -> Div {
 }
 
 /// One setting on one line: its name on the left and its control on the right.
-fn setting_row(name: &'static str, control: impl IntoElement) -> Div {
+pub(super) fn setting_row(name: &'static str, control: impl IntoElement) -> Div {
   div()
     .flex()
     .items_center()
@@ -162,13 +162,13 @@ pub(super) fn section_title(title: &'static str, colors: Colors) -> Div {
     .child(title)
 }
 
-fn note(text: &'static str, colors: Colors) -> Div {
+pub(super) fn note(text: impl Into<SharedString>, colors: Colors) -> Div {
   div()
     .px_2()
     .py_1()
     .text_size(px(12.0))
     .text_color(colors.text_muted)
-    .child(text)
+    .child(text.into())
 }
 
 /// One direct child of the scrolling body, and whether the keyboard is in it. GPUI scrolls a
@@ -180,14 +180,14 @@ pub(super) struct Row {
 }
 
 impl Row {
-  fn new(element: impl IntoElement, focused: bool) -> Self {
+  pub(super) fn new(element: impl IntoElement, focused: bool) -> Self {
     Self {
       element: element.into_any_element(),
       focused,
     }
   }
 
-  fn plain(element: impl IntoElement) -> Self {
+  pub(super) fn plain(element: impl IntoElement) -> Self {
     Self::new(element, false)
   }
 }

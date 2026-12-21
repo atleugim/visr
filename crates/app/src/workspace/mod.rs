@@ -65,6 +65,7 @@ mod settings;
 mod sidebar;
 mod sidebar_menu;
 mod toolbar;
+mod updates;
 
 use appearance_write::Pending;
 use changes::GitView;
