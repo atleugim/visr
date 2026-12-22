@@ -257,6 +257,8 @@ impl Workspace {
   }
 
   pub(super) fn remove_wallpaper(&mut self, cx: &mut Context<Self>) {
+    // An image still being copied would become the wallpaper after this.
+    self._appearance_choose = None;
     self.config.wallpaper = None;
     self.wallpaper_changed(Duration::ZERO, cx);
   }

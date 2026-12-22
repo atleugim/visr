@@ -17,6 +17,8 @@ use crate::tokens::{MIN_HIT_HEIGHT, RADIUS_MD, RADIUS_SM};
 const THUMB_WIDTH: f32 = 16.0;
 const GRIP_WIDTH: f32 = 2.0;
 const GRIP_OPACITY: f32 = 0.25;
+/// The width of the track's edge.
+const TRACK_BORDER: f32 = 1.0;
 /// The room between the track's edge and the filled part.
 const TRACK_PADDING: f32 = 2.0;
 
@@ -90,9 +92,8 @@ impl RenderOnce for Slider {
           {
             window.focus(handle, cx);
           }
-          // The value is where the thumb's middle is, which stops short of both ends.
-          let x = f32::from(position.x - bounds.origin.x) - THUMB_WIDTH / 2.0;
-          let width = f32::from(bounds.size.width) - THUMB_WIDTH;
+          let x = f32::from(position.x - bounds.origin.x);
+          let (x, width) = on_thumb_way(x, f32::from(bounds.size.width));
           on_change(value_at(x, width, range.clone(), step), window, cx);
         },
       )
@@ -121,7 +122,7 @@ impl RenderOnce for Slider {
           .size_full()
           .p(px(TRACK_PADDING))
           .rounded(px(RADIUS_MD))
-          .border_1()
+          .border(px(TRACK_BORDER))
           .border_color(colors.border_input)
           .bg(colors.surface_sunken)
           .child(
@@ -159,6 +160,13 @@ impl RenderOnce for Slider {
   }
 }
 
+/// Where the thumb's middle can go: turns `x` pixels along a slider `width` pixels wide into how far
+/// along that way it is, and how long the way is.
+fn on_thumb_way(x: f32, width: f32) -> (f32, f32) {
+  let before = TRACK_BORDER + TRACK_PADDING + THUMB_WIDTH / 2.0;
+  (x - before, width - 2.0 * before)
+}
+
 /// The value `x` pixels along a track `width` pixels wide, clamped to `range` and snapped to
 /// multiples of `step` from its start.
 pub fn value_at(x: f32, width: f32, range: RangeInclusive<f32>, step: f32) -> f32 {
@@ -181,5 +189,18 @@ mod tests {
     assert_eq!(value_at(500., 100., -1.0..=1.0, 0.05), 1.0);
     assert_eq!(value_at(50., 100., -1.0..=1.0, 0.05), 0.0);
     assert_eq!(value_at(51., 100., -1.0..=1.0, 0.05), 0.0);
+  }
+
+  #[test]
+  fn pressing_the_thumbs_middle_keeps_the_value() {
+    // The track's edge and padding, 3 px, then half of the 16 px thumb.
+    let (width, first_middle, last_middle) = (160.0, 11.0, 149.0);
+    for percent in 0..=100u8 {
+      let value = f32::from(percent) / 100.0;
+      let middle = first_middle + (last_middle - first_middle) * value;
+      let (x, way) = on_thumb_way(middle, width);
+      let pressed = value_at(x, way, 0.0..=1.0, 0.01);
+      assert!((pressed - value).abs() < 1e-4, "{value} became {pressed}");
+    }
   }
 }
