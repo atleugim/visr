@@ -70,8 +70,6 @@ its commit on `dev`, and the tag push builds and publishes the release.
 
 ## License
 
-Licensed under the GNU General Public License, version 3 or (at your option) any later version
-([LICENSE](LICENSE) or <https://www.gnu.org/licenses/gpl-3.0.html>).
-
-Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in
-the work by you shall be licensed as above, without any additional terms or conditions.
+Visr is licensed under the [GNU General Public License](LICENSE), version 3 or any later version.
+By sending a contribution, you agree to license it under the same terms. You keep the copyright to
+your work.
