@@ -204,6 +204,8 @@ pub(crate) struct Workspace {
   /// The theme in use, with the person's unsaved edits. `None` until one is applied or the
   /// settings window reads it from disk.
   theme: Option<theme::Theme>,
+  /// Refreshed on theme reload, including the Custom that is not on screen.
+  custom_colors: HashMap<theme::Appearance, (String, theme::Theme)>,
   /// What the Appearance settings changed in memory and have yet to write.
   appearance_pending: Pending,
   /// Why the Appearance settings couldn't save, as a full sentence; cleared by the next save that
@@ -213,6 +215,7 @@ pub(crate) struct Workspace {
   _appearance_debounce: Option<Task<()>>,
   /// The write under way. It is never replaced while it runs, or a change would be lost.
   _appearance_write: Option<Task<()>>,
+  appearance_saving: Pending,
   /// The file picker and the copy of the image it returned.
   _appearance_choose: Option<Task<()>>,
   /// The window background and blur last put on the window, so a slider drag that changes neither
@@ -414,10 +417,12 @@ impl Workspace {
       wallpaper_error: None,
       _wallpaper_load: None,
       theme: None,
+      custom_colors: HashMap::new(),
       appearance_pending: Pending::default(),
       appearance_notice: None,
       _appearance_debounce: None,
       _appearance_write: None,
+      appearance_saving: Pending::default(),
       _appearance_choose: None,
       applied_look: None,
       reconnecting: false,
@@ -502,19 +507,78 @@ impl Workspace {
   /// Uses the theme named by the config last applied in memory, not a fresh read of `config.toml`,
   /// so a press before the window's config check finishes reloads the previous choice.
   fn reload_theme(&mut self, window: &Window, cx: &mut Context<Self>) {
-    let choice = self.config.theme.clone();
-    let config_messages = self.config.messages.clone();
+    let mut config = self.config.clone();
+    let previous = config.theme.clone();
+    let before = self.custom_colors.clone();
+    let writing: Vec<_> = self
+      .appearance_pending
+      .customs
+      .iter()
+      .chain(&self.appearance_saving.customs)
+      .map(|theme| theme.appearance)
+      .collect();
     let system = system_appearance(window.appearance());
     self._theme_reload = Some(cx.spawn(async move |this, cx| {
-      let loaded = cx
+      let (choice, recovered, loaded, customs) = cx
         .background_executor()
-        .spawn(async move { LoadedTheme::load(&choice, system, &config::themes_dir()) })
+        .spawn(async move {
+          let dir = config::themes_dir();
+          let recovered = config.retry_legacy_theme(&dir);
+          let loaded = LoadedTheme::load(&config.theme, system, &dir);
+          let customs = [theme::Appearance::Dark, theme::Appearance::Light].map(|appearance| {
+            let name = config.theme.name(appearance);
+            let colors = (name == appearance_write::custom_name(appearance)
+              || name == appearance_write::EARLIER_CUSTOM)
+              .then(|| LoadedTheme::find(name, &dir).ok())
+              .flatten()
+              .filter(|found| found.theme.appearance == appearance)
+              .map(|found| (name.to_owned(), found.theme));
+            (appearance, colors)
+          });
+          (config.theme, recovered, loaded, customs)
+        })
         .await;
       let _ = this.update(cx, |workspace, cx| {
-        workspace.theme_notice = notice(&config_messages, &loaded.messages);
+        if recovered && workspace.config.theme == previous {
+          workspace.config.discard_legacy_theme();
+          workspace.config.theme = choice.clone();
+        }
+        if workspace.config.theme.name(system) != choice.name(system) {
+          return;
+        }
+        for (appearance, colors) in customs {
+          let is_current = colors
+            .as_ref()
+            .is_some_and(|(name, _)| name == workspace.config.theme.name(appearance));
+          // A reload cannot replace an edit made while it was reading the file.
+          if writing.contains(&appearance)
+            || workspace.custom_colors.get(&appearance) != before.get(&appearance)
+            || workspace
+              .appearance_pending
+              .customs
+              .iter()
+              .chain(&workspace.appearance_saving.customs)
+              .any(|theme| theme.appearance == appearance)
+          {
+            continue;
+          }
+          if let Some(colors) = colors.filter(|_| is_current) {
+            workspace.custom_colors.insert(appearance, colors);
+          } else {
+            workspace.custom_colors.remove(&appearance);
+          }
+        }
+        let name = workspace.config.theme.name(system);
         let theme = workspace
-          .appearance_pending
-          .overlay_theme(workspace.config.theme.name(system), loaded.theme);
+          .appearance_saving
+          .overlay_theme(name, loaded.theme);
+        let theme = workspace.appearance_pending.overlay_theme(name, theme);
+        let theme = workspace
+          .custom_colors
+          .get(&system)
+          .filter(|(cached_name, _)| cached_name == name)
+          .map_or(theme, |(_, colors)| colors.clone());
+        workspace.theme_notice = notice(&workspace.config.messages, &loaded.messages);
         workspace.apply_theme(&theme, cx);
       });
     }));

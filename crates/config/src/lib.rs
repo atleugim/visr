@@ -11,7 +11,7 @@ use toml::{Table, Value};
 
 mod edit;
 
-pub use edit::{set_font, set_keys, set_theme, set_ui_font, set_wallpaper, set_window};
+pub use edit::{set_font, set_keys, set_theme_choices, set_ui_font, set_wallpaper, set_window};
 
 const COMMON_DEFAULTS: &str = include_str!("../defaults/common.toml");
 #[cfg(target_os = "macos")]
@@ -39,6 +39,8 @@ pub struct Config {
   /// The family the rest of the app is drawn in, from `ui_font`. `None` uses the system's.
   pub ui_font: Option<String>,
   pub theme: ThemeChoice,
+  /// The legacy name and warning, retained so Reload theme can retry it.
+  unresolved_theme: Option<(String, String)>,
   pub keys: Keymap,
   /// The image drawn behind the window, when `config.toml` has a `[wallpaper]` table.
   pub wallpaper: Option<Wallpaper>,
@@ -300,6 +302,7 @@ impl Config {
       font: raw.font,
       ui_font: raw.ui_font.filter(|family| !family.is_empty()),
       theme,
+      unresolved_theme: None,
       keys,
       wallpaper,
       window,
@@ -333,7 +336,27 @@ impl Config {
   fn use_single_theme(&mut self, name: &str, themes_dir: &Path) {
     match LoadedTheme::find(name, themes_dir) {
       Ok(loaded) => self.theme = ThemeChoice::default().with(loaded.theme.appearance, name),
-      Err(message) => self.messages.push(message),
+      Err(message) => {
+        self.messages.push(message.clone());
+        self.unresolved_theme = Some((name.to_owned(), message));
+      }
+    }
+  }
+
+  /// Retries a legacy file that could not be placed in either appearance on load.
+  pub fn retry_legacy_theme(&mut self, themes_dir: &Path) -> bool {
+    let Some((name, message)) = self.unresolved_theme.take() else {
+      return false;
+    };
+    self.messages.retain(|entry| entry != &message);
+    self.use_single_theme(&name, themes_dir);
+    self.unresolved_theme.is_none()
+  }
+
+  /// An explicit selection supersedes any missing legacy theme.
+  pub fn discard_legacy_theme(&mut self) {
+    if let Some((_, message)) = self.unresolved_theme.take() {
+      self.messages.retain(|entry| entry != &message);
     }
   }
 }
@@ -929,10 +952,16 @@ mod tests {
     assert_eq!(load("nord").theme, nord);
     let light = default.clone().with(Appearance::Light, "mine");
     assert_eq!(load("mine").theme, light);
-    let gone = load("midnight");
-    std::fs::remove_dir_all(&dir).expect("cleanup");
+    let mut gone = load("missing");
+    let themes = dir.join("themes");
     assert_eq!(gone.theme, default);
     assert_eq!(gone.messages.len(), 1);
+    assert!(!gone.retry_legacy_theme(&themes));
+    std::fs::write(themes.join("missing.toml"), mine).expect("repair theme");
+    assert!(gone.retry_legacy_theme(&themes));
+    assert!(gone.messages.is_empty());
+    assert_eq!(gone.theme, default.with(Appearance::Light, "missing"));
+    std::fs::remove_dir_all(&dir).expect("cleanup");
   }
 
   #[test]

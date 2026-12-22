@@ -4,7 +4,7 @@
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
 
-use config::{Action, Config, FontConfig, KeySetting, ThemeChoice, Wallpaper, WindowLook};
+use config::{Action, Config, FontConfig, KeySetting, Wallpaper, WindowLook};
 use theme::{Appearance, Theme};
 
 /// The one Custom of earlier versions, `themes/custom.toml`. It is still read, as the Custom of its
@@ -24,7 +24,7 @@ pub(super) fn custom_name(appearance: Appearance) -> &'static str {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct Pending {
   /// The themes picked for dark and light.
-  pub(super) choice: Option<ThemeChoice>,
+  pub(super) choices: Vec<(Appearance, String)>,
   /// The colors of each Custom as edited, one per appearance at most.
   pub(super) customs: Vec<Theme>,
   /// The wallpaper table as it should be, `Some(None)` for removed.
@@ -47,8 +47,11 @@ impl Pending {
   /// Puts the unwritten changes on top of `config` as just read from disk, so a reload never
   /// shows the older file over what the person has done since.
   pub(super) fn overlay_config(&self, config: &mut Config) {
-    if let Some(choice) = &self.choice {
-      config.theme = choice.clone();
+    if !self.choices.is_empty() {
+      config.discard_legacy_theme();
+      for (appearance, name) in &self.choices {
+        config.theme = std::mem::take(&mut config.theme).with(*appearance, name);
+      }
     }
     if let Some(wallpaper) = &self.wallpaper {
       config.wallpaper = wallpaper.clone();
@@ -65,6 +68,12 @@ impl Pending {
     for (action, setting) in &self.keys {
       config.keys.set(*action, setting);
     }
+  }
+
+  /// Stages only the changed appearance, so saving it cannot replace its peer.
+  pub(super) fn set_choice(&mut self, appearance: Appearance, name: String) {
+    self.choices.retain(|(slot, _)| *slot != appearance);
+    self.choices.push((appearance, name));
   }
 
   /// Notes the colors of the Custom of their appearance, in place of what was pending for it.
@@ -84,8 +93,8 @@ impl Pending {
   /// Takes back changes whose write failed, so the next write retries them. What was edited since
   /// wins.
   pub(super) fn restore(&mut self, failed: Pending) {
-    if self.choice.is_none() {
-      self.choice = failed.choice;
+    for (appearance, name) in std::mem::replace(&mut self.choices, failed.choices) {
+      self.set_choice(appearance, name);
     }
     for colors in std::mem::replace(&mut self.customs, failed.customs) {
       self.set_custom(colors);
@@ -117,7 +126,9 @@ impl Pending {
     self
       .customs
       .iter()
-      .find(|colors| custom_name(colors.appearance) == name)
+      .find(|colors| {
+        colors.appearance == loaded.appearance && custom_name(colors.appearance) == name
+      })
       .cloned()
       .unwrap_or(loaded)
   }
@@ -140,17 +151,22 @@ pub(super) fn write(
   for theme in &pending.customs {
     let name = custom_name(theme.appearance);
     let path = themes_dir.join(format!("{name}.toml"));
-    if std::fs::read_to_string(&path).is_ok_and(|text| !theme::is_written_by_visr(&text)) {
-      return Err(format!(
-        "Couldn't save your custom colors: {} wasn't written by Visr. Rename that file to edit \
+    match std::fs::read_to_string(&path) {
+      Ok(text) if !theme::is_written_by_visr(&text) => {
+        return Err(format!(
+          "Couldn't save your custom colors: {} wasn't written by Visr. Rename that file to edit \
          Custom here.",
-        path.display()
-      ));
+          path.display()
+        ));
+      }
+      Ok(_) => {}
+      Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+      Err(error) => return Err(save_failure(&path, error)),
     }
-    save(&path, &theme::to_toml(theme, name))?;
   }
-  if let Some(choice) = &pending.choice {
-    text = config::set_theme(&text, choice).map_err(|error| save_failure(config_path, error))?;
+  if !pending.choices.is_empty() {
+    text = config::set_theme_choices(&text, themes_dir, &pending.choices)
+      .map_err(|error| save_failure(config_path, error))?;
   }
   if let Some(wallpaper) = &pending.wallpaper {
     text = config::set_wallpaper(&text, wallpaper.as_ref())
@@ -169,6 +185,14 @@ pub(super) fn write(
   if !pending.keys.is_empty() {
     text =
       config::set_keys(&text, &pending.keys).map_err(|error| save_failure(config_path, error))?;
+  }
+  // Check every destination and prepare the config before replacing any palette.
+  for theme in &pending.customs {
+    let name = custom_name(theme.appearance);
+    save(
+      &themes_dir.join(format!("{name}.toml")),
+      &theme::to_toml(theme, name),
+    )?;
   }
   if text != before {
     save(config_path, &text)?;
@@ -227,7 +251,7 @@ fn save_failure(file: &Path, why: impl Display) -> String {
 
 #[cfg(test)]
 mod tests {
-  use config::Config;
+  use config::{Config, ThemeChoice};
   use theme::Rgba;
 
   use super::super::appearance::Role;
@@ -281,7 +305,7 @@ mod tests {
     let dir = temp_dir("write-leave-custom");
     let (config, themes) = (dir.join("config.toml"), dir.join("themes"));
     let pending = Pending {
-      choice: Some(gruvbox()),
+      choices: vec![(Appearance::Dark, "gruvbox".into())],
       customs: vec![edited_theme()],
       ..Pending::default()
     };
@@ -311,7 +335,7 @@ mod tests {
       ..wallpaper
     };
     let pending = Pending {
-      choice: Some(gruvbox()),
+      choices: vec![(Appearance::Dark, "gruvbox".into())],
       wallpaper: Some(Some(edited.clone())),
       ..Pending::default()
     };
@@ -325,7 +349,7 @@ mod tests {
     removed.overlay_config(&mut config);
     assert_eq!(config.wallpaper, None);
 
-    let disk = theme::default_theme(theme::Appearance::Light).theme;
+    let disk = theme::default_theme(Appearance::Dark).theme;
     let custom = custom_name(Appearance::Dark);
     assert_eq!(none.overlay_theme(custom, disk.clone()), disk);
     let pending = Pending {
@@ -337,6 +361,42 @@ mod tests {
       pending.overlay_theme(custom_name(Appearance::Light), disk.clone()),
       disk
     );
+  }
+
+  #[test]
+  fn pending_custom_cannot_replace_the_other_appearances_fallback() {
+    let pending = Pending {
+      customs: vec![edited_theme()],
+      ..Pending::default()
+    };
+    let light = theme::default_theme(Appearance::Light).theme;
+    assert_eq!(
+      pending.overlay_theme(custom_name(Appearance::Dark), light.clone()),
+      light
+    );
+  }
+
+  #[test]
+  fn an_unreadable_custom_prevents_writing_either_palette() {
+    let dir = temp_dir("invalid-custom-bytes");
+    let themes = dir.join("themes");
+    std::fs::create_dir_all(&themes).expect("theme folder");
+    let invalid = themes.join("custom_light.toml");
+    std::fs::write(&invalid, [0xff]).expect("invalid UTF-8");
+    let pending = Pending {
+      customs: vec![
+        edited_theme(),
+        theme::default_theme(Appearance::Light).theme,
+      ],
+      ..Pending::default()
+    };
+    let result = write(&pending, &dir.join("config.toml"), &themes);
+    let light = std::fs::read(&invalid).expect("file kept");
+    let dark_exists = themes.join("custom_dark.toml").exists();
+    std::fs::remove_dir_all(&dir).expect("cleanup");
+    assert!(result.is_err());
+    assert_eq!(light, [0xff]);
+    assert!(!dark_exists);
   }
 
   #[test]
@@ -359,7 +419,10 @@ mod tests {
       light: custom_name(Appearance::Light).into(),
     };
     let pending = Pending {
-      choice: Some(choice.clone()),
+      choices: vec![
+        (Appearance::Dark, choice.dark.clone()),
+        (Appearance::Light, choice.light.clone()),
+      ],
       customs: vec![edited_theme(), light.clone()],
       ..Pending::default()
     };
@@ -503,13 +566,13 @@ mod tests {
     // A theme picked since keeps it, the failed colors are still saved, and a newer wallpaper
     // beats the failed one.
     let mut pending = Pending {
-      choice: Some(gruvbox()),
+      choices: vec![(Appearance::Dark, "gruvbox".into())],
       wallpaper: Some(Some(wallpaper(0.9))),
       ..Pending::default()
     };
     pending.restore(failed);
     assert_eq!(pending.customs, vec![edited_theme()]);
-    assert_eq!(pending.choice, Some(gruvbox()));
+    assert_eq!(pending.choices, vec![(Appearance::Dark, "gruvbox".into())]);
     assert_eq!(pending.wallpaper, Some(Some(wallpaper(0.9))));
   }
 

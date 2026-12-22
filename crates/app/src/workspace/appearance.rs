@@ -144,9 +144,17 @@ impl Workspace {
     if self.config.theme == choice {
       return;
     }
-    self.config.theme = choice.clone();
+    for appearance in [theme::Appearance::Dark, theme::Appearance::Light] {
+      let name = choice.name(appearance);
+      if self.config.theme.name(appearance) != name {
+        self
+          .appearance_pending
+          .set_choice(appearance, name.to_owned());
+      }
+    }
+    self.config.discard_legacy_theme();
+    self.config.theme = choice;
     // Custom's unsaved colors stay pending, so leaving it right after an edit still saves them.
-    self.appearance_pending.choice = Some(choice);
     self.reload_theme(window, cx);
     self.schedule_appearance_write(Duration::ZERO, cx);
     cx.notify();
@@ -157,11 +165,20 @@ impl Workspace {
   pub(super) fn use_custom(&mut self, colors: Theme, delay: Duration, cx: &mut Context<Self>) {
     let appearance = colors.appearance;
     let choice = self.config.theme.clone();
-    self.config.theme = choice.with(appearance, custom_name(appearance));
+    let name = custom_name(appearance);
+    self.config.discard_legacy_theme();
+    self.config.theme = choice.clone().with(appearance, name);
+    self
+      .custom_colors
+      .insert(appearance, (name.to_owned(), colors.clone()));
     if self.theme.as_ref().map(|theme| theme.appearance) == Some(appearance) {
       self.apply_theme(&colors, cx);
     }
-    self.appearance_pending.choice = Some(self.config.theme.clone());
+    if choice.name(appearance) != name {
+      self
+        .appearance_pending
+        .set_choice(appearance, name.to_owned());
+    }
     self.appearance_pending.set_custom(colors);
     self.schedule_appearance_write(delay, cx);
     cx.notify();
@@ -338,7 +355,7 @@ impl Workspace {
       return;
     }
     let pending = std::mem::take(&mut self.appearance_pending);
-    let failed = pending.clone();
+    self.appearance_saving = pending.clone();
     self._appearance_write = Some(cx.spawn(async move |this, cx| {
       let written = cx
         .background_executor()
@@ -346,11 +363,12 @@ impl Workspace {
         .await;
       let _ = this.update(cx, |workspace, cx| {
         workspace._appearance_write = None;
+        let saved = std::mem::take(&mut workspace.appearance_saving);
         match written {
           Ok(()) => workspace.appearance_notice = None,
           // The next edit writes it again; retrying here would loop on a file that keeps failing.
           Err(message) => {
-            workspace.appearance_pending.restore(failed);
+            workspace.appearance_pending.restore(saved);
             workspace.appearance_notice = Some(message.into());
             cx.notify();
             return;

@@ -124,7 +124,7 @@ pub(super) fn in_cards(rows: Vec<Row>, colors: Colors) -> Vec<AnyElement> {
 fn render_strip(
   list: &ThemeList,
   appearance: Appearance,
-  picked: &str,
+  workspace: &Workspace,
   colors: Colors,
   window: &Window,
   cx: &Context<Settings>,
@@ -143,8 +143,9 @@ fn render_strip(
   {
     strip.scroll.scroll_to_item(index);
   }
-  let picked = strip.picked(picked);
+  let picked = strip.picked(workspace.config.theme.name(appearance));
   let custom = strip.entries.len() - 1;
+  let refreshed = workspace.custom_colors.get(&appearance);
   let cards = strip.entries.iter().enumerate().map(|(index, entry)| {
     let is_custom = index == custom;
     let name = entry.name.clone();
@@ -154,7 +155,9 @@ fn render_strip(
       } else {
         theme_label(&name).into()
       },
-      theme: &entry.theme,
+      theme: refreshed
+        .filter(|(loaded, _)| is_custom && loaded == &name)
+        .map_or(&entry.theme, |(_, theme)| theme),
       selected: index == picked,
     };
     let card = theme_card((label, index), card, &entry.handle, colors, window).on_click(
@@ -280,10 +283,7 @@ impl Settings {
     let Some(list) = &self.themes else {
       return vec![title, Row::plain(setting_note("Loading themes…", colors))];
     };
-    let strip = |appearance| {
-      let picked = workspace.config.theme.name(appearance);
-      render_strip(list, appearance, picked, colors, window, cx)
-    };
+    let strip = |appearance| render_strip(list, appearance, workspace, colors, window, cx);
     vec![title, strip(Appearance::Dark), strip(Appearance::Light)]
   }
 

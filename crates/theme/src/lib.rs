@@ -49,7 +49,7 @@ impl Rgba {
 }
 
 /// Whether a theme is meant for a dark or a light system appearance.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Appearance {
   Dark,
   Light,

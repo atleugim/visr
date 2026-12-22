@@ -110,6 +110,7 @@ pub(crate) struct Setup {
   _task: Option<gpui::Task<()>>,
   /// Follows the system between dark and light with the theme of each.
   _appearance: Subscription,
+  _theme_load: Option<gpui::Task<()>>,
 }
 
 fn no_build_message(os: &str, arch: &str) -> String {
@@ -252,11 +253,19 @@ impl Setup {
     cx: &mut Context<Self>,
   ) -> Self {
     let choice = launch.config.theme.clone();
-    let appearance = cx.observe_window_appearance(window, move |_, window, cx| {
+    let appearance = cx.observe_window_appearance(window, move |setup, window, cx| {
       let system = system_appearance(window.appearance());
-      let loaded = LoadedTheme::load(&choice, system, &config::themes_dir());
-      install_theme(&loaded.theme, cx);
-      cx.notify();
+      let choice = choice.clone();
+      setup._theme_load = Some(cx.spawn(async move |this, cx| {
+        let loaded = cx
+          .background_executor()
+          .spawn(async move { LoadedTheme::load(&choice, system, &config::themes_dir()) })
+          .await;
+        let _ = this.update(cx, |_, cx| {
+          install_theme(&loaded.theme, cx);
+          cx.notify();
+        });
+      }));
     });
     let mut setup = Self {
       reason,
@@ -273,6 +282,7 @@ impl Setup {
       leaving: None,
       _task: None,
       _appearance: appearance,
+      _theme_load: None,
     };
     setup.check(window, cx);
     setup

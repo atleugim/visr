@@ -8,7 +8,7 @@ use crate::{
 
 /// Writes the `[theme]` table, or removes it when both themes are the defaults. The single `theme`
 /// line of earlier versions gives way to the table.
-pub fn set_theme(text: &str, choice: &ThemeChoice) -> Result<String, ConfigError> {
+fn set_theme(text: &str, choice: &ThemeChoice) -> Result<String, ConfigError> {
   let mut doc = parse(text)?;
   let is_table = doc.get("theme").is_some_and(Item::is_table);
   let is_default = *choice == ThemeChoice::default();
@@ -27,6 +27,22 @@ pub fn set_theme(text: &str, choice: &ThemeChoice) -> Result<String, ConfigError
   set_value(table, "dark", choice.dark.as_str().into());
   set_value(table, "light", choice.light.as_str().into());
   Ok(doc.to_string())
+}
+
+/// Updates only the selected appearances, preserving the other slot from the file being edited.
+pub fn set_theme_choices(
+  text: &str,
+  themes_dir: &std::path::Path,
+  choices: &[(theme::Appearance, String)],
+) -> Result<String, ConfigError> {
+  let mut config = Config::parse(text)?;
+  if let Some(name) = crate::single_theme(text) {
+    config.use_single_theme(&name, themes_dir);
+  }
+  for (appearance, name) in choices {
+    config.theme = config.theme.with(*appearance, name);
+  }
+  set_theme(text, &config.theme)
 }
 
 /// Sets or removes the `ui_font` line. `None` removes it so the app uses the system's font.
@@ -234,6 +250,23 @@ mod tests {
     assert!(out.contains("# my settings") && out.contains("new_tab = \"cmd-t\""));
     assert_eq!(Config::parse(&out).expect("valid").theme, nord_and_latte());
     assert_eq!(set_theme(&out, &nord_and_latte()).expect("valid"), out);
+  }
+
+  #[test]
+  fn changing_one_theme_keeps_the_latest_choice_for_the_other() {
+    use theme::Appearance;
+
+    let dir = std::path::Path::new("/definitely/not/here");
+    for input in [
+      "theme = \"github_light\"\n",
+      "[theme]\nlight = \"github_light\"\n",
+    ] {
+      let out =
+        set_theme_choices(input, dir, &[(Appearance::Dark, "nord".into())]).expect("theme saved");
+      let choice = Config::parse(&out).expect("valid").theme;
+      assert_eq!(choice.dark, "nord");
+      assert_eq!(choice.light, "github_light");
+    }
   }
 
   #[test]

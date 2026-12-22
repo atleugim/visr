@@ -88,6 +88,7 @@ impl Workspace {
   ) {
     match loaded {
       Ok(mut config) => {
+        self.appearance_saving.overlay_config(&mut config);
         self.appearance_pending.overlay_config(&mut config);
         self.config = config;
         self.config_error = None;

@@ -598,9 +598,13 @@ impl Settings {
   /// The Custom being edited. The one in use is read from the workspace, which reloads its file.
   pub(super) fn theme<'a>(&'a self, cx: &'a App) -> Option<&'a theme::Theme> {
     let appearance = self.shown_custom(cx)?;
-    let in_use = self.workspace.read(cx).ok()?.theme.as_ref();
-    in_use
-      .filter(|theme| theme.appearance == appearance)
+    let workspace = self.workspace.read(cx).ok()?;
+    let name = workspace.config.theme.name(appearance);
+    workspace
+      .custom_colors
+      .get(&appearance)
+      .filter(|(loaded, _)| loaded == name)
+      .map(|(_, colors)| colors)
       .or_else(|| Some(&self.themes.as_ref()?.strip(appearance).custom().theme))
   }
 

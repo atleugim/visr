@@ -20,6 +20,11 @@ appearance, set in its file, and works only for that one.
 Earlier versions wrote a single `theme = "tokyo_night"`. Visr still reads it: the theme is used for
 its own appearance, and the default for the other.
 
+**Going back to an older Visr:** back up `config.toml`, then replace the entire `[theme]` table
+with a single `theme = "…"` line before the first table header. Pick a theme available in that
+version, or omit the line to use its defaults. Leave other sections and the files in `themes/`
+in place. An older Visr expects a string and cannot read the config with the `[theme]` table.
+
 The name is the file name without `.toml`. Visr looks for `<config dir>/themes/<name>.toml` first,
 then among the built-in themes, so a user file with a built-in's name replaces it. The config
 folder is the one holding `config.toml`: `~/.config/visr` on macOS and Linux, `%APPDATA%\visr` on
