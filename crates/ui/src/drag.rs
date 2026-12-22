@@ -22,8 +22,13 @@ pub(crate) fn drag_surface(
   let on_point = Rc::new(on_point);
   canvas(
     |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
-    move |bounds, hitbox, window, _| {
-      window.set_cursor_style(CursorStyle::PointingHand, &hitbox);
+    move |bounds, hitbox, window, cx| {
+      let cursor = if *dragging.read(cx) {
+        CursorStyle::ClosedHand
+      } else {
+        CursorStyle::OpenHand
+      };
+      window.set_cursor_style(cursor, &hitbox);
       window.on_mouse_event({
         let (dragging, on_point) = (dragging.clone(), on_point.clone());
         move |event: &MouseDownEvent, phase, window, cx| {
@@ -33,7 +38,10 @@ pub(crate) fn drag_surface(
           {
             return;
           }
-          dragging.update(cx, |dragging, _| *dragging = true);
+          dragging.update(cx, |dragging, cx| {
+            *dragging = true;
+            cx.notify();
+          });
           on_point(event.position, bounds, window, cx);
           cx.stop_propagation();
         }
@@ -47,18 +55,27 @@ pub(crate) fn drag_surface(
           if event.pressed_button == Some(MouseButton::Left) {
             on_point(event.position, bounds, window, cx);
           } else {
-            dragging.update(cx, |dragging, _| *dragging = false);
+            dragging.update(cx, |dragging, cx| {
+              *dragging = false;
+              cx.notify();
+            });
           }
         }
       });
       window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
         if phase == DispatchPhase::Bubble && *dragging.read(cx) {
-          dragging.update(cx, |dragging, _| *dragging = false);
+          dragging.update(cx, |dragging, cx| {
+            *dragging = false;
+            cx.notify();
+          });
         }
       });
     },
   )
+  // Pinned to the corner: without it, the layer would sit after the siblings drawn before it.
   .absolute()
+  .top_0()
+  .left_0()
   .size_full()
   .into_any_element()
 }

@@ -453,8 +453,15 @@ impl KeyPress {
     text
   }
 
-  /// How menus write the shortcut on this platform: `⌥⌘W` on macOS, `Alt+Win+W` elsewhere.
+  /// The shortcut in one piece of text for this platform: `⌥⌘W` on macOS, `Alt+Win+W` elsewhere.
   pub fn label(&self) -> String {
+    let separator = if cfg!(target_os = "macos") { "" } else { "+" };
+    self.keys().join(separator)
+  }
+
+  /// Each key of the shortcut as this platform writes it: `⌥`, `⌘` and `W` on macOS, `Alt`, `Win`
+  /// and `W` elsewhere.
+  pub fn keys(&self) -> Vec<String> {
     let mac = cfg!(target_os = "macos");
     let key = match (self.key.as_str(), mac) {
       ("up", true) => "↑".to_string(),
@@ -476,15 +483,12 @@ impl KeyPress {
       (self.shift, "⇧", "Shift"),
       (self.platform, "⌘", "Win"),
     ];
-    let held = modifiers
+    modifiers
       .iter()
       .filter(|(held, _, _)| *held)
-      .map(|(_, symbol, word)| if mac { *symbol } else { *word });
-    if mac {
-      held.chain([key.as_str()]).collect()
-    } else {
-      held.chain([key.as_str()]).collect::<Vec<_>>().join("+")
-    }
+      .map(|(_, symbol, word)| if mac { *symbol } else { *word }.to_string())
+      .chain([key])
+      .collect()
   }
 }
 

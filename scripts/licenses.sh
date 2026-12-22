@@ -9,6 +9,7 @@ licenses="$dest/licenses"
 
 mkdir -p "$licenses/fonts" "$licenses/icons-editors" "$licenses/icons-symbols"
 cp "$root/LICENSE" "$licenses/"
+cp "$root/crates/ui/licenses/LICENSE-kumo.txt" "$licenses/"
 cp "$root"/crates/app/assets/fonts/*.txt "$licenses/fonts/"
 cp "$root/crates/app/assets/icons/editors/LICENSE.txt" "$licenses/icons-editors/"
 cp "$root/crates/ui/assets/icons/symbols/LICENSE.txt" "$licenses/icons-symbols/"

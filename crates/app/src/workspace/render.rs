@@ -45,6 +45,20 @@ impl Render for Workspace {
     {
       self.panel_switch = None;
     }
+    if self
+      .menu
+      .as_ref()
+      .is_some_and(|menu| is_closed(&menu.shown, now))
+    {
+      self.menu = None;
+    }
+    if self
+      .toolbar_menu
+      .as_ref()
+      .is_some_and(|menu| is_closed(&menu.shown, now))
+    {
+      self.toolbar_menu = None;
+    }
     let fading = !self.entrance.done(now)
       || self.panel_switch.is_some()
       || !self.row_motion.is_empty()
@@ -86,22 +100,23 @@ impl Render for Workspace {
         format!("Config not applied, keeping the last good one: {error}"),
         colors,
       )
+      .mt_2()
     });
     let theme_notice = self
       .theme_notice
       .clone()
-      .map(|notice| banner(notice, colors));
+      .map(|notice| banner(notice, colors).mt_2());
     let wallpaper_notice = self
       .wallpaper_error
       .clone()
-      .map(|notice| banner(notice, colors));
+      .map(|notice| banner(notice, colors).mt_2());
     let appearance_notice = self
       .appearance_notice
       .clone()
-      .map(|notice| banner(notice, colors));
+      .map(|notice| banner(notice, colors).mt_2());
     let reconnecting = self
       .reconnecting
-      .then(|| banner("Lost the connection to herdr-core. Reconnecting…", colors));
+      .then(|| banner("Lost the connection to herdr-core. Reconnecting…", colors).mt_2());
     // A see-through window paints the terminals' background once, behind everything, so a pane
     // shows at the terminals' opacity. The sidebar and side panel add a layer of the window's color
     // over it, which makes them always more opaque than the panes.
@@ -225,25 +240,13 @@ impl Render for Workspace {
           anchored()
             .position(menu.position)
             .snap_to_window_with_margin(px(MENU_WINDOW_MARGIN))
-            .child(div().opacity(menu.shown.value(now)).child(self.render_menu(
-              menu,
-              &items,
-              window.viewport_size().height,
-              cx,
-            ))),
+            .child(popup(
+              self.render_menu(menu, &items, window.viewport_size().height, cx),
+              menu.shown.value(now),
+              menu.shown.target() == 0.0,
+              PopupSide::Below,
+            )),
         )
       }))
   }
-}
-
-fn banner(message: impl Into<SharedString>, colors: Colors) -> impl IntoElement {
-  div()
-    .flex_none()
-    .mt_2()
-    .px_3()
-    .py_1()
-    .rounded_md()
-    .bg(colors.surface_error)
-    .text_size(px(12.0))
-    .child(message.into())
 }

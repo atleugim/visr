@@ -1,26 +1,31 @@
-//! The Updates section of the settings window: looking for a newer herdr-core and installing it
-//! with its official installer. The installer restarts the core with the terminals still running,
-//! and the workspace reconnects to it on its own.
+//! The Updates section of the settings window: Visr's own version with a link to its releases, and
+//! looking for a newer herdr-core and installing it with its official installer. The installer
+//! restarts the core with the terminals still running, and the workspace reconnects on its own.
 
 use std::path::PathBuf;
 
 use gpui::{ClipboardItem, Div};
 use hc_proto::PROTOCOL_GENERATION;
+use ui::card::log_box;
+use ui::link::Link;
+use ui::row::setting_row;
 
-use super::appearance_view::{Row, note, section_title, setting_row, text_button};
+use super::appearance_view::{Row, section_title, setting_note, text_button};
 use super::settings::Settings;
 use super::*;
+use crate::about::{REPOSITORY_URL, VERSION};
 use crate::setup::install::{self, Cancel, Event};
 use crate::setup::manifest::{self, Manifest, Plan};
 use crate::setup::{override_warning, refusal_message};
 
+/// The section's button at rest: the longest of its labels, so the button keeps this one's width.
+const CHECK_LABEL: &str = "Check for updates";
 /// How much of the installer's output the section shows.
 const LOG_LINES: usize = 8;
 /// What is kept of the installer's output, for Copy log.
 const LOG_KEPT: usize = 5000;
 /// How often the installer's output is read while it runs.
 const LOG_POLL: Duration = Duration::from_millis(100);
-const UPDATE_DOT_SIZE: f32 = 6.0;
 
 /// Where looking for and installing an update is.
 enum State {
@@ -108,11 +113,7 @@ fn judge(listed: Result<Manifest, String>, current: &str) -> State {
 
 /// A small dot in the accent color that says an update of herdr-core is waiting.
 pub(super) fn update_dot(colors: Colors) -> Div {
-  div()
-    .size(px(UPDATE_DOT_SIZE))
-    .flex_none()
-    .rounded_full()
-    .bg(colors.button_primary)
+  dot(Some(colors.button_primary))
 }
 
 impl Workspace {
@@ -325,12 +326,35 @@ impl Settings {
   ) -> Vec<Row> {
     let handles = &self.handles;
     let updates = &self.updates;
+    let visr = Row::new(
+      setting_row(
+        "Version",
+        div()
+          .flex()
+          .items_center()
+          .gap_3()
+          .child(div().text_color(colors.text_muted).child(VERSION))
+          .child(
+            Link::new(
+              "updates-releases",
+              "View releases",
+              format!("{REPOSITORY_URL}/releases"),
+            )
+            .track_focus(&handles.releases),
+          ),
+      ),
+      handles.releases.is_focused(window),
+    );
+    let visr_note = Row::plain(setting_note(
+      "Visr doesn't update itself yet. Download new versions from GitHub.",
+      colors,
+    ));
     let label = match &updates.state {
       State::Checking => "Checking…",
       State::Available(_) => "Update",
       State::Installing(_) => "Cancel",
       State::Failed { .. } => "Try again",
-      _ => "Check for updates",
+      _ => CHECK_LABEL,
     };
     let (status, warning) = match &updates.state {
       State::Idle => (
@@ -349,7 +373,8 @@ impl Settings {
       State::Unsupported(message) => (message.clone(), true),
     };
     let version = self.core_version(cx).unwrap_or_default();
-    let action = text_button("updates-action", label, &handles.update, colors, window)
+    let action = text_button("updates-action", label, &handles.update)
+      .sized_for(CHECK_LABEL)
       .on_click(cx.listener(|settings, _, _, cx| settings.update_action(cx)));
     let core = Row::new(
       setting_row(
@@ -363,31 +388,23 @@ impl Settings {
       ),
       handles.update.is_focused(window),
     );
-    let status =
-      Row::plain(note(status, colors).when(warning, |note| note.text_color(colors.text_warning)));
+    let status = Row::plain(
+      setting_note(status, colors).when(warning, |note| note.text_color(colors.text_warning)),
+    );
     let releases = install::releases_url();
     let source = matches!(updates.state, State::Available(_))
       .then(|| override_warning(&releases))
       .flatten()
-      .map(|text| Row::plain(note(text, colors).text_color(colors.text_warning)));
+      .map(|text| Row::plain(setting_note(text, colors).text_color(colors.text_warning)));
     let shown_log = matches!(updates.state, State::Installing(_) | State::Failed { .. })
       && !updates.log.is_empty();
     let log = shown_log.then(|| {
       let lines = &updates.log[updates.log.len().saturating_sub(LOG_LINES)..];
-      Row::plain(
-        div()
-          .mx_2()
-          .p_3()
-          .rounded_md()
-          .bg(colors.surface_sunken)
-          .text_size(px(12.0))
-          .text_color(colors.text_muted)
-          .children(lines.iter().map(|line| div().child(line.clone()))),
-      )
+      Row::plain(log_box(lines, colors).mx_2())
     });
     let copy = (shown_log && matches!(updates.state, State::Failed { .. })).then(|| {
       let text = updates.log.join("\n");
-      let button = text_button("updates-copy", "Copy log", &handles.copy, colors, window)
+      let button = text_button("updates-copy", "Copy log", &handles.copy)
         .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.clone())));
       Row::new(
         div().flex().px_2().py_1().child(button),
@@ -395,7 +412,10 @@ impl Settings {
       )
     });
     [
-      Row::plain(section_title("herdr-core", colors)),
+      section_title("Visr"),
+      visr,
+      visr_note,
+      section_title("herdr-core"),
       core,
       status,
     ]

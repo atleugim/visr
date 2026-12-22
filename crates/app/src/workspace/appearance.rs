@@ -92,12 +92,43 @@ impl Role {
       Role::Text => theme.ui.text = color,
       Role::MutedText => theme.ui.text_muted = color,
       Role::FocusedEdge => theme.ui.border_focused = color,
-      Role::Accent => theme.ui.button_primary = color,
+      Role::Accent => {
+        theme.ui.button_primary = color;
+        theme.ui.button_primary_text =
+          most_readable_on(color, [theme.ui.text, theme.ui.surface_sunken]);
+      }
       Role::TerminalText => theme.terminal.foreground = color,
       Role::TerminalBackground => theme.terminal.background = color,
       Role::Cursor => theme.terminal.cursor = color,
       Role::Selection => theme.terminal.selection = color,
     }
+  }
+}
+
+/// How bright a color looks, from 0 to 1: WCAG's relative luminance.
+fn luminance(color: Rgba) -> f32 {
+  let linear = |channel: u8| {
+    let channel = f32::from(channel) / 255.0;
+    if channel <= 0.04045 {
+      channel / 12.92
+    } else {
+      ((channel + 0.055) / 1.055).powf(2.4)
+    }
+  };
+  0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
+}
+
+/// Which of the two colors stands out more on `background`, so a button's label stays readable on
+/// any accent the person picks.
+fn most_readable_on(background: Rgba, [first, second]: [Rgba; 2]) -> Rgba {
+  let contrast = |color| {
+    let (a, b) = (luminance(color), luminance(background));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+  };
+  if contrast(first) >= contrast(second) {
+    first
+  } else {
+    second
   }
 }
 
@@ -397,6 +428,21 @@ mod tests {
         .enumerate()
         .all(|(i, role)| role.index() == i)
     );
+  }
+
+  #[test]
+  fn a_label_on_the_accent_takes_the_color_that_contrasts() {
+    let mut theme = theme::default_theme(theme::Appearance::Dark).theme;
+    let gray = |value| Rgba {
+      r: value,
+      g: value,
+      b: value,
+      a: 255,
+    };
+    Role::Accent.set(&mut theme, gray(240));
+    assert_eq!(theme.ui.button_primary_text, theme.ui.surface_sunken);
+    Role::Accent.set(&mut theme, gray(20));
+    assert_eq!(theme.ui.button_primary_text, theme.ui.text);
   }
 
   #[test]

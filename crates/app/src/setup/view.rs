@@ -6,15 +6,19 @@ use std::time::{Duration, Instant};
 
 use config::Config;
 use gpui::{
-  AnyElement, ClipboardItem, Context, FocusHandle, KeyDownEvent, SharedString, Stateful, Window,
-  div, prelude::*, px,
+  AnyElement, ClipboardItem, Context, FocusHandle, KeyDownEvent, SharedString, Window, div,
+  prelude::*, px,
 };
 use hc_client::Error;
 use hc_proto::PROTOCOL_GENERATION;
 use hc_proto::rpc::ErrorKind;
+use ui::button::{Button, ButtonVariant};
+use ui::card::{card, log_box};
 use ui::colors::Colors;
 use ui::link::Link;
 use ui::motion::{self, Tween};
+use ui::text::title as heading;
+use ui::tokens::TEXT_BASE;
 
 use super::install::{self, Cancel, Event};
 use super::manifest::{self, MANUAL_URL, Manifest, Plan, Refusal};
@@ -462,22 +466,6 @@ impl Setup {
   }
 }
 
-fn button(id: &'static str, label: &str, primary: bool, colors: Colors) -> Stateful<gpui::Div> {
-  div()
-    .id(id)
-    .px_4()
-    .py_2()
-    .rounded_md()
-    .cursor_pointer()
-    .bg(if primary {
-      colors.button_primary
-    } else {
-      colors.surface_active
-    })
-    .hover(|button| button.opacity(0.85))
-    .child(label.to_string())
-}
-
 fn column() -> gpui::Div {
   div().flex().flex_col().gap_4()
 }
@@ -530,20 +518,16 @@ impl Render for Setup {
     }
     let colors = Colors::active(cx);
     let dim = colors.text_secondary;
-    let button = |id: &'static str, label: &str, primary: bool| button(id, label, primary, colors);
+    let primary =
+      |id: &'static str, label: &'static str| Button::new(id, label, ButtonVariant::Primary);
+    let secondary =
+      |id: &'static str, label: &'static str| Button::new(id, label, ButtonVariant::Secondary);
     let link = |id: &'static str, label: &str, url: String| Link::new(id, label.to_string(), url);
-    let heading = |text: &str| div().text_size(px(20.0)).child(text.to_string());
     let paragraph = |text: &str| div().text_color(dim).child(text.to_string());
     let manual = || link("manual", "Install it manually", MANUAL_URL.to_string());
     let log = |lines: &[String]| {
       let shown = &lines[lines.len().saturating_sub(LOG_LINES)..];
-      div()
-        .p_3()
-        .rounded_md()
-        .bg(colors.surface_sunken)
-        .text_size(px(12.0))
-        .text_color(dim)
-        .children(shown.iter().map(|line| div().child(line.clone())))
+      log_box(shown, colors)
     };
 
     let content: AnyElement = match &self.state {
@@ -572,7 +556,7 @@ impl Render for Setup {
           .child(paragraph(intro))
           .children(override_warning(&releases).map(|warning| {
             div()
-              .text_size(px(13.0))
+              .text_size(px(TEXT_BASE))
               .text_color(colors.text_warning)
               .child(warning)
           }))
@@ -580,7 +564,7 @@ impl Render for Setup {
             div().flex().flex_col().gap_1().children(
               details(&plan, cfg!(windows), &releases)
                 .into_iter()
-                .map(|line| div().text_size(px(13.0)).child(line)),
+                .map(|line| div().text_size(px(TEXT_BASE)).child(line)),
             ),
           )
           .child(
@@ -588,7 +572,7 @@ impl Render for Setup {
               .flex()
               .items_center()
               .gap_4()
-              .child(button("install", action, true).on_click(
+              .child(primary("install", action).on_click(
                 cx.listener(move |setup, _, window, cx| setup.install(plan.clone(), window, cx)),
               ))
               .child(link("script", "View the installer", script))
@@ -599,24 +583,22 @@ impl Render for Setup {
       State::Installing(plan) => {
         let plan = plan.clone();
         column()
-          .child(heading(&format!("Installing herdr-core {}…", plan.version)))
+          .child(heading(format!("Installing herdr-core {}…", plan.version)))
           .child(log(&self.log))
           .child(
-            div()
-              .flex()
-              .child(button("cancel", "Cancel", false).on_click(
-                cx.listener(move |setup, _, _, cx| setup.cancel_install(plan.clone(), cx)),
-              )),
+            div().flex().child(secondary("cancel", "Cancel").on_click(
+              cx.listener(move |setup, _, _, cx| setup.cancel_install(plan.clone(), cx)),
+            )),
           )
           .into_any_element()
       }
       State::Connecting => heading("Starting herdr-core…").into_any_element(),
       State::Done => column()
-        .child(heading(&done_title(self.reason, self.installed.as_deref())))
+        .child(heading(done_title(self.reason, self.installed.as_deref())))
         .child(paragraph(done_message(self.reason)))
         .child(
           div().flex().child(
-            button("open", "Open Visr", true)
+            primary("open", "Open Visr")
               .on_click(cx.listener(|setup, _, window, cx| setup.open_app(window, cx))),
           ),
         )
@@ -628,16 +610,15 @@ impl Render for Setup {
         };
         let retry = retry.clone();
         let text = self.log.join("\n");
-        let mut row =
-          div()
-            .flex()
-            .items_center()
-            .gap_4()
-            .child(button("retry", label, true).on_click(
-              cx.listener(move |setup, _, window, cx| setup.retry(retry.clone(), window, cx)),
-            ));
+        let mut row = div()
+          .flex()
+          .items_center()
+          .gap_4()
+          .child(primary("retry", label).on_click(
+            cx.listener(move |setup, _, window, cx| setup.retry(retry.clone(), window, cx)),
+          ));
         if !self.log.is_empty() {
-          row = row.child(button("copy", "Copy log", false).on_click(cx.listener(
+          row = row.child(secondary("copy", "Copy log").on_click(cx.listener(
             move |_, _, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.clone())),
           )));
         }
@@ -665,15 +646,16 @@ impl Render for Setup {
       .items_center()
       .justify_center()
       .p_8()
-      .bg(colors.surface)
+      .bg(colors.surface_sunken)
       .text_color(colors.text)
-      .text_size(px(15.0))
+      .text_size(px(TEXT_BASE))
       .child(
-        div()
+        card(colors)
           .w(px(540.0))
           .relative()
           .top(px(10.0 * (1.0 - coming)))
           .opacity(coming * (1.0 - leaving))
+          .p_6()
           .child(content),
       )
   }

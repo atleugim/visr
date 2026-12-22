@@ -1,17 +1,25 @@
-//! The design system: file icons, icons, menus, motion, text input and layout tokens, and the
-//! shared components moving out of app.
+//! The design system: tokens, and every component the app's screens are built from. The look
+//! follows Cloudflare's Kumo (MIT, see `licenses/LICENSE-kumo.txt`).
 
+pub mod badge;
+pub mod button;
+pub mod card;
 pub mod color_picker;
 pub mod colors;
 mod drag;
 mod edit;
 pub mod file_icons;
 pub mod icons;
+pub mod kbd;
 pub mod link;
 pub mod menu;
 pub mod motion;
+pub mod radio;
+pub mod row;
 pub mod select;
 pub mod slider;
+pub mod states;
 pub mod switch;
+pub mod text;
 pub mod text_field;
 pub mod tokens;

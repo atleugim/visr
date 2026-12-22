@@ -2,17 +2,18 @@
 //! link.
 
 use gpui::{
-  App, Bounds, Context, FocusHandle, FontWeight, Global, KeyDownEvent, SharedString, Subscription,
+  App, Bounds, Context, FocusHandle, Global, KeyDownEvent, SharedString, Subscription,
   TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, div, point, prelude::*, px,
   size,
 };
 use ui::colors::Colors;
 use ui::link::Link;
-use ui::tokens::{TITLEBAR_HEIGHT, TRAFFIC_LIGHTS_LEFT, TRAFFIC_LIGHTS_TOP};
+use ui::text::title;
+use ui::tokens::{TEXT_BASE, TITLEBAR_HEIGHT, TRAFFIC_LIGHTS_LEFT, TRAFFIC_LIGHTS_TOP};
 
 const NAME: &str = "Visr";
-const VERSION: &str = env!("CARGO_PKG_VERSION");
-const REPOSITORY_URL: &str = "https://github.com/atleugim/visr";
+pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub(crate) const REPOSITORY_URL: &str = "https://github.com/atleugim/visr";
 const REPOSITORY_LABEL: &str = "GitHub";
 /// The title bar inset (40), the heading and the versions line with their gap (about 57), a gap
 /// of 8, the link row (24) and 12 of bottom padding, rounded up to the 4 px scale.
@@ -126,19 +127,14 @@ impl Render for About {
           .flex_col()
           .items_center()
           .gap_1()
-          .child(
-            div()
-              .text_size(px(20.0))
-              .font_weight(FontWeight::BOLD)
-              .child(NAME),
-          )
+          .child(title(NAME))
           .child(
             // Separate children, so the gap on each side of the dot is a scale step, not spaces.
             div()
               .flex()
               .items_center()
               .gap_2()
-              .text_size(px(13.0))
+              .text_size(px(TEXT_BASE))
               .text_color(colors.text_muted)
               .child(format!("Version {VERSION}"))
               .when_some(self.core_version.as_ref(), |row, core| {

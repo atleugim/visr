@@ -38,10 +38,10 @@ pub(crate) fn keep_above(child: NativeWindow, parent: NativeWindow) {
   }
 }
 
-/// The blur radius, in points, of a `[window]` blur: Ghostty's for `background-blur = true`, which
-/// blurs what is behind the window without tinting it.
+/// The blur radius, in points, of a `[window]` blur: enough that text and shapes behind the window
+/// can't be made out, without tinting it.
 #[cfg(target_os = "macos")]
-const BLUR_RADIUS: i64 = 20;
+const BLUR_RADIUS: i64 = 50;
 
 /// Blurs what shows through `window`, or stops blurring it. macOS has no public way to blur without
 /// tinting, so this uses the private CoreGraphics call other terminals use for the same setting; a

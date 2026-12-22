@@ -2,11 +2,16 @@
 //! wallpaper.
 
 use config::WindowLook;
-use gpui::{Div, ElementId, Stateful};
-use ui::color_picker::ColorPicker;
+use gpui::Div;
+use ui::button::{Button, ButtonVariant};
+use ui::card::{CardEdges, card_row};
+use ui::color_picker::{ColorPicker, swatch};
+use ui::radio::radio;
+use ui::row::{focusable_row, setting_row};
 use ui::slider::Slider;
 use ui::switch::Switch;
-use ui::tokens::MIN_HIT_HEIGHT;
+use ui::text::heading;
+use ui::tokens::ControlSize;
 
 use super::appearance::{
   DEBOUNCE, DIM_RANGE, DIM_STEP, OPACITY_RANGE, OPACITY_STEP, Role, dim_label, opacity_label,
@@ -22,63 +27,18 @@ const SLIDER_WIDTH: f32 = 160.0;
 const VALUE_WIDTH: f32 = 88.0;
 /// The most a wallpaper's file name takes beside its buttons before it is cut short.
 const WALLPAPER_NAME_WIDTH: f32 = 120.0;
-/// The size of a color's swatch and of the dot that marks the chosen theme.
-const MARK_SIZE: f32 = 12.0;
+/// How far the choices under "Based on" are indented.
+const BASE_INDENT: f32 = 20.0;
 
-/// A row that can be clicked and reached with the keyboard: a ring shows where the keyboard is.
-pub(super) fn option_row(
-  id: impl Into<ElementId>,
-  handle: &FocusHandle,
-  selected: bool,
-  colors: Colors,
-  window: &Window,
-) -> Stateful<Div> {
-  focus_row(id, handle, selected, colors, window).hover(|row| row.bg(colors.surface_hover))
-}
-
-/// The row's shape and focus ring without a hover style, which GPUI allows only once per element.
-fn focus_row(
-  id: impl Into<ElementId>,
-  handle: &FocusHandle,
-  selected: bool,
-  colors: Colors,
-  window: &Window,
-) -> Stateful<Div> {
-  let ring = if handle.is_focused(window) {
-    colors.border_focused
-  } else {
-    gpui::transparent_black()
-  };
-  div()
-    .id(id)
-    .track_focus(handle)
-    .flex()
-    .items_center()
-    .gap_2()
-    .min_h(px(MIN_HIT_HEIGHT))
-    .px_2()
-    .rounded_md()
-    .border_1()
-    .border_color(ring)
-    .cursor_pointer()
-    .text_size(px(ROW_TEXT_SIZE))
-    .when(selected, |row| row.bg(colors.surface_active))
-}
-
-/// A button with a text label, in the same keyboard-reachable form as a row.
+/// A secondary button the keyboard can reach.
 pub(super) fn text_button(
   id: impl Into<ElementId>,
   label: &'static str,
   handle: &FocusHandle,
-  colors: Colors,
-  window: &Window,
-) -> Stateful<Div> {
-  focus_row(id, handle, false, colors, window)
-    .justify_center()
-    .px_3()
-    .bg(colors.surface_hover)
-    .hover(|button| button.bg(colors.surface_hover_strong))
-    .child(label)
+) -> Button {
+  Button::new(id, label, ButtonVariant::Secondary)
+    .size(ControlSize::Small)
+    .track_focus(handle)
 }
 
 /// A theme's main colors in a row of small squares, so themes can be told apart before picking:
@@ -101,39 +61,6 @@ fn swatches(theme: &theme::Theme, colors: Colors) -> Div {
     .children(shown.map(|color| swatch(color, colors)))
 }
 
-/// One color as a small square with a thin edge, so a color close to the window's still shows.
-fn swatch(color: theme::Rgba, colors: Colors) -> Div {
-  div()
-    .size(px(MARK_SIZE))
-    .flex_none()
-    .rounded_sm()
-    .border_1()
-    .border_color(colors.border)
-    .bg(ui::colors::hsla(color))
-}
-
-/// One setting on one line: its name on the left and its control on the right.
-pub(super) fn setting_row(name: &'static str, control: impl IntoElement) -> Div {
-  div()
-    .flex()
-    .items_center()
-    .justify_between()
-    .gap_3()
-    .min_h(px(MIN_HIT_HEIGHT))
-    .px_2()
-    .py_1()
-    .text_size(px(ROW_TEXT_SIZE))
-    .child(div().flex_none().child(name))
-    .child(
-      div()
-        .flex()
-        .items_center()
-        .justify_end()
-        .min_w_0()
-        .child(control),
-    )
-}
-
 /// A slider with its value in words after it, as a setting's control. The value has room for its
 /// longest text, so the slider stays put as the value changes.
 pub(super) fn slider_with_value(slider: Slider, value: String, colors: Colors) -> Div {
@@ -152,31 +79,24 @@ pub(super) fn slider_with_value(slider: Slider, value: String, colors: Colors) -
     )
 }
 
-pub(super) fn section_title(title: &'static str, colors: Colors) -> Div {
-  div()
-    .px_2()
-    .pt_3()
-    .pb_1()
-    .text_size(px(12.0))
-    .text_color(colors.text_muted)
-    .child(title)
+/// The title over a card. It sits on the page itself.
+pub(super) fn section_title(title: &'static str) -> Row {
+  Row::plain(heading(title).pt_5().pb_2()).on_page()
 }
 
-pub(super) fn note(text: impl Into<SharedString>, colors: Colors) -> Div {
-  div()
-    .px_2()
-    .py_1()
-    .text_size(px(12.0))
-    .text_color(colors.text_muted)
-    .child(text.into())
+/// A note in line with the settings it is about.
+pub(super) fn setting_note(text: impl Into<SharedString>, colors: Colors) -> Div {
+  note(text, colors).px_2().py_1()
 }
 
 /// One direct child of the scrolling body, and whether the keyboard is in it. GPUI scrolls a
 /// focused element into view only as a child of the scroll container, so the sections hand over
-/// their rows flat instead of nested in a div each.
+/// their rows flat instead of nested in a div each, and each row draws its part of the card.
 pub(super) struct Row {
   pub(super) element: AnyElement,
   pub(super) focused: bool,
+  /// Whether it is part of a card. The neighbors that are too share it.
+  in_card: bool,
 }
 
 impl Row {
@@ -184,12 +104,40 @@ impl Row {
     Self {
       element: element.into_any_element(),
       focused,
+      in_card: true,
     }
+  }
+
+  /// Takes the row out of the cards, onto the page behind them.
+  pub(super) fn on_page(mut self) -> Self {
+    self.in_card = false;
+    self
   }
 
   pub(super) fn plain(element: impl IntoElement) -> Self {
     Self::new(element, false)
   }
+}
+
+/// Draws each run of card rows as one card: its first row has the top edge and its last the bottom.
+pub(super) fn in_cards(rows: Vec<Row>, colors: Colors) -> Vec<AnyElement> {
+  let in_card: Vec<bool> = rows.iter().map(|row| row.in_card).collect();
+  rows
+    .into_iter()
+    .enumerate()
+    .map(|(index, row)| {
+      if !row.in_card {
+        return row.element;
+      }
+      let edges = CardEdges {
+        top: index == 0 || !in_card[index - 1],
+        bottom: in_card.get(index + 1).is_none_or(|next| !next),
+      };
+      card_row(edges, colors)
+        .child(row.element)
+        .into_any_element()
+    })
+    .collect()
 }
 
 impl Settings {
@@ -259,7 +207,7 @@ impl Settings {
     .track_focus(&handles.blur)
     .disabled(see_through.is_none());
     vec![
-      Row::plain(section_title("Window", colors)),
+      section_title("Window"),
       Row::new(
         setting_row(
           "Opacity",
@@ -268,7 +216,7 @@ impl Settings {
         handles.opacity.is_focused(window),
       ),
       Row::new(setting_row("Blur", blur), handles.blur.is_focused(window)),
-      Row::plain(note(hint, colors)),
+      Row::plain(setting_note(hint, colors)),
     ]
   }
 
@@ -279,9 +227,9 @@ impl Settings {
     window: &Window,
     cx: &Context<Self>,
   ) -> Vec<Row> {
-    let title = Row::plain(section_title("Theme", colors));
+    let title = section_title("Theme");
     let Some(list) = &self.themes else {
-      return vec![title, Row::plain(note("Loading themes…", colors))];
+      return vec![title, Row::plain(setting_note("Loading themes…", colors))];
     };
     let base = |name: &str| {
       list
@@ -320,22 +268,10 @@ impl Settings {
         .enumerate()
         .map(|(index, ((label, choice, theme), handle))| {
           let selected = workspace.config.theme == choice;
-          let row = option_row(
-            ("appearance-theme", index),
-            handle,
-            selected,
-            colors,
-            window,
-          )
-          .child(
-            div()
-              .size(px(MARK_SIZE / 2.0))
-              .flex_none()
-              .rounded_full()
-              .when(selected, |dot| dot.bg(colors.button_primary)),
-          )
-          .child(div().flex_1().child(label))
-          .children(theme.map(|theme| swatches(theme, colors)));
+          let row = focusable_row(("appearance-theme", index), handle, false, colors, window)
+            .child(radio(selected, colors))
+            .child(div().flex_1().child(label))
+            .children(theme.map(|theme| swatches(theme, colors)));
           // Custom has its own pick: the first time, it has to be made.
           let is_custom = choice == custom;
           let row = row.on_click(cx.listener(move |settings, _, _, cx| {
@@ -365,7 +301,7 @@ impl Settings {
     };
     let this = cx.entity();
     let base = self.base_name(cx);
-    let based_on = option_row(
+    let based_on = focusable_row(
       "appearance-base",
       &self.handles.base,
       self.choosing_base,
@@ -373,12 +309,10 @@ impl Settings {
       window,
     )
     .child(div().flex_1().child("Based on"))
-    .child(
-      div()
-        .text_size(px(12.0))
-        .text_color(colors.text_muted)
-        .child(base.map_or_else(|| "Edited".to_string(), theme_label)),
-    )
+    .child(caption(
+      base.map_or_else(|| "Edited".to_string(), theme_label),
+      colors,
+    ))
     .on_click(cx.listener(|settings, _, _, cx| {
       settings.choosing_base = !settings.choosing_base;
       cx.notify();
@@ -392,15 +326,16 @@ impl Settings {
       .flat_map(|list| list.bases.iter().zip(&list.base_handles).enumerate())
       .map(|(index, ((name, _), handle))| {
         let selected = base == Some(*name);
-        let row = option_row(
+        let row = focusable_row(
           ("appearance-base-option", index),
           handle,
-          selected,
+          false,
           colors,
           window,
         )
         // Indented under "Based on", the row it opened from.
-        .ml(px(MARK_SIZE + 8.0))
+        .ml(px(BASE_INDENT))
+        .child(radio(selected, colors))
         .child(theme_label(name))
         .on_click(cx.listener(move |settings, _, window, cx| {
           settings.start_custom_from(index, window, cx);
@@ -410,7 +345,7 @@ impl Settings {
     let rows = Role::ALL.into_iter().map(|role| {
       let color = role.color(theme);
       let editing = self.editing.as_ref().filter(|edit| edit.role == role);
-      let row = option_row(
+      let row = focusable_row(
         ("appearance-color", role.index()),
         &self.handles.colors[role.index()],
         editing.is_some(),
@@ -419,12 +354,7 @@ impl Settings {
       )
       .child(swatch(color, colors))
       .child(div().flex_1().child(role.label()))
-      .child(
-        div()
-          .text_size(px(12.0))
-          .text_color(colors.text_muted)
-          .child(theme::hex(color)),
-      )
+      .child(caption(theme::hex(color), colors))
       .on_click(cx.listener(move |settings, _, window, cx| {
         settings.toggle_color(role, window, cx);
       }));
@@ -441,7 +371,7 @@ impl Settings {
       }));
       Row::new(element, focused)
     });
-    std::iter::once(Row::plain(section_title("Colors", colors)))
+    std::iter::once(section_title("Colors"))
       .chain(std::iter::once(based_on))
       .chain(bases)
       .chain(rows)
@@ -457,27 +387,17 @@ impl Settings {
   ) -> Vec<Row> {
     let handles = &self.handles;
     let wallpaper = workspace.config.wallpaper.as_ref();
-    let choose = text_button(
-      "appearance-choose",
-      "Choose image",
-      &handles.choose,
-      colors,
-      window,
-    )
-    .on_click(cx.listener(|settings, _, _, cx| {
-      settings.edit_workspace(cx, |workspace, cx| workspace.choose_wallpaper(cx));
-    }));
+    let choose = text_button("appearance-choose", "Choose image", &handles.choose).on_click(
+      cx.listener(|settings, _, _, cx| {
+        settings.edit_workspace(cx, |workspace, cx| workspace.choose_wallpaper(cx));
+      }),
+    );
     let remove = wallpaper.map(|_| {
-      text_button(
-        "appearance-remove",
-        "Remove",
-        &handles.remove,
-        colors,
-        window,
-      )
-      .on_click(cx.listener(|settings, _, _, cx| {
-        settings.edit_workspace(cx, |workspace, cx| workspace.remove_wallpaper(cx));
-      }))
+      text_button("appearance-remove", "Remove", &handles.remove).on_click(cx.listener(
+        |settings, _, _, cx| {
+          settings.edit_workspace(cx, |workspace, cx| workspace.remove_wallpaper(cx));
+        },
+      ))
     });
     let name = wallpaper
       .and_then(|wallpaper| wallpaper.image.file_name()?.to_str())
@@ -525,7 +445,7 @@ impl Settings {
         handles.dim.is_focused(window),
       )
     });
-    [Row::plain(section_title("Wallpaper", colors)), image]
+    [section_title("Wallpaper"), image]
       .into_iter()
       .chain(dim)
       .collect()

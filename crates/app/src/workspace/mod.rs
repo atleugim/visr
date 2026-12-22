@@ -20,31 +20,39 @@ use app_state::{
 };
 use config::{Action, Config, KeyPress, LoadedTheme, ThemeChoice};
 use gpui::{
-  AnyElement, App, Bounds, Context, DragMoveEvent, Entity, FocusHandle, Hsla, KeyDownEvent,
-  MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, Point, RenderImage,
-  ScrollHandle, SharedString, Subscription, Task, Window, anchored, canvas, deferred, div, img,
-  point, prelude::*, px, relative, rgb,
+  AnyElement, App, Bounds, Context, DragMoveEvent, ElementId, Entity, FocusHandle, Hsla,
+  KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels,
+  Point, RenderImage, ScrollHandle, SharedString, Subscription, Task, Window, anchored, canvas,
+  deferred, div, img, point, prelude::*, px, relative, rgb,
 };
 use hc_client::{Client, Notice};
 use hc_proto::types::{
   Change, RemoveResult, RunParams, Size, SubscribeResult, TemplateInfo, Terminal, TerminalParams,
   TerminalState,
 };
+use ui::badge::dot;
+use ui::button::{ghost_button, icon_button};
+use ui::card::{banner, lifted_pane, pane_frame};
 use ui::colors::{Colors, chrome_opacity, dim_overlay, glass, layer_opacity};
 use ui::icons::{
   ICON_CODE, ICON_ELLIPSIS, ICON_EXPAND, ICON_FOLDER, ICON_FOLDER_OPENED, ICON_FONT, ICON_RESTORE,
   ICON_SOURCE_CONTROL, ICON_TERMINAL, ShellColors, StackColors, close_icon, glyph_icon, plus_icon,
-  shell_icon, sidebar_icon, split_icon, stack_icon, titlebar_button,
+  shell_icon, sidebar_icon, split_icon, stack_icon,
 };
-use ui::menu::{MenuColors, menu_item, menu_item_icon, menu_separator};
+use ui::kbd::Kbd;
+use ui::menu::{
+  MenuColors, PopupSide, menu_item, menu_item_icon, menu_panel, menu_separator, popup,
+};
 use ui::motion::{self, Tween};
+use ui::row::{RowSize, dragged_row, list_row, row_frame};
+use ui::text::{caption, group_label, note};
 use ui::text_field::{FieldEvent, TextField, TextFieldColors};
 use ui::tokens::{
   DIVIDER_WIDTH, DROP_MARKER_HEIGHT, GLASS_ALPHA, HEADER_PADDING, ICON_BOX, LINE_GAP,
-  MENU_MAX_WIDTH, MENU_MIN_WIDTH, MENU_WINDOW_MARGIN, PANE_BORDER_WIDTH, PANE_CHROME_HEIGHT,
-  PANE_CHROME_WIDTH, PANE_EDGE, PANE_HEADER_HEIGHT, PANE_INNER_RADIUS, PANE_PADDING_BOTTOM,
-  PANE_PADDING_LEFT, PANE_RADIUS, ROW_HEIGHT, ROW_INSET, ROW_TEXT_SIZE, TITLEBAR_BUTTON,
-  TITLEBAR_HEIGHT, TITLEBAR_NUDGE, TOGGLE_GAP, TOGGLE_LEFT, TOGGLE_TOP, WINDOW_GAP,
+  MENU_MAX_WIDTH, MENU_MIN_WIDTH, MENU_WINDOW_MARGIN, PANE_CHROME_HEIGHT, PANE_CHROME_WIDTH,
+  PANE_EDGE, PANE_HEADER_HEIGHT, PANE_INNER_RADIUS, PANE_PADDING_BOTTOM, PANE_PADDING_LEFT,
+  RADIUS_LG, RADIUS_SM, ROW_HEIGHT, ROW_INSET, TEXT_SM, TEXT_XS, TITLEBAR_BUTTON, TITLEBAR_HEIGHT,
+  TITLEBAR_NUDGE, TOGGLE_GAP, TOGGLE_LEFT, TOGGLE_TOP, WINDOW_GAP,
 };
 
 mod actions;
@@ -115,8 +123,20 @@ enum MenuTarget {
 struct SidebarMenu {
   position: Point<Pixels>,
   target: MenuTarget,
-  /// Fades in.
+  /// How far open it is; heading for 0, it is closing.
   shown: Tween,
+}
+
+/// Sends a menu's `shown` toward closed. A menu already closing keeps its pace.
+fn close(shown: &mut Tween) {
+  if shown.target() > 0.0 {
+    *shown = shown.retarget(0.0, Instant::now(), motion::duration());
+  }
+}
+
+/// Whether a menu has finished closing, so it can go.
+fn is_closed(shown: &Tween, now: Instant) -> bool {
+  shown.target() == 0.0 && shown.done(now)
 }
 
 /// A sidebar row or folder being renamed in place.
@@ -535,15 +555,9 @@ impl Workspace {
 /// The colors every context menu draws its rows and separators with.
 fn menu_colors(colors: Colors) -> MenuColors {
   MenuColors {
-    separator: colors.surface_hover_strong,
+    separator: colors.border,
     hover_background: colors.surface_raised_hover,
-    dim_text: colors.text_muted,
   }
-}
-
-/// A title bar or toolbar button in the workspace's colors.
-fn chrome_button(id: &'static str, colors: Colors) -> gpui::Stateful<gpui::Div> {
-  titlebar_button(id, colors.surface_hover).text_color(colors.text_muted)
 }
 
 fn glyph(icon: (&'static str, f32), colors: Colors) -> AnyElement {

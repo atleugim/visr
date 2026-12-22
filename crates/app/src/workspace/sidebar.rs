@@ -1,6 +1,8 @@
 //! The sidebar: its rows and folders, the context menus, renaming and reordering.
 
 use gpui::FontWeight;
+use ui::text_field::field_frame;
+use ui::tokens::ControlSize;
 
 use super::*;
 
@@ -221,7 +223,7 @@ impl Workspace {
       key,
       icon,
       name,
-      dot,
+      dot: indicator,
       blocked,
       is_active,
       is_live,
@@ -258,27 +260,25 @@ impl Workspace {
     let label = match renaming {
       Some(renaming) => {
         let field = renaming.field.clone();
-        div()
+        field_frame("rename", ControlSize::Small, true, colors)
           .on_mouse_down_out(cx.listener(move |workspace, _, window, cx| {
             let name = field.read(cx).text().to_string();
             workspace.finish_rename(Some(name), window, cx);
           }))
           .flex_1()
           .min_w_0()
-          .h(px(22.0))
-          .px_1()
-          .rounded_sm()
-          .border_1()
-          .border_color(colors.border_focused)
-          .bg(colors.surface)
-          .child(renaming.field.clone())
+          // The row's own text size, so the name doesn't change as it is edited.
+          .text_size(px(TEXT_SM))
+          .child(div().flex_1().h_full().py_1().child(renaming.field.clone()))
+          .into_any_element()
       }
       None => div()
         .flex_1()
         .min_w_0()
         .truncate()
         .when(!is_live, |name| name.text_color(dim))
-        .child(name),
+        .child(name)
+        .into_any_element(),
     };
     let close_slot = div()
       .h(px(20.0))
@@ -286,7 +286,7 @@ impl Workspace {
       .flex()
       .items_center()
       .justify_center()
-      .rounded_md()
+      .rounded(px(RADIUS_SM))
       .text_color(dim);
     let close = match row {
       Some(closing) => close_slot
@@ -306,19 +306,15 @@ impl Workspace {
         }))
         .into_any_element(),
       None => close_slot
-        .text_size(px(11.0))
+        .text_size(px(TEXT_XS))
         .font_weight(FontWeight::BOLD)
         .text_color(colors.status_blocked)
         .children(blocked)
         .into_any_element(),
     };
-    sidebar_line()
-      .id(SharedString::from(id))
-      .relative()
+    list_row(SharedString::from(id), RowSize::Regular, is_active, colors)
+      .mx_2()
       .group("row")
-      .rounded_lg()
-      .when(is_active, |line| line.bg(colors.surface_active))
-      .hover(|line| line.bg(colors.surface_hover))
       .when_some(on_open, |line, on_open| {
         line.on_click(cx.listener(move |workspace, _, window, cx| on_open(workspace, window, cx)))
       })
@@ -339,13 +335,9 @@ impl Workspace {
       .when(in_folder, |line| line.child(indent()))
       .child(icon)
       .child(label)
-      .child(
-        div()
-          .size(px(6.0))
-          .flex_none()
-          .rounded_full()
-          .when_some(dot, |slot, dot| slot.bg(indicator_color(dot, colors))),
-      )
+      .child(dot(
+        indicator.map(|indicator| indicator_color(indicator, colors)),
+      ))
       .child(close)
       .children(marker)
       .into_any_element()
@@ -464,7 +456,7 @@ impl Workspace {
 
   pub(super) fn sidebar_toggle(&self, cx: &mut Context<Self>) -> impl IntoElement {
     let colors = Colors::active(cx);
-    chrome_button("toggle-sidebar", colors)
+    icon_button("toggle-sidebar", colors)
       .child(sidebar_icon(colors.text_muted))
       .on_click(cx.listener(|workspace, _, _, cx| {
         workspace.toggle_sidebar();
@@ -475,7 +467,7 @@ impl Workspace {
   /// Starts a shell. It belongs to the sidebar and goes with it.
   fn new_shell_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
     let colors = Colors::active(cx);
-    chrome_button("new-shell", colors)
+    icon_button("new-shell", colors)
       .child(plus_icon(colors.text_muted))
       .on_click(cx.listener(|workspace, _, window, cx| {
         workspace.run_action(Action::NewTab, window, cx);
@@ -501,33 +493,26 @@ impl Workspace {
       .pt(px(TITLEBAR_NUDGE))
       .on_mouse_down(MouseButton::Left, on_titlebar_mouse_down)
       .child(self.new_shell_button(cx));
-    let label = div()
+    let label = group_label("Terminals", colors)
       .px_4()
-      .pt_2()
-      .pb_1()
-      .text_size(px(11.0))
-      .text_color(colors.text_muted)
+      .h(px(ROW_HEIGHT))
+      .flex_none()
+      .flex()
+      .items_center()
       .on_drag_move(
         cx.listener(|workspace, event: &DragMoveEvent<DraggedLine>, _, cx| {
           workspace.aim_nowhere(event, cx);
         }),
-      )
-      .child("TERMINALS");
+      );
     let templates: Vec<AnyElement> = self
       .templates
       .iter()
       .map(|template| {
         let name = template.name.clone();
-        div()
-          .id(SharedString::from(format!("template-{name}")))
+        let id = SharedString::from(format!("template-{name}"));
+        list_row(id, RowSize::Regular, false, colors)
           .mx_2()
-          .px_2()
-          .h(px(28.0))
-          .flex()
-          .items_center()
-          .rounded_lg()
           .text_color(colors.text_muted)
-          .hover(|button| button.bg(colors.surface_hover))
           .child(format!("+ {name}"))
           .on_click(cx.listener(move |workspace, _, window, cx| {
             if workspace.open_tab(vec![name.clone()], None, cx) {
@@ -595,7 +580,7 @@ impl Workspace {
       .flex()
       .flex_col()
       .text_color(colors.text)
-      .text_size(px(ROW_TEXT_SIZE))
+      .text_size(px(TEXT_SM))
       .child(titlebar)
       .child(
         div()
@@ -675,7 +660,8 @@ impl Workspace {
   /// and no click, but a session dropped on it goes into the folder.
   fn no_sessions(&self, id: FolderId, cx: &mut Context<Self>) -> AnyElement {
     let colors = Colors::active(cx);
-    sidebar_line()
+    row_frame(RowSize::Regular)
+      .mx_2()
       .flex_none()
       .text_color(colors.text_muted)
       .on_drag_move(cx.listener(
@@ -695,17 +681,6 @@ fn row_key(entry: &Entry) -> Option<SidebarKey> {
   Some(SidebarKey::Row(first))
 }
 
-/// The frame of every sidebar line, so their icons and names line up.
-fn sidebar_line() -> gpui::Div {
-  div()
-    .mx_2()
-    .px_2()
-    .h(px(ROW_HEIGHT))
-    .flex()
-    .items_center()
-    .gap_2()
-}
-
 /// An empty icon's room before a nested line's content. With the line's gap after it, the
 /// content starts right under its folder's name.
 pub(super) fn indent() -> gpui::Div {
@@ -715,7 +690,7 @@ pub(super) fn indent() -> gpui::Div {
 /// The colors of a shell's icon in the sidebar.
 fn shell_colors(colors: Colors) -> ShellColors {
   ShellColors {
-    background: colors.surface_active,
+    background: colors.surface_hover_strong,
     text: colors.text_muted,
   }
 }

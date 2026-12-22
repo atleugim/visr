@@ -39,19 +39,9 @@ impl Render for DragPreview {
       px(0.0)
     };
     div().pl(left).child(
-      div()
-        .h(px(ROW_HEIGHT))
+      dragged_row(colors)
         .max_w(px(SIDEBAR_WIDTH))
-        .px_2()
-        .flex()
-        .items_center()
-        .rounded_lg()
-        .bg(colors.surface_raised)
-        .border_1()
-        .border_color(colors.surface_hover_strong)
         .opacity(0.85)
-        .text_size(px(ROW_TEXT_SIZE))
-        .text_color(colors.text)
         .child(div().min_w_0().truncate().child(self.name.clone())),
     )
   }
@@ -190,7 +180,7 @@ pub(super) fn drop_outline(colors: Colors) -> AnyElement {
   div()
     .absolute()
     .inset_0()
-    .rounded_lg()
+    .rounded(px(RADIUS_LG))
     .border_1()
     .border_color(colors.border_focused)
     .into_any_element()

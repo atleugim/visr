@@ -1,14 +1,14 @@
 //! The right panel listing the files git sees changed where the active terminal is.
 
+use ui::badge::badge;
 use ui::file_icons;
 
 use crate::git::{self, Change, Status};
 
-use super::panel::{count_pill, panel_frame};
+use super::panel::{panel_frame, panel_note};
 use super::*;
 
 const BRANCH_ICON: &str = "\u{ea68}";
-const ROW_HEIGHT_CHANGES: f32 = 24.0;
 
 /// A line of the list: a group's header, or one of the snapshot's changes by its index.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -58,7 +58,7 @@ impl GitView {
 }
 
 /// The letter and color the usual editors give each status.
-fn badge(status: Status, colors: Colors) -> (&'static str, Hsla) {
+fn status_mark(status: Status, colors: Colors) -> (&'static str, Hsla) {
   match status {
     Status::Modified => ("M", colors.git_modified),
     Status::Added => ("A", colors.git_added),
@@ -89,17 +89,11 @@ fn short_folder(folder: &str) -> String {
 }
 
 fn section_header(title: &str, count: usize, colors: Colors) -> AnyElement {
-  div()
-    .h(px(ROW_HEIGHT_CHANGES))
+  row_frame(RowSize::Compact)
     .w_full()
     .px(px(ROW_INSET))
-    .flex()
-    .items_center()
-    .gap_2()
-    .text_size(px(11.0))
-    .text_color(colors.text_muted)
-    .child(title.to_string())
-    .child(count_pill(count, colors))
+    .child(group_label(title.to_string(), colors))
+    .child(badge(count.to_string(), colors))
     .into_any_element()
 }
 
@@ -108,7 +102,7 @@ impl Workspace {
   /// file is gone.
   fn change_row(&self, change: &Change, root: Option<&str>, cx: &mut Context<Self>) -> AnyElement {
     let colors = Colors::active(cx);
-    let (letter, color) = badge(change.status, colors);
+    let (letter, color) = status_mark(change.status, colors);
     let (name, folder) = split_path(&change.path);
     // An untracked folder is listed by its own name, with a slash.
     let icon = if change.path.ends_with('/') {
@@ -118,26 +112,18 @@ impl Workspace {
     };
     let target = root.map(|root| std::path::Path::new(root).join(&change.path));
     let opens = change.status != Status::Deleted && !self.editors.is_empty();
-    div()
-      .id(SharedString::from(format!(
-        "change-{}-{}",
-        change.staged, change.path
-      )))
-      .h(px(ROW_HEIGHT_CHANGES))
+    let id = SharedString::from(format!("change-{}-{}", change.staged, change.path));
+    let row = match target.filter(|_| opens) {
+      Some(target) => list_row(id, RowSize::Compact, false, colors).on_click(cx.listener(
+        move |workspace, _, _, _| {
+          workspace.open_in_editor(&target);
+        },
+      )),
+      None => row_frame(RowSize::Compact).id(id),
+    };
+    row
       .w_full()
       .px(px(ROW_INSET))
-      .flex()
-      .items_center()
-      .gap_2()
-      .rounded_md()
-      .when_some(target.filter(|_| opens), |row, target| {
-        row
-          .cursor_pointer()
-          .hover(|row| row.bg(colors.surface_hover))
-          .on_click(cx.listener(move |workspace, _, _, _| {
-            workspace.open_in_editor(&target);
-          }))
-      })
       .child(gpui::img(icon).size(px(16.0)).flex_none())
       .child(
         div()
@@ -148,19 +134,16 @@ impl Workspace {
           .child(name.to_string()),
       )
       .child(
-        div()
+        caption(short_folder(folder), colors)
           .flex_1()
           .min_w_0()
-          .truncate()
-          .text_size(px(11.0))
-          .text_color(colors.text_muted)
-          .child(short_folder(folder)),
+          .truncate(),
       )
       .child(
         div()
           .w(px(12.0))
           .flex_none()
-          .text_size(px(11.0))
+          .text_size(px(TEXT_XS))
           .text_color(color)
           .child(letter),
       )
@@ -169,15 +152,7 @@ impl Workspace {
 
   pub(super) fn render_changes(&self, cx: &mut Context<Self>) -> impl IntoElement {
     let colors = Colors::active(cx);
-    let dim = |text: &str| {
-      div()
-        .px_4()
-        .py_2()
-        .text_size(px(12.0))
-        .text_color(colors.text_muted)
-        .child(text.to_string())
-        .into_any_element()
-    };
+    let dim = |text: &'static str| panel_note(text, colors);
     let git = self.git.as_ref();
     let (branch, count, body) = match git.map(|view| &view.result) {
       // Nothing to say until the first answer, unless there is nothing to ask about.
@@ -236,8 +211,10 @@ impl Workspace {
         .gap_1()
         .child(div().font_family(ICON_FONT).child(BRANCH_ICON))
         .child(div().truncate().child(branch))
+        .text_size(px(TEXT_XS))
+        .text_color(colors.text_muted)
         .into_any_element()
     });
-    panel_frame("CHANGES", count, branch, body, colors)
+    panel_frame("Changes", count, branch, body, colors)
   }
 }

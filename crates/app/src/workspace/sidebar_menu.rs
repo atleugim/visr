@@ -13,6 +13,13 @@ fn menu_max_height(window_height: Pixels) -> Pixels {
 }
 
 impl Workspace {
+  /// Starts closing the sidebar's menu, if one is open.
+  pub(super) fn close_menu(&mut self) {
+    if let Some(menu) = &mut self.menu {
+      close(&mut menu.shown);
+    }
+  }
+
   /// The menu for the sidebar line or space it was opened on. `items` is this frame's sidebar.
   pub(super) fn render_menu(
     &self,
@@ -41,23 +48,14 @@ impl Workspace {
         .into_any_element(),
       ],
     };
-    div()
+    menu_panel(colors)
       .id("sidebar-menu")
       .min_w(px(MENU_MIN_WIDTH))
       .max_w(px(MENU_MAX_WIDTH))
       .max_h(menu_max_height(window_height))
       .overflow_y_scroll()
-      .py_1()
-      .rounded_lg()
-      .border_1()
-      .border_color(colors.surface_hover_strong)
-      .bg(colors.surface_raised)
-      .shadow_lg()
-      .text_size(px(ROW_TEXT_SIZE))
-      .text_color(colors.text)
-      .occlude()
       .on_mouse_down_out(cx.listener(|workspace, _, _, cx| {
-        workspace.menu = None;
+        workspace.close_menu();
         cx.notify();
       }))
       .children(entries)
@@ -95,7 +93,7 @@ impl Workspace {
     let mut menu = vec![
       menu_item("rename", &format!("Rename {noun}…"), None, true, colors)
         .on_click(cx.listener(move |workspace, _, window, cx| {
-          workspace.menu = None;
+          workspace.close_menu();
           workspace.start_rename(SidebarKey::Row(rename_row.to_string()), window, cx);
         }))
         .into_any_element(),
@@ -190,7 +188,7 @@ impl Workspace {
         colors,
       )
       .on_click(cx.listener(move |workspace, _, _, cx| {
-        workspace.menu = None;
+        workspace.close_menu();
         workspace.close_row(&close_row, cx);
       }))
       .into_any_element(),
@@ -212,7 +210,7 @@ impl Workspace {
     vec![
       menu_item("rename", "Rename folder…", None, true, colors)
         .on_click(cx.listener(move |workspace, _, window, cx| {
-          workspace.menu = None;
+          workspace.close_menu();
           workspace.start_rename(SidebarKey::Folder(id), window, cx);
         }))
         .into_any_element(),
@@ -251,7 +249,7 @@ fn menu_edit(
   cx: &Context<Workspace>,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
   cx.listener(move |workspace, _: &ClickEvent, window, cx| {
-    workspace.menu = None;
+    workspace.close_menu();
     edit(workspace, window, cx);
     workspace.changed(window, cx);
   })

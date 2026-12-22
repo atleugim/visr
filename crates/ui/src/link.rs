@@ -1,9 +1,12 @@
 //! The text link: a label that opens a URL, drawn in every state from the theme.
 
-use gpui::{App, FocusHandle, IntoElement, RenderOnce, SharedString, Window, div, prelude::*, px};
+use gpui::{
+  App, FocusHandle, FontWeight, IntoElement, RenderOnce, SharedString, Window, div, prelude::*, px,
+};
 
 use crate::colors::Colors;
-use crate::tokens::MIN_HIT_HEIGHT;
+use crate::states::focus_visible;
+use crate::tokens::{MIN_HIT_HEIGHT, TEXT_BASE};
 
 /// Opacity of the label while it is pressed.
 const PRESSED_OPACITY: f32 = 0.7;
@@ -45,7 +48,7 @@ impl RenderOnce for Link {
     let focused = self
       .focus_handle
       .as_ref()
-      .is_some_and(|handle| handle.is_focused(window));
+      .is_some_and(|handle| focus_visible(handle, window));
     let url = self.url;
     div()
       .id(self.id)
@@ -54,7 +57,8 @@ impl RenderOnce for Link {
       .items_center()
       .min_h(px(MIN_HIT_HEIGHT))
       .cursor_pointer()
-      .text_size(px(13.0))
+      .text_size(px(TEXT_BASE))
+      .font_weight(FontWeight::MEDIUM)
       .text_color(colors.text_link)
       .when(focused, |link| link.underline())
       .hover(|link| link.underline())

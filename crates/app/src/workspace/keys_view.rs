@@ -2,10 +2,12 @@
 //! pressing the new one, and the default beside a shortcut that was changed.
 
 use config::{ACTIONS, KeySetting};
-use gpui::{Div, Keystroke, PromptButton, PromptLevel};
-use ui::tokens::MIN_HIT_HEIGHT;
+use gpui::{Keystroke, PromptButton, PromptLevel};
+use ui::row::focusable_row;
+use ui::text_field::field_frame;
+use ui::tokens::ControlSize;
 
-use super::appearance_view::{Row, note, option_row, section_title, text_button};
+use super::appearance_view::{Row, section_title, setting_note, text_button};
 use super::settings::Settings;
 use super::*;
 
@@ -217,18 +219,21 @@ impl Settings {
       .as_ref()
       .map(|search| search.field.read(cx).text().trim().to_lowercase())
       .unwrap_or_default();
+    let searching = self
+      .key_search
+      .as_ref()
+      .is_some_and(|search| search.field.read(cx).is_focused(window));
     let mut rows = vec![
       Row::new(
-        self.render_key_search(query.is_empty(), colors),
-        self
-          .key_search
-          .as_ref()
-          .is_some_and(|search| search.field.read(cx).is_focused(window)),
-      ),
-      Row::plain(note(
+        self.render_key_search(query.is_empty(), searching, colors),
+        searching,
+      )
+      .on_page(),
+      Row::plain(setting_note(
         "Click an action, then press its new shortcut. Escape cancels, Backspace removes it.",
         colors,
-      )),
+      ))
+      .on_page(),
     ];
     let mut heading = None;
     for (index, (_, action)) in ACTIONS.into_iter().enumerate() {
@@ -238,51 +243,51 @@ impl Settings {
       }
       if heading != Some(group(action)) {
         heading = Some(group(action));
-        rows.push(Row::plain(section_title(group(action), colors)));
+        rows.push(section_title(group(action)));
       }
       let current = keys.binding(action);
       let default = self.default_keys.binding(action);
       let recording = self.recording == Some(action);
       let shortcut = div()
-        .w(px(SHORTCUT_WIDTH))
+        // Wide shortcuts, spelled out on Windows, grow to the left.
+        .min_w(px(SHORTCUT_WIDTH))
         .flex_none()
-        .px_2()
-        .rounded_sm()
-        .border_1()
-        .border_color(if recording {
-          colors.border_focused
-        } else {
-          colors.border
-        })
-        .bg(colors.surface_sunken)
-        .text_center()
-        .when(current.is_none() && !recording, |shortcut| {
-          shortcut.text_color(colors.text_muted)
-        })
-        .child(match (recording, current) {
-          (true, _) => "Press a shortcut…".to_string(),
-          (false, Some(press)) => press.label(),
-          (false, None) => "None".to_string(),
+        .flex()
+        .items_center()
+        .justify_end()
+        .text_size(px(TEXT_XS))
+        .text_color(colors.text_muted)
+        .map(|shortcut| match (recording, current) {
+          (true, _) => shortcut.child("Press a shortcut…"),
+          (false, Some(press)) => shortcut.child(Kbd::new(press.keys())),
+          (false, None) => shortcut.child("None"),
         });
       let changed = current != default;
       let reset_handle = &self.handles.key_resets[index];
       let reset = changed.then(|| {
-        text_button(("keys-reset", index), "Reset", reset_handle, colors, window).on_click(
-          cx.listener(move |settings, _, window, cx| {
+        text_button(("keys-reset", index), "Reset", reset_handle).on_click(cx.listener(
+          move |settings, _, window, cx| {
             cx.stop_propagation();
             settings.recording = None;
             settings.set_key(action, KeySetting::Default, window, cx);
-          }),
-        )
+          },
+        ))
       });
       let default_label = changed.then(|| {
-        let text = default.map_or("none".to_string(), KeyPress::label);
         div()
+          .flex()
+          .items_center()
+          .gap_1()
+          .text_size(px(TEXT_XS))
           .text_color(colors.text_muted)
-          .child(format!("Default {text}"))
+          .child("Default")
+          .map(|label| match default {
+            Some(press) => label.child(Kbd::new(press.keys())),
+            None => label.child("none"),
+          })
       });
       let handle = &self.handles.keys[index];
-      let row = option_row(("keys-row", index), handle, recording, colors, window)
+      let row = focusable_row(("keys-row", index), handle, recording, colors, window)
         .justify_between()
         .child(div().min_w_0().truncate().child(action_label(action)))
         .child(
@@ -308,12 +313,12 @@ impl Settings {
         .filter(|notice| notice.action == action);
       if let Some(notice) = notice {
         rows.push(Row::plain(
-          note(notice.text.clone(), colors).text_color(colors.text_warning),
+          setting_note(notice.text.clone(), colors).text_color(colors.text_warning),
         ));
       }
     }
     if heading.is_none() {
-      rows.push(Row::plain(note("No shortcut matches the search.", colors)));
+      rows.push(Row::plain(setting_note("No shortcut matches the search.", colors)).on_page());
     }
     rows
   }
@@ -351,31 +356,27 @@ impl Settings {
     });
   }
 
-  fn render_key_search(&self, empty: bool, colors: Colors) -> Div {
+  fn render_key_search(
+    &self,
+    empty: bool,
+    focused: bool,
+    colors: Colors,
+  ) -> impl IntoElement + use<> {
     let field = self.key_search.as_ref().map(|search| search.field.clone());
-    div()
-      .mx_2()
+    field_frame("keys-search", ControlSize::Base, focused, colors)
+      // Room for the focus ring, which the scrolling body would cut at its top edge.
+      .mt_1()
       .mb_1()
-      .relative()
-      .flex()
-      .items_center()
-      .min_h(px(MIN_HIT_HEIGHT))
-      .px_2()
-      .rounded_md()
-      .border_1()
-      .border_color(colors.border)
-      .bg(colors.surface_sunken)
-      .text_size(px(ROW_TEXT_SIZE))
       .when(empty, |search| {
         search.child(
           div()
             .absolute()
-            .left_2()
+            .left_3()
             .text_color(colors.text_muted)
             .child("Search by action or shortcut"),
         )
       })
-      .children(field.map(|field| div().flex_1().child(field)))
+      .children(field.map(|field| div().flex_1().h_full().py_2().child(field)))
   }
 }
 

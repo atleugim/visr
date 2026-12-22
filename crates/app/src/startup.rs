@@ -3,6 +3,7 @@
 use gpui::{Context, Window, div, prelude::*, px};
 use hc_client::Error;
 use hc_proto::rpc::ErrorKind;
+use ui::tokens::TEXT_BASE;
 
 use crate::terminal_view::{TerminalColors, hsla};
 
@@ -22,7 +23,7 @@ impl Render for StartupError {
       .p_8()
       .bg(hsla(palette.background))
       .text_color(hsla(palette.foreground))
-      .text_size(px(15.0))
+      .text_size(px(TEXT_BASE))
       .child(self.message.clone())
   }
 }

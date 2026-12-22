@@ -177,7 +177,8 @@ chrome and for the terminals. Changing the theme never needs a rebuild.
 - Everything else is a fixed token in `ui`, the same in every theme: spacing, radius, border
   width, icon size, font size, line height, shadow and duration. Themes change color, not
   layout, so alignment never depends on which theme is active.
-- Spacing follows one scale on a 4 px base (`SPACE_1` = 4, `SPACE_2` = 8, `SPACE_3` = 12, …).
+- Spacing follows one scale on a 4 px base, through GPUI's own steps (`gap_1` = 4, `px_2` = 8,
+  `p_3` = 12, …).
   Font sizes and radii have their own short scales. A value between two steps is a sign the
   layout is wrong, not that the scale needs a new step.
 - Color roles are named for their purpose, not their hue: `text_muted`, `surface_raised`,
@@ -186,10 +187,64 @@ chrome and for the terminals. Changing the theme never needs a rebuild.
 - The chrome uses `[ui]` roles only, and the terminal grid uses `[terminal]` colors only. Neither
   borrows from the other, so a theme author can tune one without breaking the other.
 
+### Design system
+
+Every screen is assembled from `ui`. **NEVER** invent an interface: no new look, color, size,
+radius, shadow or hover style in `app`. The look follows Cloudflare's
+[Kumo](https://github.com/cloudflare/kumo), adapted to GPUI and to Visr's density.
+
+It has four layers, and each one uses only those above it:
+
+1. **Tokens**: `ui::tokens` (sizes, radii, text sizes) and `ui::colors::Colors` (theme roles).
+2. **Atoms**: one control or mark.
+3. **Molecules**: atoms put together for one job.
+4. **Screens**, in `app`: layout, data and callbacks. They place components and don't draw.
+
+What there is, and when to use it:
+
+| Need                                       | Use                                              |
+| ------------------------------------------ | ------------------------------------------------ |
+| The main action of a screen, one at most   | `button::Button` with `Primary`                  |
+| Any other action                           | `button::Button` with `Secondary`                |
+| A button in a bar or a header              | `button::ghost_button`, `button::icon_button`    |
+| A setting that is on or off                | `switch::Switch`                                 |
+| A number in a range                        | `slider::Slider`                                 |
+| One of a few choices, all in view          | `row::focusable_row` with `radio::radio`         |
+| One of many choices                        | `select::Select`                                 |
+| Typed text                                 | `text_field::TextField` in a `field_frame`       |
+| A color                                    | `color_picker::ColorPicker`, `swatch`            |
+| A link out of the app                      | `link::Link`                                     |
+| A shortcut                                 | `kbd::Kbd`                                       |
+| A count, or a state shown by color         | `badge::badge`, `badge::dot`                     |
+| Text outside a control                     | `text::{title, heading, group_label, note, caption}` |
+| A row of a list                            | `row::list_row`; `row::row_frame` if it isn't clicked |
+| A setting with its control                 | `row::setting_row`                               |
+| A group of things on a page                | `card::card`; `card::card_row` for a scrolled list |
+| A pane's frame                             | `card::pane_frame`, `card::lifted_pane`          |
+| An error, or a program's output            | `card::banner`, `card::log_box`                  |
+| A menu                                     | `menu::menu_panel` with `menu_item`, in a `popup` |
+
+Before writing UI:
+
+1. Find the need in the table and use that component. If it almost fits, add a variant to it.
+2. If nothing fits, compose existing components in `app`.
+3. Only if that can't work, add a component to `ui`, with every state and only tokens, and add its
+   row to this table in the same change. Tell the person why nothing that exists was enough.
+
+- Both sizes of a control come from `tokens::ControlSize`: `Small` inside a row, a header or a
+  bar, `Base` everywhere else.
+- `app` sets layout (width, margin, padding, gap), the background of a window or page, and text
+  sizes and text colors from tokens and roles. It never draws a control, a card, a border or a hover
+  of its own. The exceptions already there are the sidebar's drop markers and row close button, the
+  resize handles and the tree lines, which nothing else looks like.
+- `crates/app/src/design_rules.rs` fails `cargo test -p visr` when a screen styles something with a
+  value of its own. Fix the screen. **NEVER** loosen the rule to get past it.
+
 ### Components
 
-- A component in `ui` is a `RenderOnce` element built from plain data and callbacks. It holds no
-  app state, calls nothing outside `ui`, and lets the caller own any state that outlives a frame.
+- A component in `ui` is a `RenderOnce` element, or a function that returns a styled element for the
+  caller to fill, built from plain data and callbacks. It holds no app state, calls nothing outside
+  `ui`, and lets the caller own any state that outlives a frame.
 - One component per concept. Variants (primary, subtle, danger; small, medium) are an enum
   parameter, not a sibling component.
 - Every interactive component draws all its states from tokens: default, hover, pressed, focused,
@@ -451,6 +506,8 @@ platform. Adding real signing later only changes the release workflow.
       `// SAFETY:`
 - [ ] Every new module opens with a `//!` line, and new types and non-obvious functions have `///`
 - [ ] No hardcoded colors, no duplicated alignment literals, no styling outside `ui`'s tokens
+- [ ] `cargo test -p visr design_rules` passes, and new UI reuses the components in the design
+      system's table
 - [ ] New or changed components show every state and work from the keyboard
 - [ ] Visual changes were checked in a dark and a light theme; theme format changes update every
       built-in theme and `docs/themes.md`

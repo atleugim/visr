@@ -1,5 +1,7 @@
 //! The active tab's panes: the split tree, the pane cards, and what moves them (zoom, closing).
 
+use ui::tokens::TEXT_BASE;
+
 use super::*;
 
 pub(super) fn path_id(prefix: &str, path: &[Branch]) -> SharedString {
@@ -35,14 +37,20 @@ fn header_left(top_left: bool, hidden: f32) -> f32 {
 }
 
 /// What the empty state says. The + is in the sidebar, so it is only named while that is open.
-fn empty_message(sidebar_open: bool, keys: Option<&str>) -> String {
-  let start = match (sidebar_open, keys) {
-    (true, Some(keys)) => format!("Press + or {keys}"),
-    (true, None) => "Press +".to_string(),
-    (false, Some(keys)) => format!("Press {keys}"),
-    (false, None) => "Open the sidebar and press +".to_string(),
+fn empty_message(sidebar_open: bool, keys: Option<Vec<String>>) -> impl IntoElement {
+  let start = match (sidebar_open, keys.is_some()) {
+    (true, true) => "Press + or",
+    (true, false) => "Press +",
+    (false, true) => "Press",
+    (false, false) => "Open the sidebar and press +",
   };
-  format!("No terminal open. {start} to start a shell.")
+  div()
+    .flex()
+    .items_center()
+    .gap_1()
+    .child(format!("No terminal open. {start}"))
+    .children(keys.map(Kbd::new))
+    .child("to start a shell.")
 }
 
 impl Workspace {
@@ -53,13 +61,9 @@ impl Workspace {
       .h(px(PANE_HEADER_HEIGHT))
       .flex_none()
       .on_mouse_down(MouseButton::Left, on_titlebar_mouse_down);
-    div()
-      .size_full()
+    pane_frame(colors.border)
       .flex()
       .flex_col()
-      .rounded(px(PANE_RADIUS))
-      .border(px(PANE_BORDER_WIDTH))
-      .border_color(colors.border)
       .text_color(colors.text_muted)
       .child(header)
       .child(
@@ -70,7 +74,7 @@ impl Workspace {
           .justify_center()
           .child(empty_message(
             self.sidebar_open,
-            self.shortcut(Action::NewTab).as_deref(),
+            self.shortcut(Action::NewTab),
           )),
       )
       .into_any_element()
@@ -169,14 +173,8 @@ impl Workspace {
   ) -> AnyElement {
     let colors = Colors::active(cx);
     let target = address.to_string();
-    div()
-      .id(SharedString::from(format!("{action:?}-{address}")))
-      .size(px(22.0))
-      .flex()
-      .items_center()
-      .justify_center()
-      .rounded_md()
-      .hover(|button| button.bg(colors.surface_hover))
+    let id = SharedString::from(format!("{action:?}-{address}"));
+    icon_button(id, colors)
       .child(icon)
       .on_click(cx.listener(move |workspace, _, window, cx| {
         cx.stop_propagation();
@@ -197,12 +195,8 @@ impl Workspace {
 
   pub(super) fn pane_placeholder(&self, address: &str, cx: &App) -> AnyElement {
     let colors = Colors::active(cx);
-    div()
+    pane_frame(colors.border)
       .relative()
-      .size_full()
-      .rounded(px(PANE_RADIUS))
-      .border(px(PANE_BORDER_WIDTH))
-      .border_color(colors.border)
       .child(self.measure_pane(address))
       .into_any_element()
   }
@@ -244,7 +238,7 @@ impl Workspace {
         Action::ZoomPane,
         div()
           .font_family(ICON_FONT)
-          .text_size(px(14.0))
+          .text_size(px(TEXT_BASE))
           .text_color(dim)
           .child(zoom_icon)
           .into_any_element(),
@@ -289,7 +283,7 @@ impl Workspace {
       .gap_2()
       .pl(px(header_left))
       .pr_1()
-      .text_size(px(13.0))
+      .text_size(px(TEXT_SM))
       .text_color(if is_focused {
         hsla(palette.foreground)
       } else {
@@ -364,15 +358,11 @@ impl Workspace {
           .into_any_element(),
       ]
     });
-    div()
+    pane_frame(border)
       .relative()
-      .size_full()
       .flex()
       .flex_col()
       .overflow_hidden()
-      .rounded(px(PANE_RADIUS))
-      .border(px(PANE_BORDER_WIDTH))
-      .border_color(border)
       .when_some(fill, |card, fill| card.bg(fill))
       .children(layers.into_iter().flatten())
       .when(!zoomed, |card| card.child(self.measure_pane(address)))
@@ -408,14 +398,12 @@ impl Workspace {
     let t = zoom.tween.value(now);
     let ease = |start: Pixels, end: Pixels| start + (end - start) * t;
     Some(
-      div()
+      lifted_pane()
         .absolute()
         .left(ease(from.origin.x - area.origin.x, px(0.0)))
         .top(ease(from.origin.y - area.origin.y, px(0.0)))
         .w(ease(from.size.width, area.size.width))
         .h(ease(from.size.height, area.size.height))
-        .rounded(px(PANE_RADIUS))
-        .shadow_lg()
         .child(self.render_pane(&zoom.address, pane, (true, true), true, cx)),
     )
   }

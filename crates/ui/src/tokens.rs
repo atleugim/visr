@@ -3,13 +3,15 @@
 /// Height of the strip the macOS traffic lights sit in, above the sidebar.
 pub const TITLEBAR_HEIGHT: f32 = 40.0;
 /// The height of a row in the sidebar.
-pub const ROW_HEIGHT: f32 = 32.0;
+pub const ROW_HEIGHT: f32 = 34.0;
+/// The height of a row in the side panel.
+pub const COMPACT_ROW_HEIGHT: f32 = 24.0;
 /// The box a sidebar row's or the toolbar's icon is centered in.
 pub const ICON_BOX: f32 = 18.0;
 /// Room the macOS traffic lights take at the window's top left.
 const TRAFFIC_LIGHTS_WIDTH: f32 = 72.0;
-/// The title bar's buttons are squares this big.
-pub const TITLEBAR_BUTTON: f32 = 24.0;
+/// The buttons of the title bar, a pane's header and the toolbar are this tall.
+pub const TITLEBAR_BUTTON: f32 = CONTROL_HEIGHT_SMALL;
 /// The gap between the window's edges and the panes, the same on every side and in every state.
 pub const WINDOW_GAP: f32 = 8.0;
 /// How far down the middle of a collapsed top left pane header is: what the traffic lights, the
@@ -37,8 +39,14 @@ pub const TOGGLE_LEFT: f32 = PANE_EDGE
 pub const TOGGLE_TOP: f32 = TITLE_CENTER - TITLEBAR_BUTTON / 2.0;
 /// The gap between the fixed toggle and what follows it.
 pub const TOGGLE_GAP: f32 = 8.0;
+/// Corner radii: keys and small marks.
+pub const RADIUS_SM: f32 = 4.0;
+/// Small buttons, compact rows, and the items of a menu.
+pub const RADIUS_MD: f32 = 6.0;
+/// Buttons, fields, rows, menus, cards and panes.
+pub const RADIUS_LG: f32 = 8.0;
 /// The corner radius of a pane's card.
-pub const PANE_RADIUS: f32 = 10.0;
+pub const PANE_RADIUS: f32 = RADIUS_LG;
 /// The radius of what is drawn inside a pane's border, so it follows the border's inner curve.
 pub const PANE_INNER_RADIUS: f32 = PANE_RADIUS - PANE_BORDER_WIDTH;
 /// The height of a pane's header.
@@ -63,9 +71,20 @@ pub const PANE_CHROME_HEIGHT: f32 =
 pub const ROW_INSET: f32 = 12.0;
 /// The smallest height a clickable element may have, so it is easy to hit.
 pub const MIN_HIT_HEIGHT: f32 = 24.0;
-/// The text size of the sidebar's rows and menus, and of the copy of a row that follows a drag, so
-/// all three read alike.
-pub const ROW_TEXT_SIZE: f32 = 13.0;
+/// The height of a button, a field and a select.
+pub const CONTROL_HEIGHT: f32 = 36.0;
+/// The height of a small button or field.
+pub const CONTROL_HEIGHT_SMALL: f32 = 26.0;
+/// The height of a menu's item.
+pub const MENU_ITEM_HEIGHT: f32 = 32.0;
+/// Text sizes: keys, badges, small buttons and details.
+pub const TEXT_XS: f32 = 12.0;
+/// Rows, labels over lists, and notes.
+pub const TEXT_SM: f32 = 13.0;
+/// Controls, menus, settings and headings.
+pub const TEXT_BASE: f32 = 14.0;
+/// The title of a screen.
+pub const TEXT_XL: f32 = 20.0;
 /// The narrowest a sidebar menu is.
 pub const MENU_MIN_WIDTH: f32 = 220.0;
 /// The widest a sidebar menu is, before a long name truncates.
@@ -81,3 +100,42 @@ pub const DROP_MARKER_HEIGHT: f32 = LINE_GAP;
 /// The most opaque a surface may be while a wallpaper shows behind it: low enough for the image
 /// to read through, high enough to keep text on it legible.
 pub const GLASS_ALPHA: f32 = 0.72;
+
+/// The two sizes a button or a field comes in, and the measures that go with each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ControlSize {
+  /// Inside a row, a header or a bar.
+  Small,
+  /// Everywhere else.
+  Base,
+}
+
+impl ControlSize {
+  pub(crate) fn height(self) -> f32 {
+    match self {
+      Self::Small => CONTROL_HEIGHT_SMALL,
+      Self::Base => CONTROL_HEIGHT,
+    }
+  }
+
+  pub(crate) fn radius(self) -> f32 {
+    match self {
+      Self::Small => RADIUS_MD,
+      Self::Base => RADIUS_LG,
+    }
+  }
+
+  pub(crate) fn padding(self) -> f32 {
+    match self {
+      Self::Small => 8.0,
+      Self::Base => 12.0,
+    }
+  }
+
+  pub(crate) fn text(self) -> f32 {
+    match self {
+      Self::Small => TEXT_XS,
+      Self::Base => TEXT_BASE,
+    }
+  }
+}

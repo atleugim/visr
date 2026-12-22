@@ -1,6 +1,17 @@
-//! The parts every context menu shares.
+//! The parts every menu and list that opens over the window shares.
 
 use gpui::{AnyElement, Div, Hsla, SharedString, Stateful, div, prelude::*, px};
+
+use crate::colors::Colors;
+use crate::kbd::Kbd;
+use crate::tokens::{MENU_ITEM_HEIGHT, RADIUS_LG, RADIUS_MD, TEXT_BASE};
+
+/// Opacity of an item that can't be used now.
+const DISABLED_OPACITY: f32 = 0.5;
+/// How far a menu travels as it opens or closes.
+const POPUP_TRAVEL: f32 = 4.0;
+/// The room between a menu's edge and its items.
+const PANEL_PADDING: f32 = 6.0;
 
 /// The colors a menu's rows and separators draw with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -9,44 +20,88 @@ pub struct MenuColors {
   pub separator: Hsla,
   /// The background of an enabled item under the pointer.
   pub hover_background: Hsla,
-  /// A disabled item's text, and an enabled item's shortcut.
-  pub dim_text: Hsla,
+}
+
+/// Which side of its opener a menu shows on, so it comes from there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PopupSide {
+  Above,
+  Below,
+}
+
+/// The raised card a menu's items sit on. The caller sets its width.
+pub fn menu_panel(colors: Colors) -> Div {
+  div()
+    .p(px(PANEL_PADDING))
+    .rounded(px(RADIUS_LG))
+    .border_1()
+    .border_color(colors.border_input)
+    .bg(colors.surface_raised)
+    .shadow_lg()
+    .text_size(px(TEXT_BASE))
+    .text_color(colors.text)
+    .occlude()
+}
+
+/// Draws `panel` as far open as `shown` says, from 0 to 1. GPUI can't scale an element, so it
+/// slides out of its opener as it fades. While it is `closing` it takes no more clicks.
+pub fn popup(panel: impl IntoElement, shown: f32, closing: bool, side: PopupSide) -> Div {
+  let away = POPUP_TRAVEL * (1.0 - shown);
+  div()
+    .relative()
+    .top(px(match side {
+      PopupSide::Above => away,
+      PopupSide::Below => -away,
+    }))
+    .opacity(shown)
+    .child(panel)
+    .when(closing, |popup| {
+      popup.child(div().absolute().inset_0().occlude())
+    })
 }
 
 /// A thin line between groups of items.
 pub fn menu_separator(colors: MenuColors) -> Div {
-  div().h(px(1.0)).mx_2().my_1().bg(colors.separator)
+  div()
+    .h(px(1.0))
+    .flex_none()
+    .mx(px(-PANEL_PADDING))
+    .my(px(PANEL_PADDING))
+    .bg(colors.separator)
 }
 
 fn menu_row(id: &str, enabled: bool, colors: MenuColors) -> Stateful<Div> {
   div()
     .id(SharedString::from(format!("menu-{id}")))
-    .mx_1()
+    .relative()
     .px_2()
-    .h(px(26.0))
+    .h(px(MENU_ITEM_HEIGHT))
+    .flex_none()
+    .rounded(px(RADIUS_MD))
     .flex()
     .items_center()
     .justify_between()
     .gap_4()
-    .rounded_md()
     .when(enabled, |item| {
-      item.hover(|item| item.bg(colors.hover_background))
+      item
+        .cursor_pointer()
+        .hover(move |item| item.bg(colors.hover_background))
     })
-    .when(!enabled, |item| item.text_color(colors.dim_text))
+    .when(!enabled, |item| item.opacity(DISABLED_OPACITY))
 }
 
-/// An item with a label and, at the end, its shortcut. A label too long for the menu ends in an
-/// ellipsis. The caller adds the click.
+/// An item with a label and, at the end, the keys of its shortcut. A label too long for the menu
+/// ends in an ellipsis. The caller adds the click.
 pub fn menu_item(
   id: &str,
   label: &str,
-  shortcut: Option<String>,
+  shortcut: Option<Vec<String>>,
   enabled: bool,
   colors: MenuColors,
 ) -> Stateful<Div> {
   menu_row(id, enabled, colors)
     .child(div().flex_1().min_w_0().truncate().child(label.to_string()))
-    .children(shortcut.map(|shortcut| div().text_color(colors.dim_text).child(shortcut)))
+    .children(shortcut.map(Kbd::new))
 }
 
 /// An item with a 16px icon before its label.

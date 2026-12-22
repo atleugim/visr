@@ -1,4 +1,4 @@
-//! The slider: a track with a thumb, set by dragging, clicking or the arrow keys.
+//! The slider: a track that fills up to a thumb, set by dragging, clicking or the arrow keys.
 
 use std::ops::RangeInclusive;
 use std::rc::Rc;
@@ -10,14 +10,15 @@ use gpui::{
 
 use crate::colors::Colors;
 use crate::drag::drag_surface;
-use crate::tokens::MIN_HIT_HEIGHT;
+use crate::states::{control_ring, focus_visible};
+use crate::tokens::{MIN_HIT_HEIGHT, RADIUS_MD, RADIUS_SM};
 
-/// How thick the bar is.
-const TRACK_HEIGHT: f32 = 4.0;
-/// The thumb's diameter.
-const THUMB_SIZE: f32 = 14.0;
-/// The thumb's edge while the slider is focused.
-const FOCUS_RING_WIDTH: f32 = 2.0;
+/// The width of the thumb at the end of the filled part, and of the grip drawn on it.
+const THUMB_WIDTH: f32 = 16.0;
+const GRIP_WIDTH: f32 = 2.0;
+const GRIP_OPACITY: f32 = 0.25;
+/// The room between the track's edge and the filled part.
+const TRACK_PADDING: f32 = 2.0;
 
 /// What the component calls with its new value.
 type ChangeHandler = Rc<dyn Fn(f32, &mut Window, &mut App)>;
@@ -74,7 +75,7 @@ impl RenderOnce for Slider {
     let focused = self
       .focus_handle
       .as_ref()
-      .is_some_and(|handle| handle.is_focused(window));
+      .is_some_and(|handle| focus_visible(handle, window));
     let surface = {
       let (on_change, range, step) = (self.on_change.clone(), self.range.clone(), self.step);
       let focus_handle = self.focus_handle.clone();
@@ -89,20 +90,16 @@ impl RenderOnce for Slider {
           {
             window.focus(handle, cx);
           }
-          let x = f32::from(position.x - bounds.origin.x);
-          on_change(
-            value_at(x, f32::from(bounds.size.width), range.clone(), step),
-            window,
-            cx,
-          );
+          // The value is where the thumb's middle is, which stops short of both ends.
+          let x = f32::from(position.x - bounds.origin.x) - THUMB_WIDTH / 2.0;
+          let width = f32::from(bounds.size.width) - THUMB_WIDTH;
+          on_change(value_at(x, width, range.clone(), step), window, cx);
         },
       )
     };
     let (on_change, range, step, value) = (self.on_change, self.range, self.step, self.value);
-    let centered = |size: f32| px((MIN_HIT_HEIGHT - size) / 2.0);
     div()
       .id(self.id)
-      .group("slider")
       .when_some(self.focus_handle, |slider, handle| {
         slider.track_focus(&handle)
       })
@@ -116,52 +113,49 @@ impl RenderOnce for Slider {
         let moved = (value + direction * step).clamp(*range.start(), *range.end());
         on_change(moved, window, cx);
       })
+      .relative()
       .w_full()
       .h(px(MIN_HIT_HEIGHT))
-      .px(px(THUMB_SIZE / 2.0))
       .child(
         div()
-          .relative()
           .size_full()
+          .p(px(TRACK_PADDING))
+          .rounded(px(RADIUS_MD))
+          .border_1()
+          .border_color(colors.border_input)
+          .bg(colors.surface_sunken)
           .child(
-            div()
-              .absolute()
-              .top(centered(TRACK_HEIGHT))
-              .w_full()
-              .h(px(TRACK_HEIGHT))
-              .rounded_full()
-              .bg(colors.surface_active),
-          )
-          .child(
-            div()
-              .absolute()
-              .top(centered(TRACK_HEIGHT))
-              .w(relative(fraction))
-              .h(px(TRACK_HEIGHT))
-              .rounded_full()
-              .bg(colors.button_primary),
-          )
-          .child(
-            div()
-              .absolute()
-              .top(centered(THUMB_SIZE))
-              .left(relative(fraction))
-              .ml(px(-THUMB_SIZE / 2.0))
-              .size(px(THUMB_SIZE))
-              .rounded_full()
-              .border(px(FOCUS_RING_WIDTH))
-              .border_color(if focused {
-                colors.border_focused
-              } else {
-                colors.text
-              })
-              .bg(colors.text)
-              .id("thumb")
-              .group_hover("slider", |thumb| thumb.bg(colors.text_secondary))
-              .active(|thumb| thumb.bg(colors.text_muted)),
-          )
-          .child(surface),
+            // As wide as the thumb's way, so the fill's share of it is the value's.
+            div().size_full().pr(px(THUMB_WIDTH)).child(
+              div().h_full().w(relative(fraction)).relative().child(
+                div()
+                  .absolute()
+                  .top_0()
+                  .bottom_0()
+                  .left_0()
+                  .right(px(-THUMB_WIDTH))
+                  .flex()
+                  .items_center()
+                  .justify_end()
+                  .pr(px((THUMB_WIDTH - GRIP_WIDTH) / 2.0))
+                  .rounded(px(RADIUS_SM))
+                  .border_1()
+                  .border_color(colors.border_input)
+                  .bg(colors.surface_hover)
+                  .shadow_sm()
+                  .child(
+                    div()
+                      .w(px(GRIP_WIDTH))
+                      .h(relative(0.5))
+                      .rounded_full()
+                      .bg(colors.text.opacity(GRIP_OPACITY)),
+                  ),
+              ),
+            ),
+          ),
       )
+      .children(control_ring(focused, RADIUS_MD, -1.0, colors))
+      .child(surface)
   }
 }
 

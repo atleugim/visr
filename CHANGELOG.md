@@ -11,6 +11,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Make the window see-through with a background opacity and an optional blur, from Settings or a `[window]` table in `config.toml`; the sidebar stays more opaque than the terminals in a see-through window
 - Check for a newer herdr-core and install it from the new Updates section in Settings; your terminals keep running through the update
+- See Visr's own version in the Updates section of Settings, with a link to its releases
+- Put a whole section of Settings (Appearance, Font or Keyboard) back to its defaults with Reset; Visr asks first
 - See every shortcut and its default in the new Keyboard section of Settings, search them, change one by pressing the new keys or remove it with Backspace; Visr asks before taking a shortcut another action uses
 - Pick the terminal font's family and style (its weight) from lists, and set its size and line height, from the new Font section in Settings, or go back to the default; `weight` under `[font]` in `config.toml` sets the style too
 - Draw the rest of the app in a font of your own, picked in Settings → Font → Interface or set with `ui_font` in `config.toml`
@@ -19,6 +21,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - Settings fades in when it opens on macOS, unless the system reduces motion
+- A new look for the whole app, after Cloudflare's Kumo: denser lists, thin edges, and blue only for the main action; Settings groups its options in cards, and menus ease out when they close, unless the system reduces motion
+- Shortcuts are drawn as keys in menus, in the Keyboard section of Settings and where no terminal is open
+- The ring around a control shows only when you reach it with the keyboard, except on text fields and lists
+- `default` and `default_light` have new neutral colors with a blue accent, in the terminals too
+- **Breaking:** themes have three new colors, `surface_input`, `border_input` and `button_primary_text`, `surface_sunken` is now the page behind the cards in Settings, and an error's text is `status_blocked` over `surface_error`; a theme that sets `button_primary` should set `button_primary_text` too, or its button labels take the default's color
 
 ### Fixed
 

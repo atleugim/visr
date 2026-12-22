@@ -4,16 +4,19 @@
 
 use std::cell::Cell;
 
+use config::KeySetting;
 use gpui::{
-  FontWeight, Global, PromptButton, PromptLevel, TitlebarOptions, WindowBounds, WindowHandle,
-  WindowOptions, size,
+  Global, PromptButton, PromptLevel, TitlebarOptions, WindowBounds, WindowHandle, WindowOptions,
+  size,
 };
 use theme::Rgba;
 use ui::color_picker::parse_hex_input;
-use ui::tokens::{TRAFFIC_LIGHTS_LEFT, TRAFFIC_LIGHTS_TOP};
+use ui::row::focusable_row;
+use ui::text::heading;
+use ui::tokens::{CONTROL_HEIGHT_SMALL, TRAFFIC_LIGHTS_LEFT, TRAFFIC_LIGHTS_TOP};
 
 use super::appearance::{Role, theme_label};
-use super::appearance_view::option_row;
+use super::appearance_view::{in_cards, text_button};
 use super::appearance_write::CUSTOM_THEME;
 use super::font_view::FontFamilies;
 use super::keys_view::{KeyNotice, KeySearch};
@@ -23,13 +26,15 @@ use super::*;
 use crate::stay_above::fade_in;
 use crate::stay_above::{NativeWindow, keep_above};
 
-const WINDOW_WIDTH: f32 = 720.0;
+const WINDOW_WIDTH: f32 = 780.0;
 const WINDOW_HEIGHT: f32 = 560.0;
 /// Small enough to sit beside a terminal, large enough that a color row and its picker still fit.
-const MIN_WIDTH: f32 = 560.0;
+const MIN_WIDTH: f32 = 640.0;
 const MIN_HEIGHT: f32 = 400.0;
 /// The width of the list of sections.
 const SECTIONS_WIDTH: f32 = 180.0;
+/// The height of the section's header: Reset with 16 px above it and 8 below.
+const HEADER_HEIGHT: f32 = 16.0 + CONTROL_HEIGHT_SMALL + 8.0;
 
 /// The open settings window, kept so a second request brings it forward instead of opening another.
 struct SettingsWindow(WindowHandle<Settings>);
@@ -96,6 +101,8 @@ pub(super) struct Handles {
   pub(super) dim: FocusHandle,
   pub(super) opacity: FocusHandle,
   pub(super) blur: FocusHandle,
+  /// The link to Visr's releases.
+  pub(super) releases: FocusHandle,
   /// The Updates section's button, whose label follows the update's state.
   pub(super) update: FocusHandle,
   pub(super) copy: FocusHandle,
@@ -107,7 +114,8 @@ pub(super) struct Handles {
   pub(super) ui_font: FocusHandle,
   pub(super) font_size: FocusHandle,
   pub(super) line_height: FocusHandle,
-  pub(super) font_reset: FocusHandle,
+  /// The Reset of the section shown.
+  reset: FocusHandle,
 }
 
 impl Handles {
@@ -121,6 +129,7 @@ impl Handles {
       dim: tab_stop(cx),
       opacity: tab_stop(cx),
       blur: tab_stop(cx),
+      releases: tab_stop(cx),
       update: tab_stop(cx),
       copy: tab_stop(cx),
       keys: std::array::from_fn(|_| tab_stop(cx)),
@@ -130,7 +139,7 @@ impl Handles {
       ui_font: tab_stop(cx),
       font_size: tab_stop(cx),
       line_height: tab_stop(cx),
-      font_reset: tab_stop(cx),
+      reset: tab_stop(cx),
     }
   }
 }
@@ -161,8 +170,8 @@ pub(super) struct Settings {
   /// `None` until the installed families have been looked up.
   pub(super) font_families: Option<FontFamilies>,
   pub(super) _font_families_load: Option<Task<()>>,
-  /// The default font, read once, offered by Reset.
-  pub(super) default_font: config::FontConfig,
+  /// The default font, read once, which Reset goes back to.
+  default_font: config::FontConfig,
   /// The scrolling part of the section.
   scroll: ScrollHandle,
   /// The row the scroll was last moved to, so it moves once per row the keyboard lands on.
@@ -577,6 +586,82 @@ impl Settings {
     cx.notify();
   }
 
+  /// Whether anything in the section shown differs from its default, so Reset has something to do.
+  fn is_changed(&self, cx: &App) -> bool {
+    let Ok(workspace) = self.workspace.read(cx) else {
+      return false;
+    };
+    let config = &workspace.config;
+    match self.section {
+      Section::Appearance => {
+        config.theme != ThemeChoice::System
+          || config.wallpaper.is_some()
+          || config.window.see_through().is_some()
+          || config.window.blur
+      }
+      Section::Font => config.font != self.default_font || config.ui_font.is_some(),
+      Section::Keyboard => !key_resets(&config.keys, &self.default_keys).is_empty(),
+      Section::Updates => false,
+    }
+  }
+
+  /// Puts the section shown back to its defaults. It asks first, with Cancel as the default
+  /// answer, as everything set there is lost at once.
+  fn ask_reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    let section = self.section;
+    let detail = match section {
+      Section::Appearance => {
+        "The theme will match the system, and the wallpaper, opacity and blur will be removed. \
+         Your Custom colors are kept."
+      }
+      Section::Font => "The terminal and interface fonts will go back to their defaults.",
+      Section::Keyboard => "Every shortcut you changed will go back to its default.",
+      Section::Updates => return,
+    };
+    let answer = window.prompt(
+      PromptLevel::Warning,
+      &format!("Reset {} settings?", section.label().to_lowercase()),
+      Some(detail),
+      &[PromptButton::cancel("Cancel"), PromptButton::new("Reset")],
+      cx,
+    );
+    self._confirm = Some(cx.spawn_in(window, async move |this, cx| {
+      if answer.await != Ok(1) {
+        return;
+      }
+      let _ = this.update_in(cx, |settings, window, cx| {
+        settings.reset(section, cx);
+        // Reset goes away with nothing left to reset, so the window takes the keyboard back.
+        window.focus(&settings.focus, cx);
+      });
+    }));
+  }
+
+  fn reset(&mut self, section: Section, cx: &mut Context<Self>) {
+    match section {
+      Section::Appearance => {
+        self.pick_theme(ThemeChoice::System, cx);
+        self.edit_workspace(cx, |workspace, cx| workspace.remove_wallpaper(cx));
+        self.set_window_look(config::WindowLook::default(), Duration::ZERO, cx);
+      }
+      Section::Font => {
+        self.set_font(self.default_font.clone(), Duration::ZERO, cx);
+        self.edit_workspace(cx, |workspace, cx| workspace.set_ui_font(None, cx));
+      }
+      Section::Keyboard => {
+        self.recording = None;
+        self.key_notice = None;
+        let defaults = &self.default_keys;
+        self.edit_workspace(cx, |workspace, cx| {
+          let changes = key_resets(&workspace.config.keys, defaults);
+          workspace.set_keys(changes, cx);
+        });
+      }
+      Section::Updates => {}
+    }
+    cx.notify();
+  }
+
   fn render_sections(
     &self,
     colors: Colors,
@@ -591,7 +676,7 @@ impl Settings {
       .into_iter()
       .zip(&self.handles.sections)
       .map(|(section, handle)| {
-        option_row(
+        focusable_row(
           ("settings-section", section as usize),
           handle,
           section == self.section,
@@ -621,26 +706,25 @@ impl Settings {
           .flex_none()
           .on_mouse_down(MouseButton::Left, on_titlebar_mouse_down),
       )
-      .child(
-        div()
-          .px_2()
-          .pb_2()
-          // Lines up with the rows' text, which sits inside their 1 px focus ring.
-          .border_l_1()
-          .border_color(gpui::transparent_black())
-          .text_size(px(14.0))
-          .font_weight(FontWeight::SEMIBOLD)
-          .child("Settings"),
-      )
+      .child(heading("Settings").px_2().pb_2())
       .children(rows)
   }
+}
+
+/// What puts every action whose key differs from its default back on it.
+fn key_resets(keys: &config::Keymap, defaults: &config::Keymap) -> Vec<(Action, KeySetting)> {
+  config::ACTIONS
+    .into_iter()
+    .filter(|(_, action)| keys.binding(*action) != defaults.binding(*action))
+    .map(|(_, action)| (action, KeySetting::Default))
+    .collect()
 }
 
 impl Render for Settings {
   fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
     let colors = Colors::active(cx);
     let cx = &*cx;
-    let mut rows = match (self.section, self.workspace.read(cx)) {
+    let rows = match (self.section, self.workspace.read(cx)) {
       (Section::Appearance, Ok(workspace)) => self.render_appearance(workspace, colors, window, cx),
       (Section::Font, Ok(workspace)) => self.render_font(workspace, colors, window, cx),
       (Section::Keyboard, Ok(workspace)) => self.render_keys(workspace, colors, window, cx),
@@ -657,24 +741,35 @@ impl Render for Settings {
       Some(_) => {}
       None => self.scrolled_to.set(None),
     }
+    // As far from the top as from the sides. The height is fixed, so Reset showing moves nothing.
     let header = div()
-      .h(px(TITLEBAR_HEIGHT))
+      .h(px(HEADER_HEIGHT))
       .flex_none()
       .flex()
       .items_center()
       .px_4()
-      .text_size(px(14.0))
+      .pt_4()
+      .pb_2()
+      .justify_between()
       .on_mouse_down(MouseButton::Left, on_titlebar_mouse_down)
-      .child(self.section.label());
+      .child(heading(self.section.label()))
+      .children(self.is_changed(cx).then(|| {
+        let reset = text_button("settings-reset", "Reset", &self.handles.reset)
+          .on_click(cx.listener(|settings, _, window, cx| settings.ask_reset(window, cx)));
+        // A quick second click is the button's, not a double click on the title bar.
+        div()
+          .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+          .child(reset)
+      }));
     let body = div()
       .id("settings-scroll")
       .flex_1()
       .min_h_0()
       .overflow_y_scroll()
       .track_scroll(&self.scroll)
-      .px_2()
-      .pb_3()
-      .children(rows.drain(..).map(|row| row.element));
+      .px_4()
+      .pb_4()
+      .children(in_cards(rows, colors));
     div()
       .id("settings")
       .when_some(crate::ui_font(cx), |root, family| root.font_family(family))
@@ -694,9 +789,35 @@ impl Render for Settings {
           .flex_col()
           .border_l_1()
           .border_color(colors.border)
-          .bg(colors.surface_raised)
+          .bg(colors.surface_sunken)
           .child(header)
           .child(body),
       )
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn resetting_keys_undoes_swaps_and_removals() {
+    let defaults = config::Keymap::defaults();
+    let key = |action| {
+      defaults
+        .binding(action)
+        .cloned()
+        .expect("has a default key")
+    };
+    let mut keys = config::Keymap::defaults();
+    keys.set(Action::NewTab, &KeySetting::Key(key(Action::CloseTab)));
+    keys.set(Action::CloseTab, &KeySetting::Key(key(Action::NewTab)));
+    keys.set(Action::SplitRight, &KeySetting::Unbound);
+    for (action, setting) in key_resets(&keys, &defaults) {
+      keys.set(action, &setting);
+    }
+    for (_, action) in config::ACTIONS {
+      assert_eq!(keys.binding(action), defaults.binding(action), "{action:?}");
+    }
   }
 }

@@ -1,17 +1,17 @@
 //! The Font section of the settings window. The terminals' family and style are picked from
-//! lists, and their size and line height are set each on its own, with the defaults to go back
-//! to. The rest of the app has a family of its own.
+//! lists, and their size and line height are set each on its own. The rest of the app has a family
+//! of its own.
 
 use std::ops::RangeInclusive;
 
 use config::{FontConfig, Weight};
 use gpui::{FontWeight, font};
+use ui::row::setting_row;
 use ui::select::{Select, SelectOption};
 use ui::slider::Slider;
-use ui::tokens::MIN_HIT_HEIGHT;
 
 use super::appearance::DEBOUNCE;
-use super::appearance_view::{Row, section_title, setting_row, slider_with_value, text_button};
+use super::appearance_view::{Row, section_title, slider_with_value};
 use super::settings::Settings;
 use super::*;
 
@@ -104,7 +104,7 @@ impl Settings {
   }
 
   /// Changes the terminals' font, and saves it after `delay`.
-  fn set_font(&mut self, font: FontConfig, delay: Duration, cx: &mut Context<Self>) {
+  pub(super) fn set_font(&mut self, font: FontConfig, delay: Duration, cx: &mut Context<Self>) {
     let _ = self.workspace.update(cx, |workspace, window, cx| {
       workspace.set_font(font, delay, window, cx)
     });
@@ -120,10 +120,10 @@ impl Settings {
     cx: &Context<Self>,
   ) -> Vec<Row> {
     let font = &workspace.config.font;
-    let mut rows = vec![Row::plain(section_title("Terminal", colors))];
+    let mut rows = vec![section_title("Terminal")];
     rows.extend(self.render_terminal_family(font, window, cx));
     rows.extend(self.render_sizes(font, colors, window, cx));
-    rows.push(Row::plain(section_title("Interface", colors)));
+    rows.push(section_title("Interface"));
     rows.push(self.render_ui_family(workspace.config.ui_font.as_deref(), window, cx));
     rows
   }
@@ -248,7 +248,7 @@ impl Settings {
     Row::new(setting_row("Family", select), handle.is_focused(window))
   }
 
-  /// Size and line height, each on its own slider, then the defaults with Reset.
+  /// Size and line height, each on its own slider.
   fn render_sizes(
     &self,
     font: &FontConfig,
@@ -305,37 +305,7 @@ impl Settings {
       handles.line_height.is_focused(window),
     );
 
-    let default = &self.default_font;
-    let reset = (font != default).then(|| {
-      let default = default.clone();
-      text_button("font-reset", "Reset", &handles.font_reset, colors, window).on_click(
-        cx.listener(move |settings, _, _, cx| {
-          settings.set_font(default.clone(), Duration::ZERO, cx)
-        }),
-      )
-    });
-    let defaults = Row::new(
-      div()
-        .flex()
-        .items_center()
-        .justify_between()
-        .gap_3()
-        .min_h(px(MIN_HIT_HEIGHT))
-        .px_2()
-        .py_1()
-        .text_size(px(12.0))
-        .text_color(colors.text_muted)
-        .child(format!(
-          "Default: {} {}, {}, {} lines",
-          default.family,
-          weight_label(default.weight),
-          pixels_label(default.size),
-          pixels_label(default.line_height)
-        ))
-        .children(reset),
-      handles.font_reset.is_focused(window),
-    );
-    vec![size, line_height, defaults]
+    vec![size, line_height]
   }
 }
 

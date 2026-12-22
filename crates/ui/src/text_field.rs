@@ -4,13 +4,16 @@
 use std::ops::Range;
 
 use gpui::{
-  Bounds, ClipboardItem, Context, ElementInputHandler, EntityInputHandler, EventEmitter,
-  FocusHandle, Hsla, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point,
-  ShapedLine, SharedString, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, canvas,
-  div, fill, font, point, prelude::*, px, size,
+  Bounds, ClipboardItem, Context, Div, ElementId, ElementInputHandler, EntityInputHandler,
+  EventEmitter, FocusHandle, Hsla, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+  Pixels, Point, ShapedLine, SharedString, Stateful, TextAlign, TextRun, UTF16Selection,
+  UnderlineStyle, Window, canvas, div, fill, font, point, prelude::*, px, size,
 };
 
+use crate::colors::Colors;
 use crate::edit::EditBuffer;
+use crate::states::field_ring;
+use crate::tokens::ControlSize;
 
 /// What a text field tells its owner.
 pub enum FieldEvent {
@@ -40,7 +43,33 @@ pub struct TextField {
   selecting: bool,
 }
 
-const FONT_SIZE: Pixels = px(13.0);
+/// The box a text field sits in, with a ring while `focused`. The caller adds the field, which
+/// takes the box's text size.
+pub fn field_frame(
+  id: impl Into<ElementId>,
+  size: ControlSize,
+  focused: bool,
+  colors: Colors,
+) -> Stateful<Div> {
+  div()
+    .id(id)
+    .relative()
+    .flex()
+    .items_center()
+    .h(px(size.height()))
+    .px(px(size.padding()))
+    .text_size(px(size.text()))
+    .child(
+      div()
+        .absolute()
+        .inset_0()
+        .rounded(px(size.radius()))
+        .border_1()
+        .border_color(colors.border_input)
+        .bg(colors.surface_input),
+    )
+    .children(field_ring(focused, size.radius(), colors))
+}
 
 impl TextField {
   pub fn new(
@@ -307,9 +336,10 @@ impl Render for TextField {
           .collect(),
           None => vec![run(text.len(), false)],
         };
+        let font_size = window.text_style().font_size.to_pixels(window.rem_size());
         let line = window
           .text_system()
-          .shape_line(text.clone().into(), FONT_SIZE, &runs, None);
+          .shape_line(text.clone().into(), font_size, &runs, None);
         let cursor_x = line.x_for_index(cursor);
         let scroll = (cursor_x - bounds.size.width + px(2.0)).max(px(0.0));
         measured.update(cx, |field, _| {

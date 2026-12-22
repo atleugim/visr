@@ -11,13 +11,14 @@ use gpui::{
 };
 
 use crate::colors::Colors;
-use crate::icons::{ICON_CHEVRON_DOWN, glyph_icon};
-use crate::tokens::{MIN_HIT_HEIGHT, ROW_TEXT_SIZE};
+use crate::icons::{ICON_CHECK, ICON_SELECT, glyph_icon};
+use crate::menu::{PopupSide, menu_panel, popup};
+use crate::motion;
+use crate::states::field_ring;
+use crate::tokens::{CONTROL_HEIGHT, MENU_ITEM_HEIGHT, RADIUS_LG, RADIUS_MD, TEXT_BASE};
 
 /// The tallest the open list grows before it scrolls.
-const LIST_MAX_HEIGHT: f32 = 320.0;
-/// The height of one choice in the open list.
-const OPTION_HEIGHT: f32 = 26.0;
+const LIST_MAX_HEIGHT: f32 = 300.0;
 /// How far the open list keeps from the window's edges, and from the field.
 const LIST_MARGIN: f32 = 4.0;
 
@@ -153,6 +154,9 @@ impl RenderOnce for Select {
       }
     };
 
+    let target = if open { 1.0 } else { 0.0 };
+    let shown = motion::animated((self.id.clone(), "shown"), target, window, cx);
+
     let label = match current {
       Some(option) => styled(option, div()).child(option.label.clone()),
       None => div()
@@ -178,28 +182,33 @@ impl RenderOnce for Select {
       })
       .relative()
       .w(self.width)
-      .h(px(MIN_HIT_HEIGHT))
+      .h(px(CONTROL_HEIGHT))
       .flex()
       .items_center()
       .justify_between()
-      .gap_1()
-      .pl_2()
-      .rounded_md()
-      .border_1()
-      .border_color(if focused || open {
-        colors.border_focused
-      } else {
-        colors.border
-      })
-      .bg(colors.surface_sunken)
-      .text_size(px(ROW_TEXT_SIZE))
+      .gap_2()
+      .pl_3()
+      .pr_2()
+      .text_size(px(TEXT_BASE))
       .cursor_pointer()
-      .hover(|field| field.bg(colors.surface_hover))
+      .child(
+        div()
+          .id("face")
+          .absolute()
+          .inset_0()
+          .rounded(px(RADIUS_LG))
+          .border_1()
+          .border_color(colors.border_input)
+          .bg(colors.surface_input)
+          .shadow_xs()
+          .hover(move |face| face.bg(colors.surface_hover)),
+      )
+      .children(field_ring(focused || open, RADIUS_LG, colors))
       .child(div().flex_1().min_w_0().truncate().child(label))
       .child(
         div()
           .text_color(colors.text_muted)
-          .child(glyph_icon(ICON_CHEVRON_DOWN)),
+          .child(glyph_icon(ICON_SELECT)),
       )
       .child(measure)
       .on_click({
@@ -238,46 +247,40 @@ impl RenderOnce for Select {
         }
       });
 
-    let list = open.then(|| {
+    let list = (open || shown > 0.0).then(|| {
       let rows = self.options.iter().enumerate().map(|(index, option)| {
         let (set_open, on_change) = (set_open.clone(), self.on_change.clone());
         div()
           .id(index)
-          .mx_1()
+          .relative()
           .px_2()
-          .h(px(OPTION_HEIGHT))
+          .h(px(MENU_ITEM_HEIGHT))
           .flex_none()
+          .rounded(px(RADIUS_MD))
           .flex()
           .items_center()
-          .rounded_md()
+          .gap_2()
           .cursor_pointer()
-          .when(Some(index) == selected, |row| row.bg(colors.surface_active))
-          .hover(|row| row.bg(colors.surface_hover))
-          .child(styled(option, div().truncate()).child(option.label.clone()))
+          .hover(move |row| row.bg(colors.surface_raised_hover))
+          .child(styled(option, div().flex_1().min_w_0().truncate()).child(option.label.clone()))
+          .when(Some(index) == selected, |row| {
+            row.child(glyph_icon(ICON_CHECK))
+          })
           .on_click(move |_, window, cx| {
             set_open(false, window, cx);
             on_change(index, window, cx);
           })
       });
       let close = set_open.clone();
-      let panel = div()
+      let panel = menu_panel(colors)
         .id((self.id.clone(), "list"))
         .w(self.width)
         .max_h(px(LIST_MAX_HEIGHT))
         .mt(px(LIST_MARGIN))
-        .py_1()
         .flex()
         .flex_col()
         .overflow_y_scroll()
         .track_scroll(&scroll)
-        .rounded_lg()
-        .border_1()
-        .border_color(colors.surface_hover_strong)
-        .bg(colors.surface_raised)
-        .shadow_lg()
-        .text_size(px(ROW_TEXT_SIZE))
-        .text_color(colors.text)
-        .occlude()
         // A press on the field is the field's: its click closes the list.
         .on_mouse_down_out(move |event: &MouseDownEvent, window, cx| {
           let on_field = field_bounds
@@ -292,7 +295,7 @@ impl RenderOnce for Select {
         deferred(
           anchored()
             .snap_to_window_with_margin(px(LIST_MARGIN))
-            .child(panel),
+            .child(popup(panel, shown, !open, PopupSide::Below)),
         )
         .with_priority(1),
       )

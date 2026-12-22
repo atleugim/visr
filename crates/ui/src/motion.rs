@@ -4,19 +4,44 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use gpui::{App, ElementId, Window};
+
 /// How long layout changes take: quick enough not to wait on, slow enough to follow.
 const DURATION: Duration = Duration::from_millis(200);
+/// How long a control takes to change state, as when the pointer enters a button.
+const CONTROL_DURATION: Duration = Duration::from_millis(150);
 
 /// The system asks for less motion: changes happen at once.
 static REDUCED: AtomicBool = AtomicBool::new(false);
 
 /// How long a change takes now: none when the system asks for less motion.
 pub fn duration() -> Duration {
+  unless_reduced(DURATION)
+}
+
+fn unless_reduced(duration: Duration) -> Duration {
   if REDUCED.load(Ordering::Relaxed) {
     Duration::ZERO
   } else {
-    DURATION
+    duration
   }
+}
+
+/// A control's value on its way to `target`, kept between frames under `id`. It starts at rest on
+/// the first frame, heads for a new `target` from wherever it is, and asks for frames only while
+/// it moves.
+pub fn animated(id: impl Into<ElementId>, target: f32, window: &mut Window, cx: &mut App) -> f32 {
+  let now = Instant::now();
+  let state = window.use_keyed_state(id, cx, |_, _| Tween::settled(target));
+  let mut tween = *state.read(cx);
+  if tween.target() != target {
+    tween = tween.retarget(target, now, unless_reduced(CONTROL_DURATION));
+    state.update(cx, |state, _| *state = tween);
+  }
+  if !tween.done(now) {
+    window.request_animation_frame();
+  }
+  tween.value(now)
 }
 
 /// Reads the system's reduce motion setting; call it again to notice a change.
@@ -92,6 +117,11 @@ impl Tween {
   /// A tween already at rest at `value`.
   pub fn settled(value: f32) -> Self {
     Self::new(value, value, Instant::now(), Duration::ZERO)
+  }
+
+  /// The number it is heading for, or resting at.
+  pub fn target(&self) -> f32 {
+    self.to
   }
 
   fn progress(&self, now: Instant) -> f32 {

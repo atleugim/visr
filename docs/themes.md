@@ -45,7 +45,8 @@ JPEG, made with the system's `sips`; Windows can't read HEIC, so choose a JPEG o
 Each theme shows a few of its colors beside its name. Custom is the one theme whose colors you
 edit there. Picking it the first time makes it a copy of `default`; "Based on" starts it again
 from any built-in theme, and asks first when that would replace colors you set. It edits nine colors: the background and sidebar, text, muted text, the
-focused pane edge, the accent, and the terminal's text, background, cursor and selection.
+focused pane edge, the accent, and the terminal's text, background, cursor and selection. Changing
+the accent also picks the label color that reads best on it.
 
 Changes show at once and are saved a moment later. Wallpaper and theme changes edit `config.toml`
 in place and keep its comments and other keys. Custom is saved as a complete theme file,
@@ -86,24 +87,27 @@ focused pane's title, the pane body, the startup screen) takes its colors from `
 
 | Role                   | Where it shows                                                                                                  |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `surface`              | The window and the sidebar behind everything else.                                                              |
-| `surface_hover`        | A row or a button under the pointer.                                                                            |
-| `surface_active`       | The active row, an icon's backing and a secondary button.                                                       |
-| `surface_hover_strong` | A button under the pointer inside a row that is itself hovered or active, and the edge and the separators of a menu. |
-| `surface_raised`       | Menus and other panels that float over the window.                                                              |
+| `surface`              | The window, the sidebar, the cards of the settings and a secondary button.                                      |
+| `surface_hover`        | A row or a button under the pointer, and the filled part of a slider.                                           |
+| `surface_active`       | The active row, the button of the open panel and a count's pill.                                                |
+| `surface_hover_strong` | A button being pressed or under the pointer inside a row, a shell icon's backing, and the track of a switch that is off. |
+| `surface_raised`       | Menus and other panels that float over the window, and the knob of a switch that is off.                        |
 | `surface_raised_hover` | A menu row under the pointer.                                                                                   |
-| `surface_sunken`       | A recessed area, such as the setup log box.                                                                     |
-| `surface_error`        | The banner that reports an error.                                                                               |
-| `border`               | The edge of a pane and the divider lines.                                                                      |
-| `border_focused`       | The edge of the focused pane, the sidebar's rename field, the back layer of the stack icon, a divider being hovered or dragged, and where a dragged sidebar line will land. |
+| `surface_sunken`       | The page behind the cards of the settings and the setup, the track of a slider, and a program's output.         |
+| `surface_input`        | The background of a text field, a select and a shortcut's keys.                                                 |
+| `surface_error`        | The banner that reports an error, under text in `status_blocked`. A see-through tint of that color works in any theme. |
+| `border`               | The edge of a pane, the divider lines and the separators of a menu.                                             |
+| `border_input`         | The edge of a card, a menu, a field, a select, a secondary button and a shortcut's keys. A little stronger than `border`. |
+| `border_focused`       | The edge of the focused pane, the ring of the field being typed in, the back layer of the stack icon, a divider being hovered or dragged, and where a dragged sidebar line will land. |
 | `border_snapped`       | A panel's edge while its width is the default one.                                                              |
-| `text`                 | The main text of the chrome, and the cursor of a text field.                                                    |
+| `text`                 | The main text of the chrome, the cursor of a text field, and the picked choice's mark.                          |
 | `text_muted`           | Labels, icons and shortcuts that stay quieter than the main text.                                               |
 | `text_secondary`       | Secondary text in the setup window.                                                                             |
 | `text_link`            | A link.                                                                                                         |
 | `text_warning`         | A warning message.                                                                                              |
 | `selection`            | The selected text of a text field.                                                                              |
-| `button_primary`       | The background of a primary button.                                                                             |
+| `button_primary`       | The background of a primary button, a switch that is on, the dot of a waiting update, and the ring around the control the keyboard is on. |
+| `button_primary_text`  | The label of a primary button and the knob of a switch that is on. Set it whenever you set `button_primary`, so the label stays readable. |
 | `git_modified`         | A modified file in the changes panel.                                                                           |
 | `git_added`            | An added file in the changes panel.                                                                             |
 | `git_deleted`          | A deleted file in the changes panel.                                                                            |
@@ -184,7 +188,7 @@ blur = true
 - `opacity = 1` is the same as leaving it out: the window is opaque, a wallpaper keeps its usual
   72%, and `blur` has no effect.
 - An `opacity` outside `0` to `1` is clamped, and Visr tells you once.
-- On macOS the blur has a fixed radius of 20 points and keeps the theme's colors, through a private
+- On macOS the blur has a fixed radius of 50 points and keeps the theme's colors, through a private
   macOS call that other terminals use too; a later macOS could stop honoring it. Windows uses the
   system's blur.
 - Menus, popups and the Settings and About windows stay opaque.
@@ -219,40 +223,43 @@ name = "My theme"
 appearance = "dark"
 
 [ui]
-surface = "#141516"
-surface_hover = "#222427"
-surface_active = "#2a2d31"
-surface_hover_strong = "#3a3d42"
-surface_raised = "#232528"
-surface_raised_hover = "#34373b"
-surface_sunken = "#1c1e21"
-surface_error = "#5c2b2b"
-border = "#2a2c2f"
-border_focused = "#44484d"
-border_snapped = "#3b82f6"
-text = "#c5c8c6"
-text_muted = "#808080"
-text_secondary = "#909090"
-text_link = "#7aa2f7"
-text_warning = "#e2a04a"
-selection = "#373b41"
-button_primary = "#3b6fd4"
-git_modified = "#e2c08d"
-git_added = "#81b88b"
-git_deleted = "#c74e39"
-git_untracked = "#73c991"
-git_conflict = "#e4676b"
-status_quiet = "#666666"
-status_working = "#f0c674"
-status_blocked = "#cc6666"
-status_done = "#b5bd68"
-status_exited = "#373b41"
+surface = "#0f0f0f"
+surface_hover = "#262626"
+surface_active = "#262626"
+surface_hover_strong = "#404040"
+surface_raised = "#171717"
+surface_raised_hover = "#262626"
+surface_sunken = "#060606"
+surface_input = "#171717"
+surface_error = "#ff64671f"
+border = "#262626"
+border_input = "#333333"
+border_focused = "#ebebeb80"
+border_snapped = "#045ede"
+text = "#f5f5f5"
+text_muted = "#a1a1a1"
+text_secondary = "#a1a1a1"
+text_link = "#51a2ff"
+text_warning = "#ff8904"
+selection = "#1c398e"
+button_primary = "#045ede"
+button_primary_text = "#ffffff"
+git_modified = "#ffb900"
+git_added = "#00d492"
+git_deleted = "#ff6467"
+git_untracked = "#00d492"
+git_conflict = "#ff6467"
+status_quiet = "#737373"
+status_working = "#ffb900"
+status_blocked = "#ff6467"
+status_done = "#00d492"
+status_exited = "#404040"
 
 [terminal]
-foreground = "#c5c8c6"
-background = "#1d1f21"
-cursor = "#c5c8c6"
-selection = "#373b41"
+foreground = "#f5f5f5"
+background = "#030303"
+cursor = "#f5f5f5"
+selection = "#1c398e"
 ansi = [
   "#1d1f21", "#cc6666", "#b5bd68", "#f0c674", "#81a2be", "#b294bb", "#8abeb7", "#c5c8c6",
   "#666666", "#d54e53", "#b9ca4a", "#e7c547", "#7aa6da", "#c397d8", "#70c0b1", "#eaeaea",

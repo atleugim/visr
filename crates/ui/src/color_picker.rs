@@ -10,8 +10,8 @@ use theme::Rgba;
 
 use crate::colors::{self, Colors};
 use crate::drag::drag_surface;
-use crate::text_field::TextField;
-use crate::tokens::MIN_HIT_HEIGHT;
+use crate::text_field::{TextField, field_frame};
+use crate::tokens::{CONTROL_HEIGHT, ControlSize, MIN_HIT_HEIGHT, RADIUS_LG, RADIUS_MD, RADIUS_SM};
 
 /// The height of the saturation/value square; it takes the width of its parent.
 const SQUARE_HEIGHT: f32 = 128.0;
@@ -21,16 +21,24 @@ const HUE_STRIP_HEIGHT: f32 = 12.0;
 const HUE_MARKER_WIDTH: f32 = 4.0;
 /// The diameter of the circle marking the picked point of the square.
 const SQUARE_MARKER_SIZE: f32 = 12.0;
-/// The side of the swatch and the height of the hex field beside it.
-const HEX_ROW_HEIGHT: f32 = 28.0;
-/// The corner radius of the square, the strip, the swatch and the field.
-const RADIUS: f32 = 4.0;
 /// The gap between the picker's parts.
 const GAP: f32 = 8.0;
-/// The room inside the hex field's edge.
-const FIELD_PADDING: f32 = 8.0;
 /// Hue stops of the strip, in degrees: red through the primaries and back to red.
 const HUE_STOPS: [f32; 7] = [0.0, 60.0, 120.0, 180.0, 240.0, 300.0, 360.0];
+
+/// The side of a swatch beside a name.
+const SWATCH_SIZE: f32 = 12.0;
+
+/// One color as a small square with a thin edge, so a color close to what is behind it still shows.
+pub fn swatch(color: Rgba, theme_colors: Colors) -> gpui::Div {
+  div()
+    .size(px(SWATCH_SIZE))
+    .flex_none()
+    .rounded(px(RADIUS_SM))
+    .border_1()
+    .border_color(theme_colors.border_input)
+    .bg(colors::hsla(color))
+}
 
 /// What the component calls with its new value.
 type ChangeHandler = Rc<dyn Fn(Rgba, &mut Window, &mut App)>;
@@ -75,6 +83,7 @@ impl RenderOnce for ColorPicker {
     let theme_colors = Colors::active(cx);
     let (hue, saturation, value) = rgba_to_hsv(self.color);
     let alpha = self.color.a;
+    let hex_focused = self.hex_field.read(cx).is_focused(window);
     let square = {
       let on_change = self.on_change.clone();
       drag_surface(
@@ -114,19 +123,32 @@ impl RenderOnce for ColorPicker {
           .relative()
           .w_full()
           .h(px(SQUARE_HEIGHT))
-          .rounded(px(RADIUS))
+          .rounded(px(RADIUS_MD))
           .overflow_hidden()
           .bg(hue_color)
-          .child(div().absolute().size_full().bg(linear_gradient(
-            90.0,
-            linear_color_stop(gpui::white(), 0.0),
-            linear_color_stop(hsla(0.0, 0.0, 1.0, 0.0), 1.0),
-          )))
-          .child(div().absolute().size_full().bg(linear_gradient(
-            180.0,
-            linear_color_stop(hsla(0.0, 0.0, 0.0, 0.0), 0.0),
-            linear_color_stop(gpui::black(), 1.0),
-          )))
+          // Each layer is rounded itself: GPUI clips children to a rectangle, not to the curve.
+          .child(
+            div()
+              .absolute()
+              .size_full()
+              .rounded(px(RADIUS_MD))
+              .bg(linear_gradient(
+                90.0,
+                linear_color_stop(gpui::white(), 0.0),
+                linear_color_stop(hsla(0.0, 0.0, 1.0, 0.0), 1.0),
+              )),
+          )
+          .child(
+            div()
+              .absolute()
+              .size_full()
+              .rounded(px(RADIUS_MD))
+              .bg(linear_gradient(
+                180.0,
+                linear_color_stop(hsla(0.0, 0.0, 0.0, 0.0), 0.0),
+                linear_color_stop(gpui::black(), 1.0),
+              )),
+          )
           .child(
             div()
               .absolute()
@@ -153,15 +175,22 @@ impl RenderOnce for ColorPicker {
               .top(px((MIN_HIT_HEIGHT - HUE_STRIP_HEIGHT) / 2.0))
               .w_full()
               .h(px(HUE_STRIP_HEIGHT))
-              .rounded(px(RADIUS))
+              .rounded(px(RADIUS_SM))
               .overflow_hidden()
               .flex()
-              .children(HUE_STOPS.windows(2).map(|pair| {
-                div().flex_1().h_full().bg(linear_gradient(
-                  90.0,
-                  linear_color_stop(hsv_to_hsla(pair[0], 1.0, 1.0), 0.0),
-                  linear_color_stop(hsv_to_hsla(pair[1], 1.0, 1.0), 1.0),
-                ))
+              .children(HUE_STOPS.windows(2).enumerate().map(|(index, pair)| {
+                div()
+                  .flex_1()
+                  .h_full()
+                  .when(index == 0, |part| part.rounded_l(px(RADIUS_SM)))
+                  .when(index == HUE_STOPS.len() - 2, |part| {
+                    part.rounded_r(px(RADIUS_SM))
+                  })
+                  .bg(linear_gradient(
+                    90.0,
+                    linear_color_stop(hsv_to_hsla(pair[0], 1.0, 1.0), 0.0),
+                    linear_color_stop(hsv_to_hsla(pair[1], 1.0, 1.0), 1.0),
+                  ))
               })),
           )
           .child(
@@ -184,26 +213,19 @@ impl RenderOnce for ColorPicker {
           .flex()
           .items_center()
           .gap(px(GAP))
-          .h(px(HEX_ROW_HEIGHT))
           .child(
             div()
               .flex_none()
-              .size(px(HEX_ROW_HEIGHT))
-              .rounded(px(RADIUS))
+              .size(px(CONTROL_HEIGHT))
+              .rounded(px(RADIUS_LG))
               .border(px(1.0))
-              .border_color(theme_colors.border)
+              .border_color(theme_colors.border_input)
               .bg(colors::hsla(self.color)),
           )
           .child(
-            div()
+            field_frame("hex", ControlSize::Base, hex_focused, theme_colors)
               .flex_1()
-              .h_full()
-              .px(px(FIELD_PADDING))
-              .rounded(px(RADIUS))
-              .border(px(1.0))
-              .border_color(theme_colors.border)
-              .bg(theme_colors.surface_sunken)
-              .child(self.hex_field),
+              .child(div().flex_1().h_full().py_2().child(self.hex_field)),
           ),
       )
   }

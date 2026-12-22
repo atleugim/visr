@@ -1,11 +1,8 @@
 //! Icons drawn from boxes, strokes and glyphs, so they center like each other.
 
-use gpui::{
-  AnyElement, Axis, Div, Hsla, IntoElement, MouseButton, Stateful, canvas, div, point, prelude::*,
-  px,
-};
+use gpui::{AnyElement, Axis, Hsla, IntoElement, canvas, div, point, prelude::*, px};
 
-use crate::tokens::{ICON_BOX, TITLEBAR_BUTTON};
+use crate::tokens::{ICON_BOX, RADIUS_SM};
 
 /// The bundled Nerd Font the glyph icons come from.
 pub const ICON_FONT: &str = "Lilex Nerd Font Mono";
@@ -21,8 +18,10 @@ pub const ICON_FOLDER_OPENED: (&str, f32) = ("\u{eaf7}", 20.0);
 pub const ICON_TERMINAL: (&str, f32) = ("\u{ea85}", 20.0);
 /// For an editor without a logo of its own.
 pub const ICON_CODE: (&str, f32) = ("\u{eac4}", 20.0);
-/// Codicon chevron-down: a select that opens a list.
-pub const ICON_CHEVRON_DOWN: (&str, f32) = ("\u{eab4}", 16.0);
+/// Material Design unfold-more-horizontal: a select that opens a list.
+pub const ICON_SELECT: (&str, f32) = ("\u{f054f}", 16.0);
+/// Codicon check: the choice picked in a list.
+pub const ICON_CHECK: (&str, f32) = ("\u{eab2}", 16.0);
 
 /// A codicon centered in a box of one size, so every toolbar icon sits in the same place.
 pub fn glyph_icon((glyph, size): (&'static str, f32)) -> impl IntoElement {
@@ -49,7 +48,7 @@ pub fn split_icon(axis: Axis, color: Hsla) -> AnyElement {
     .h(px(11.0))
     .border_1()
     .border_color(color)
-    .rounded_sm()
+    .rounded(px(RADIUS_SM))
     .flex()
     .when(axis == Axis::Vertical, |icon| icon.flex_col())
     .justify_center()
@@ -66,25 +65,9 @@ pub fn sidebar_icon(color: Hsla) -> impl IntoElement {
     .flex_none()
     .border_1()
     .border_color(color)
-    .rounded_sm()
+    .rounded(px(RADIUS_SM))
     .flex()
     .child(div().w(px(4.0)).h_full().border_r_1().border_color(color))
-}
-
-/// A square button for the title bar and the toolbar, with its icon as the child. It fills with
-/// `hover_background` under the pointer. The caller sets the text color.
-pub fn titlebar_button(id: &'static str, hover_background: Hsla) -> Stateful<Div> {
-  div()
-    .id(id)
-    .size(px(TITLEBAR_BUTTON))
-    .flex()
-    .items_center()
-    .justify_center()
-    .rounded_md()
-    .cursor_pointer()
-    .hover(move |button| button.bg(hover_background))
-    // A quick second click is the button's, not a double click on the title bar.
-    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
 /// An X drawn as two strokes: a typed × sits below the middle in most fonts.
@@ -151,7 +134,7 @@ pub fn shell_icon(colors: ShellColors) -> impl IntoElement {
     .flex()
     .items_center()
     .justify_center()
-    .rounded_sm()
+    .rounded(px(RADIUS_SM))
     .bg(colors.background)
     .text_size(px(10.0))
     .text_color(colors.text)
@@ -173,7 +156,7 @@ pub fn stack_icon(colors: StackColors) -> AnyElement {
     div()
       .absolute()
       .size(px(15.0))
-      .rounded_sm()
+      .rounded(px(RADIUS_SM))
       .border_1()
       .border_color(colors.outline)
   };

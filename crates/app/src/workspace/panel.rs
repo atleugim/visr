@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use crate::git;
 use crate::tree;
+use ui::badge::badge;
 
 use super::toolbar::{TOOLBAR_HEIGHT, terminal_dir};
 use super::*;
@@ -369,35 +370,30 @@ pub(super) fn panel_frame(
     .items_center()
     .justify_between()
     .gap_2()
-    .text_size(px(11.0))
-    .text_color(colors.text_muted)
     .child(
       div()
         .flex()
         .items_center()
         .gap_2()
-        .child(title.to_string())
-        .children(count.map(|count| count_pill(count, colors))),
+        .child(group_label(title.to_string(), colors))
+        .children(count.map(|count| badge(count.to_string(), colors))),
     )
     .children(side);
   div()
     .size_full()
     .flex()
     .flex_col()
-    .text_size(px(13.0))
+    .text_size(px(TEXT_SM))
     // Level with the panes' top edge, where the first pane's header starts.
     .child(div().h(px(8.0)).flex_none())
     .child(label)
     .child(body)
 }
 
-/// A small count beside a title.
-pub(super) fn count_pill(count: usize, colors: Colors) -> AnyElement {
-  div()
-    .px_1()
-    .rounded_sm()
-    .bg(colors.surface_active)
-    .text_size(px(10.0))
-    .child(count.to_string())
+/// What a panel says when it has nothing to list.
+pub(super) fn panel_note(text: &'static str, colors: Colors) -> AnyElement {
+  note(text, colors)
+    .px(px(ROW_INSET))
+    .py_2()
     .into_any_element()
 }
