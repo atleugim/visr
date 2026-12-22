@@ -1,0 +1,12 @@
+The built-in themes other than the two defaults are ports of these projects, with some colors of the
+chrome adjusted for contrast. Each one's license is next to this file.
+
+ayu               https://github.com/ayu-theme/ayu-colors
+catppuccin_*      https://github.com/catppuccin/palette
+dracula           https://github.com/dracula/dracula-theme
+github_light      https://github.com/primer/primitives
+gruvbox           https://github.com/morhetz/gruvbox (its README and package.json state MIT)
+nord              https://github.com/nordtheme/nord
+one_dark          https://github.com/Binaryify/OneDark-Pro
+rose_pine         https://github.com/rose-pine/palette
+tokyo_night       https://github.com/folke/tokyonight.nvim

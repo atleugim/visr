@@ -5,32 +5,42 @@ the terminals. Changing the theme never needs a rebuild.
 
 ## Choosing a theme
 
-The `theme` setting in `config.toml` decides which theme Visr uses:
+Visr follows the system appearance, and switches live when it changes. The `[theme]` table in
+`config.toml` names the theme for each one:
 
 ```toml
-theme = "tokyo_night"
+[theme]
+dark = "tokyo_night"
+light = "github_light"
 ```
 
-- **Named.** With a `theme` line, that theme is used whatever the system appearance is.
-- **System.** Without a `theme` line, Visr follows the system appearance: `default` when it is
-  dark and `default_light` when it is light. It switches live when the system changes.
+A missing key is `default` for `dark` and `default_light` for `light`. Each theme is made for one
+appearance, set in its file, and works only for that one.
+
+Earlier versions wrote a single `theme = "tokyo_night"`. Visr still reads it: the theme is used for
+its own appearance, and the default for the other.
 
 The name is the file name without `.toml`. Visr looks for `<config dir>/themes/<name>.toml` first,
 then among the built-in themes, so a user file with a built-in's name replaces it. The config
 folder is the one holding `config.toml`: `~/.config/visr` on macOS and Linux, `%APPDATA%\visr` on
 Windows, or the folder of the file `VISR_CONFIG` points at.
 
-The built-in themes are `default`, `midnight` and `ember` (dark), and `default_light`, `paper` and
-`mist` (light).
+The built-in themes are:
+
+- Dark: `default`, `ayu`, `catppuccin_mocha`, `dracula`, `gruvbox`, `nord`, `one_dark`, `rose_pine`
+  and `tokyo_night`.
+- Light: `default_light`, `catppuccin_latte` and `github_light`.
+
+All but the two defaults are ports of well-known themes. Their terminal colors are the originals'.
+In the chrome, a color that was hard to read is a lighter or darker shade of the original.
 
 ### Applying changes
 
 Visr reads `config.toml` again as soon as it is saved (or, if Visr could not watch its folder,
-when the window becomes active), and a changed `theme` line applies then. Visr does not watch the
+when the window becomes active), and a changed `[theme]` applies then. Visr does not watch the
 files in `themes/`. After editing a theme file, press the `reload_theme` shortcut. By default it is
 `cmd-shift-r` on macOS and `ctrl-shift-r` elsewhere, and `reload_theme` under `[keys]` in
-`config.toml` changes it. While no `theme` line is set, the system appearance is followed on its
-own.
+`config.toml` changes it.
 
 ### The Appearance settings
 
@@ -38,23 +48,31 @@ The Appearance section of the Settings window (the `open_settings` shortcut, `cm
 `ctrl-shift-,` elsewhere, also in the app menu on macOS and in the toolbar's menu) changes all of
 this without editing a file. Settings opens in a window of its own that stays above Visr's
 window, and the terminals show each change while it stays open. It lists
-"Match system", every theme it finds and Custom, and sets the wallpaper: it copies the image you
+every theme it finds and a Custom for each appearance, and sets the wallpaper: it copies the image you
 choose into `wallpapers/` next to `config.toml`, with dim. On macOS a HEIC photo is copied as a
 JPEG, made with the system's `sips`; Windows can't read HEIC, so choose a JPEG or PNG there.
 
-Each theme shows a few of its colors beside its name. Custom is the one theme whose colors you
-edit there. Picking it the first time makes it a copy of `default`; "Based on" starts it again
-from any built-in theme, and asks first when that would replace colors you set. It edits nine colors: the background and sidebar, text, muted text, the
-focused pane edge, the accent, and the terminal's text, background, cursor and selection. Changing
+The themes are cards in two strips that scroll sideways: the ones for a dark system and the ones for
+a light system, with one picked in each. Each card shows the theme's terminal text, selection,
+accent and ANSI colors.
+
+Each strip ends with a Custom, the one theme whose colors you edit there. Picking it the first time
+makes it a copy of the default; "Based on" starts it again from any built-in theme of the same
+appearance, and asks first when that would replace colors you set. The colors shown are those of the
+Custom you clicked last, and a change to the one the system isn't using shows on its card. It edits
+nine colors: the background and sidebar, text, muted text, the focused pane edge, the accent, and
+the terminal's text, background, cursor and selection. Changing
 the accent also picks the label color that reads best on it.
 
 Changes show at once and are saved a moment later. Wallpaper and theme changes edit `config.toml`
-in place and keep its comments and other keys. Custom is saved as a complete theme file,
-`themes/custom.toml`, and `theme = "custom"` is set. Visr starts that file with the line
-`# Written by Visr's settings, format 2.` and rewrites only files that begin with it, or with the
-`# Written by Visr's settings.` of earlier versions. Those versions don't know the newer colors, so
-they show this file but don't save over it. If a `custom.toml` you wrote exists, Visr shows it as
-Custom but doesn't save over it. Remove that line to keep a file as it is. Built-in themes are never
+in place and keep its comments and other keys. Each Custom is saved as a complete
+theme file, `themes/custom_dark.toml` or `themes/custom_light.toml`, which `[theme]` then names.
+Visr starts those files with the line `# Written by Visr's settings, format 2.` and rewrites only
+files that begin with it, or with the `# Written by Visr's settings.` of earlier versions. If you
+wrote one of them yourself, Visr shows it as Custom but doesn't save over it. Remove that line to
+keep a file as it is. The `themes/custom.toml` of earlier versions is the Custom of its own
+appearance until you edit it; the edit is saved in the new file, and the old one is left alone.
+Built-in themes are never
 written to disk.
 
 ## The file
@@ -79,7 +97,7 @@ Colors are strings, `#rrggbb` or `#rrggbbaa`.
 
 | Key          | Meaning                                                                          |
 | ------------ | -------------------------------------------------------------------------------- |
-| `name`       | A label for the theme. The file name is what `theme` refers to.                  |
+| `name`       | A label for the theme. The file name is what `[theme]` refers to.                |
 | `appearance` | `"dark"` or `"light"`. Chooses the built-in theme that fills in missing roles.   |
 
 ### `[ui]`
@@ -100,7 +118,7 @@ focused pane's title, the pane body, the startup screen) takes its colors from `
 | `surface_error`        | The banner that reports an error, under text in `status_blocked`. A see-through tint of that color works in any theme. |
 | `border`               | The edge of a pane, the divider lines and the separators of a menu.                                             |
 | `border_input`         | The edge of a card, a menu, a field, a select, a secondary button and a shortcut's keys. A little stronger than `border`. |
-| `border_focused`       | The edge of the focused pane, the ring of the field being typed in, the back layer of the stack icon, a divider being hovered or dragged, and where a dragged sidebar line will land. |
+| `border_focused`       | The edge of the focused pane, the back layer of the stack icon, a divider being hovered or dragged, and where a dragged sidebar line will land. |
 | `border_snapped`       | A panel's edge while its width is the default one.                                                              |
 | `text`                 | The main text of the chrome, the cursor of a text field, and the picked choice's mark.                          |
 | `text_muted`           | Labels, icons and shortcuts that stay quieter than the main text.                                               |
@@ -108,7 +126,7 @@ focused pane's title, the pane body, the startup screen) takes its colors from `
 | `text_link`            | A link.                                                                                                         |
 | `text_warning`         | A warning message.                                                                                              |
 | `selection`            | The selected text of a text field.                                                                              |
-| `button_primary`       | The background of a primary button, a switch that is on, the dot of a waiting update, and the ring around the control the keyboard is on. |
+| `button_primary`       | The background of a primary button, a switch that is on, the dot of a waiting update, and the ring around the control the keyboard is on, the field being typed in or the picked theme. |
 | `button_primary_text`  | The label of a primary button and the knob of a switch that is on. Set it whenever you set `button_primary`, so the label stays readable. |
 | `git_modified`         | A modified file in the changes panel.                                                                           |
 | `git_added`            | An added file in the changes panel.                                                                             |
@@ -211,13 +229,13 @@ A theme may set only some roles.
 - Unknown keys are ignored.
 - Each of these is reported once, as a message that names the file and the key. The rest of the
   theme still applies.
-- A name with no theme file and no built-in theme, or a file that is not valid TOML, falls back to
-  `default` with a message.
+- A name with no theme file and no built-in theme, a file that is not valid TOML, or a theme made for
+  the other appearance gives the default for that appearance, with a message.
 
 ## Example
 
 A complete theme. It sets every role, with the values of the built-in `default`. Save it as
-`<config dir>/themes/my_theme.toml` and set `theme = "my_theme"`.
+`<config dir>/themes/my_theme.toml` and set `dark = "my_theme"` under `[theme]`.
 
 ```toml
 [meta]
@@ -236,7 +254,7 @@ surface_input = "#171717"
 surface_error = "#ff64671f"
 border = "#262626"
 border_input = "#333333"
-border_focused = "#ebebeb80"
+border_focused = "#ebebeb40"
 border_snapped = "#045ede"
 text = "#f5f5f5"
 text_muted = "#a1a1a1"

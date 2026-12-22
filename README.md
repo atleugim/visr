@@ -20,7 +20,7 @@ to install it.
 
 ## Themes
 
-Visr follows the system appearance by default, and you can pick another theme in `config.toml`. See
+Visr follows the system appearance, and you can pick a theme for dark and one for light. See
 [docs/themes.md](docs/themes.md) for the format and how to write your own.
 
 ## Download
@@ -30,7 +30,7 @@ Builds are published on the
 
 - `visr-vX.Y.Z-macos-universal.dmg`, for Apple Silicon and Intel Macs
 - `visr-vX.Y.Z-windows-x64.exe` and `visr-vX.Y.Z-windows-arm64.exe`, the Windows installers
-- `visr-vX.Y.Z-licenses.zip`, with the licenses of Visr, its fonts and its icons
+- `visr-vX.Y.Z-licenses.zip`, with the licenses of Visr, its fonts, its icons and its themes
 - `SHA256SUMS`, with the checksum of each file
 
 ### Open it on macOS

@@ -11,7 +11,7 @@ use config::{FontConfig, KeySetting, Wallpaper, WindowLook};
 use gpui::PathPromptOptions;
 use theme::{Rgba, Theme};
 
-use super::appearance_write::{CUSTOM_THEME, copied_wallpaper_name, copy_image, write};
+use super::appearance_write::{copied_wallpaper_name, copy_image, custom_name, write};
 use super::*;
 
 /// How long an edit waits for a slider or a color to stop moving before it writes the file.
@@ -133,9 +133,9 @@ fn most_readable_on(background: Rgba, [first, second]: [Rgba; 2]) -> Rgba {
 }
 
 impl Workspace {
-  /// Picks a theme from the list: "Match system" or a theme by name. It shows at once and is
-  /// written to `config.toml` right away.
-  pub(super) fn pick_theme(
+  /// Picks the themes for dark and light. The one for the system's appearance shows at once, and
+  /// both are written to `config.toml` right away.
+  pub(super) fn pick_themes(
     &mut self,
     choice: ThemeChoice,
     window: &mut Window,
@@ -149,28 +149,22 @@ impl Workspace {
     self.appearance_pending.choice = Some(choice);
     self.reload_theme(window, cx);
     self.schedule_appearance_write(Duration::ZERO, cx);
+    cx.notify();
   }
 
-  /// Makes Custom the theme, with `colors` as its colors, and saves it right away. Used to create
-  /// Custom and to start it again from another theme.
-  pub(super) fn use_custom(&mut self, colors: Theme, cx: &mut Context<Self>) {
-    self.config.theme = ThemeChoice::Named(CUSTOM_THEME.to_string());
-    self.apply_theme(&colors, cx);
-    self.appearance_pending.choice = None;
-    self.appearance_pending.theme = Some(colors);
-    self.schedule_appearance_write(Duration::ZERO, cx);
-  }
-
-  /// Applies a color to Custom right away and writes it a moment later.
-  pub(super) fn set_role_color(&mut self, role: Role, color: Rgba, cx: &mut Context<Self>) {
-    let Some(mut theme) = self.theme.clone() else {
-      return;
-    };
-    role.set(&mut theme, color);
-    self.apply_theme(&theme, cx);
-    self.appearance_pending.choice = None;
-    self.appearance_pending.theme = Some(theme);
-    self.schedule_appearance_write(DEBOUNCE, cx);
+  /// Makes Custom the theme for the appearance of `colors`, with those colors, and saves it after
+  /// `delay`. It shows at once when the system has that appearance.
+  pub(super) fn use_custom(&mut self, colors: Theme, delay: Duration, cx: &mut Context<Self>) {
+    let appearance = colors.appearance;
+    let choice = self.config.theme.clone();
+    self.config.theme = choice.with(appearance, custom_name(appearance));
+    if self.theme.as_ref().map(|theme| theme.appearance) == Some(appearance) {
+      self.apply_theme(&colors, cx);
+    }
+    self.appearance_pending.choice = Some(self.config.theme.clone());
+    self.appearance_pending.set_custom(colors);
+    self.schedule_appearance_write(delay, cx);
+    cx.notify();
   }
 
   /// Changes the configured wallpaper in memory and saves it after `delay`. Does nothing without
@@ -369,14 +363,25 @@ impl Workspace {
   }
 }
 
-/// A theme name as a label: `tokyo_night` is "Tokyo night".
+/// A theme name as a label: `tokyo_night` is "Tokyo Night".
 pub(super) fn theme_label(name: &str) -> String {
-  let spaced = name.replace('_', " ");
-  let mut letters = spaced.chars();
-  match letters.next() {
-    Some(first) => first.to_uppercase().chain(letters).collect(),
-    None => spaced,
+  // Names a file name can't spell.
+  match name {
+    "github_light" => return "GitHub Light".to_string(),
+    "rose_pine" => return "Rosé Pine".to_string(),
+    _ => {}
   }
+  let words: Vec<String> = name
+    .split('_')
+    .map(|word| {
+      let mut letters = word.chars();
+      letters
+        .next()
+        .map(|first| first.to_uppercase().chain(letters).collect())
+        .unwrap_or_default()
+    })
+    .collect();
+  words.join(" ")
 }
 
 /// The opacity slider's value in words.
@@ -449,8 +454,8 @@ mod tests {
 
   #[test]
   fn labels_read_as_words() {
-    assert_eq!(theme_label("default_light"), "Default light");
-    assert_eq!(theme_label("midnight"), "Midnight");
+    assert_eq!(theme_label("default_light"), "Default Light");
+    assert_eq!(theme_label("github_light"), "GitHub Light");
     assert_eq!(dim_label(0.0), "None");
     assert_eq!(dim_label(0.35), "35% darker");
     assert_eq!(dim_label(-0.2), "20% lighter");

@@ -1,0 +1,46 @@
+[meta]
+name = "GitHub Light"
+appearance = "light"
+
+[ui]
+surface = "#f6f8fa"
+surface_hover = "#eaeef2"
+surface_active = "#eaeef2"
+surface_hover_strong = "#d0d7de"
+surface_raised = "#ffffff"
+surface_raised_hover = "#eaeef2"
+surface_sunken = "#eaeef2"
+surface_input = "#ffffff"
+surface_error = "#cf222e1f"
+border = "#d0d7de"
+border_input = "#d0d7de"
+border_focused = "#afb8c1"
+border_snapped = "#0969da"
+text = "#24292f"
+text_muted = "#57606a"
+text_secondary = "#57606a"
+text_link = "#0967d6"
+text_warning = "#7d4e00"
+selection = "#b6e3ff"
+button_primary = "#0969da"
+button_primary_text = "#ffffff"
+git_modified = "#7d4e00"
+git_added = "#116329"
+git_deleted = "#cf222e"
+git_untracked = "#116329"
+git_conflict = "#953800"
+status_quiet = "#6e7781"
+status_working = "#9a6700"
+status_blocked = "#c4202c"
+status_done = "#1a7f37"
+status_exited = "#d0d7de"
+
+[terminal]
+foreground = "#24292f"
+background = "#ffffff"
+cursor = "#0969da"
+selection = "#b6e3ff"
+ansi = [
+  "#24292f", "#cf222e", "#116329", "#4d2d00", "#0969da", "#8250df", "#1b7c83", "#6e7781",
+  "#57606a", "#a40e26", "#1a7f37", "#633c01", "#218bff", "#a475f9", "#3192aa", "#8c959f",
+]

@@ -7,10 +7,16 @@ use toml::{Table, Value};
 
 const DEFAULT_SOURCE: &str = include_str!("../themes/default.toml");
 const DEFAULT_LIGHT_SOURCE: &str = include_str!("../themes/default_light.toml");
-const MIDNIGHT_SOURCE: &str = include_str!("../themes/midnight.toml");
-const EMBER_SOURCE: &str = include_str!("../themes/ember.toml");
-const PAPER_SOURCE: &str = include_str!("../themes/paper.toml");
-const MIST_SOURCE: &str = include_str!("../themes/mist.toml");
+const AYU_SOURCE: &str = include_str!("../themes/ayu.toml");
+const CATPPUCCIN_LATTE_SOURCE: &str = include_str!("../themes/catppuccin_latte.toml");
+const CATPPUCCIN_MOCHA_SOURCE: &str = include_str!("../themes/catppuccin_mocha.toml");
+const DRACULA_SOURCE: &str = include_str!("../themes/dracula.toml");
+const GITHUB_LIGHT_SOURCE: &str = include_str!("../themes/github_light.toml");
+const GRUVBOX_SOURCE: &str = include_str!("../themes/gruvbox.toml");
+const NORD_SOURCE: &str = include_str!("../themes/nord.toml");
+const ONE_DARK_SOURCE: &str = include_str!("../themes/one_dark.toml");
+const ROSE_PINE_SOURCE: &str = include_str!("../themes/rose_pine.toml");
+const TOKYO_NIGHT_SOURCE: &str = include_str!("../themes/tokyo_night.toml");
 
 /// The first line of every theme file Visr's settings write. Visr only rewrites files that start
 /// with it, so a theme the person wrote by hand is never overwritten.
@@ -85,8 +91,8 @@ pub struct UiColors {
   /// The edge of a card, a menu, a field, a select, a secondary button and a shortcut's keys. A
   /// little stronger than `border`.
   pub border_input: Rgba,
-  /// The edge of the focused pane, the ring of the field being typed in, the back layer of the
-  /// stack icon, a divider being hovered or dragged, and where a dragged sidebar line will land.
+  /// The edge of the focused pane, the back layer of the stack icon, a divider being hovered or
+  /// dragged, and where a dragged sidebar line will land.
   pub border_focused: Rgba,
   /// A panel's edge while its width is the default one.
   pub border_snapped: Rgba,
@@ -103,7 +109,7 @@ pub struct UiColors {
   /// The selected text of a text field.
   pub selection: Rgba,
   /// The background of a primary button, a switch that is on, the dot of a waiting update, and the
-  /// ring around the control the keyboard is on.
+  /// ring around the control the keyboard is on, the field being typed in or the picked theme.
   pub button_primary: Rgba,
   /// The label of a primary button and the knob of a switch that is on. Set it whenever you set
   /// `button_primary`, so the label stays readable.
@@ -214,10 +220,16 @@ pub fn builtin(name: &str) -> Option<ParsedTheme> {
   match name {
     "default" => Some(default_theme(Appearance::Dark)),
     "default_light" => Some(default_theme(Appearance::Light)),
-    "midnight" => Some(built_in(MIDNIGHT_SOURCE)),
-    "ember" => Some(built_in(EMBER_SOURCE)),
-    "paper" => Some(built_in(PAPER_SOURCE)),
-    "mist" => Some(built_in(MIST_SOURCE)),
+    "ayu" => Some(built_in(AYU_SOURCE)),
+    "catppuccin_latte" => Some(built_in(CATPPUCCIN_LATTE_SOURCE)),
+    "catppuccin_mocha" => Some(built_in(CATPPUCCIN_MOCHA_SOURCE)),
+    "dracula" => Some(built_in(DRACULA_SOURCE)),
+    "github_light" => Some(built_in(GITHUB_LIGHT_SOURCE)),
+    "gruvbox" => Some(built_in(GRUVBOX_SOURCE)),
+    "nord" => Some(built_in(NORD_SOURCE)),
+    "one_dark" => Some(built_in(ONE_DARK_SOURCE)),
+    "rose_pine" => Some(built_in(ROSE_PINE_SOURCE)),
+    "tokyo_night" => Some(built_in(TOKYO_NIGHT_SOURCE)),
     _ => None,
   }
 }
@@ -227,10 +239,16 @@ pub fn builtin_names() -> &'static [&'static str] {
   &[
     "default",
     "default_light",
-    "midnight",
-    "ember",
-    "paper",
-    "mist",
+    "ayu",
+    "catppuccin_latte",
+    "catppuccin_mocha",
+    "dracula",
+    "github_light",
+    "gruvbox",
+    "nord",
+    "one_dark",
+    "rose_pine",
+    "tokyo_night",
   ]
 }
 

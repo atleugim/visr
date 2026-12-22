@@ -22,7 +22,7 @@ const LINE_HEIGHT_RANGE: RangeInclusive<f32> = 8.0..=64.0;
 /// The size a font is measured at to tell whether it is monospaced.
 const PROBE_SIZE: f32 = 16.0;
 /// Wide enough for a long family name such as "Lilex Nerd Font Mono".
-const SELECT_WIDTH: f32 = 220.0;
+pub(super) const SELECT_WIDTH: f32 = 220.0;
 /// What the interface's Family list calls the system's own font.
 const SYSTEM_FONT: &str = "System";
 

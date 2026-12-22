@@ -1,0 +1,46 @@
+[meta]
+name = "Dracula"
+appearance = "dark"
+
+[ui]
+surface = "#21222c"
+surface_hover = "#343746"
+surface_active = "#343746"
+surface_hover_strong = "#44475a"
+surface_raised = "#282a36"
+surface_raised_hover = "#343746"
+surface_sunken = "#191a21"
+surface_input = "#282a36"
+surface_error = "#ff55551f"
+border = "#343746"
+border_input = "#44475a"
+border_focused = "#4b5578"
+border_snapped = "#bd93f9"
+text = "#f8f8f2"
+text_muted = "#bfbfbf"
+text_secondary = "#bfbfbf"
+text_link = "#8be9fd"
+text_warning = "#ffb86c"
+selection = "#44475a"
+button_primary = "#bd93f9"
+button_primary_text = "#21222c"
+git_modified = "#8be9fd"
+git_added = "#50fa7b"
+git_deleted = "#ff7676"
+git_untracked = "#50fa7b"
+git_conflict = "#ffb86c"
+status_quiet = "#7280ad"
+status_working = "#f1fa8c"
+status_blocked = "#ff7676"
+status_done = "#50fa7b"
+status_exited = "#44475a"
+
+[terminal]
+foreground = "#f8f8f2"
+background = "#282a36"
+cursor = "#f8f8f2"
+selection = "#44475a"
+ansi = [
+  "#21222c", "#ff5555", "#50fa7b", "#f1fa8c", "#bd93f9", "#ff79c6", "#8be9fd", "#f8f8f2",
+  "#6272a4", "#ff6e6e", "#69ff94", "#ffffa5", "#d6acff", "#ff92df", "#a4ffff", "#ffffff",
+]

@@ -17,15 +17,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Pick the terminal font's family and style (its weight) from lists, and set its size and line height, from the new Font section in Settings, or go back to the default; `weight` under `[font]` in `config.toml` sets the style too
 - Draw the rest of the app in a font of your own, picked in Settings → Font → Interface or set with `ui_font` in `config.toml`
 - Visr looks for a newer herdr-core when it opens and points to it with a dot on the toolbar's menu button and an Update herdr-core item
+- Ten well-known themes built in: Ayu, Catppuccin Mocha, Dracula, Gruvbox, Nord, One Dark, Rosé Pine and Tokyo Night (dark), and Catppuccin Latte and GitHub Light (light)
 
 ### Changed
 
+- **Breaking:** Visr always follows the system, with a theme you pick for dark and another for light, in Settings or as `dark` and `light` in a `[theme]` table in `config.toml`; an earlier `theme = "…"` line is used only while the system has that theme's appearance
+- Dark and light each have a Custom theme of their own
+- A theme that is missing or can't be read falls back to the default for the system's appearance
+- Themes in Settings are cards that preview their text, selection, accent and terminal colors, in a strip for dark and one for light
 - Settings fades in when it opens on macOS, unless the system reduces motion
 - A new look for the whole app, after Cloudflare's Kumo: denser lists, thin edges, and blue only for the main action; Settings groups its options in cards, and menus ease out when they close, unless the system reduces motion
 - Shortcuts are drawn as keys in menus, in the Keyboard section of Settings and where no terminal is open
 - The ring around a control shows only when you reach it with the keyboard, except on text fields and lists
 - `default` and `default_light` have new neutral colors with a blue accent, in the terminals too
 - **Breaking:** themes have three new colors, `surface_input`, `border_input` and `button_primary_text`, `surface_sunken` is now the page behind the cards in Settings, and an error's text is `status_blocked` over `surface_error`; a theme that sets `button_primary` should set `button_primary_text` too, or its button labels take the default's color
+
+### Removed
+
+- **Breaking:** the `midnight`, `ember`, `paper` and `mist` themes; a `config.toml` that names one shows the default that matches the system until you pick another
 
 ### Fixed
 

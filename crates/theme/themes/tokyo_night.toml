@@ -1,0 +1,46 @@
+[meta]
+name = "Tokyo Night"
+appearance = "dark"
+
+[ui]
+surface = "#16161e"
+surface_hover = "#292e42"
+surface_active = "#292e42"
+surface_hover_strong = "#3b4261"
+surface_raised = "#1a1b26"
+surface_raised_hover = "#292e42"
+surface_sunken = "#0c0e14"
+surface_input = "#1a1b26"
+surface_error = "#f7768e1f"
+border = "#292e42"
+border_input = "#3b4261"
+border_focused = "#414868"
+border_snapped = "#7aa2f7"
+text = "#c0caf5"
+text_muted = "#a9b1d6"
+text_secondary = "#a9b1d6"
+text_link = "#7aa2f7"
+text_warning = "#e0af68"
+selection = "#283457"
+button_primary = "#7aa2f7"
+button_primary_text = "#16161e"
+git_modified = "#e0af68"
+git_added = "#9ece6a"
+git_deleted = "#f7768e"
+git_untracked = "#73daca"
+git_conflict = "#ff9e64"
+status_quiet = "#737aa2"
+status_working = "#e0af68"
+status_blocked = "#f7768e"
+status_done = "#9ece6a"
+status_exited = "#3b4261"
+
+[terminal]
+foreground = "#c0caf5"
+background = "#1a1b26"
+cursor = "#c0caf5"
+selection = "#283457"
+ansi = [
+  "#15161e", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#a9b1d6",
+  "#414868", "#ff899d", "#9fe044", "#faba4a", "#8db0ff", "#c7a9ff", "#a4daff", "#c0caf5",
+]

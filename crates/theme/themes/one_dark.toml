@@ -1,0 +1,46 @@
+[meta]
+name = "One Dark"
+appearance = "dark"
+
+[ui]
+surface = "#21252b"
+surface_hover = "#2c313a"
+surface_active = "#2c313a"
+surface_hover_strong = "#3e4452"
+surface_raised = "#21252b"
+surface_raised_hover = "#2c313a"
+surface_sunken = "#1d1f23"
+surface_input = "#1d1f23"
+surface_error = "#ff616e1f"
+border = "#3e4452"
+border_input = "#3e4452"
+border_focused = "#4f5666"
+border_snapped = "#61afef"
+text = "#d7dae0"
+text_muted = "#abb2bf"
+text_secondary = "#abb2bf"
+text_link = "#61afef"
+text_warning = "#d18f52"
+selection = "#3e4452"
+button_primary = "#61afef"
+button_primary_text = "#21252b"
+git_modified = "#e5c07b"
+git_added = "#8cc265"
+git_deleted = "#ff6470"
+git_untracked = "#42b3c2"
+git_conflict = "#de73ff"
+status_quiet = "#7f848e"
+status_working = "#e5c07b"
+status_blocked = "#ff6470"
+status_done = "#8cc265"
+status_exited = "#3e4452"
+
+[terminal]
+foreground = "#abb2bf"
+background = "#282c34"
+cursor = "#528bff"
+selection = "#3e4452"
+ansi = [
+  "#3f4451", "#e05561", "#8cc265", "#d18f52", "#4aa5f0", "#c162de", "#42b3c2", "#d7dae0",
+  "#4f5666", "#ff616e", "#a5e075", "#f0a45d", "#4dc4ff", "#de73ff", "#4cd1e0", "#e6e6e6",
+]

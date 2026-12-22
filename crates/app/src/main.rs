@@ -202,7 +202,7 @@ pub(crate) fn ui_font_family(window: &gpui::Window, cx: &App) -> SharedString {
   ui_font(cx).unwrap_or_else(|| window.text_style().font_family)
 }
 
-/// Which built-in theme the system appearance asks for when `config.toml` names none.
+/// Which built-in theme the system appearance asks for.
 pub(crate) fn system_appearance(appearance: WindowAppearance) -> Appearance {
   match appearance {
     WindowAppearance::Light | WindowAppearance::VibrantLight => Appearance::Light,

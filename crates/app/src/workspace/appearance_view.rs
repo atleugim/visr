@@ -3,22 +3,24 @@
 
 use config::WindowLook;
 use gpui::Div;
+use theme::Appearance;
 use ui::button::{Button, ButtonVariant};
 use ui::card::{CardEdges, card_row};
 use ui::color_picker::{ColorPicker, swatch};
-use ui::radio::radio;
 use ui::row::{focusable_row, setting_row};
+use ui::select::{Select, SelectOption};
 use ui::slider::Slider;
 use ui::switch::Switch;
-use ui::text::heading;
+use ui::text::{group_label, heading};
+use ui::theme_card::{ThemeCard, theme_card};
 use ui::tokens::ControlSize;
 
 use super::appearance::{
   DEBOUNCE, DIM_RANGE, DIM_STEP, OPACITY_RANGE, OPACITY_STEP, Role, dim_label, opacity_label,
   theme_label,
 };
-use super::appearance_write::CUSTOM_THEME;
-use super::settings::Settings;
+use super::font_view::SELECT_WIDTH;
+use super::settings::{Settings, ThemeList};
 use super::*;
 
 /// The width of a slider in a setting's row.
@@ -27,8 +29,6 @@ const SLIDER_WIDTH: f32 = 160.0;
 const VALUE_WIDTH: f32 = 88.0;
 /// The most a wallpaper's file name takes beside its buttons before it is cut short.
 const WALLPAPER_NAME_WIDTH: f32 = 120.0;
-/// How far the choices under "Based on" are indented.
-const BASE_INDENT: f32 = 20.0;
 
 /// A secondary button the keyboard can reach.
 pub(super) fn text_button(
@@ -39,26 +39,6 @@ pub(super) fn text_button(
   Button::new(id, label, ButtonVariant::Secondary)
     .size(ControlSize::Small)
     .track_focus(handle)
-}
-
-/// A theme's main colors in a row of small squares, so themes can be told apart before picking:
-/// the window, the terminal's background and text, the accent, then red, green and blue.
-fn swatches(theme: &theme::Theme, colors: Colors) -> Div {
-  let (ui, terminal) = (&theme.ui, &theme.terminal);
-  let shown = [
-    ui.surface,
-    terminal.background,
-    terminal.foreground,
-    ui.button_primary,
-    terminal.ansi[1],
-    terminal.ansi[2],
-    terminal.ansi[4],
-  ];
-  div()
-    .flex()
-    .flex_none()
-    .gap_1()
-    .children(shown.map(|color| swatch(color, colors)))
 }
 
 /// A slider with its value in words after it, as a setting's control. The value has room for its
@@ -140,6 +120,74 @@ pub(super) fn in_cards(rows: Vec<Row>, colors: Colors) -> Vec<AnyElement> {
     .collect()
 }
 
+/// The themes for one system appearance, as cards in a strip that scrolls sideways.
+fn render_strip(
+  list: &ThemeList,
+  appearance: Appearance,
+  picked: &str,
+  colors: Colors,
+  window: &Window,
+  cx: &Context<Settings>,
+) -> Row {
+  let label = match appearance {
+    Appearance::Dark => "Dark",
+    Appearance::Light => "Light",
+  };
+  let strip = list.strip(appearance);
+  let focused = strip
+    .entries
+    .iter()
+    .position(|entry| entry.handle.is_focused(window));
+  if strip.scrolled_to.replace(focused) != focused
+    && let Some(index) = focused
+  {
+    strip.scroll.scroll_to_item(index);
+  }
+  let picked = strip.picked(picked);
+  let custom = strip.entries.len() - 1;
+  let cards = strip.entries.iter().enumerate().map(|(index, entry)| {
+    let is_custom = index == custom;
+    let name = entry.name.clone();
+    let card = ThemeCard {
+      name: if is_custom {
+        "Custom".into()
+      } else {
+        theme_label(&name).into()
+      },
+      theme: &entry.theme,
+      selected: index == picked,
+    };
+    let card = theme_card((label, index), card, &entry.handle, colors, window).on_click(
+      cx.listener(move |settings, _, _, cx| {
+        // Custom has its own pick: the first time, it has to be made.
+        if is_custom {
+          settings.pick_custom(appearance, cx);
+        } else {
+          settings.pick_theme(appearance, &name, cx);
+        }
+      }),
+    );
+    // The padding is room for the card's rings, which the strip would cut off.
+    div().flex_none().p_2().child(card)
+  });
+  let cards = div()
+    .id(label)
+    .flex()
+    .overflow_x_scroll()
+    // The wheel keeps scrolling the page while the pointer is over the strip.
+    .restrict_scroll_to_axis()
+    .track_scroll(&strip.scroll)
+    .children(cards);
+  let element = div()
+    .flex()
+    .flex_col()
+    .gap_1()
+    .py_2()
+    .child(group_label(label, colors).px_2())
+    .child(cards);
+  Row::new(element, focused.is_some())
+}
+
 impl Settings {
   /// The section's rows, flat, so the scrolling body can bring the focused one into view.
   pub(super) fn render_appearance(
@@ -150,7 +198,7 @@ impl Settings {
     cx: &Context<Self>,
   ) -> Vec<Row> {
     let mut rows = self.render_themes(workspace, colors, window, cx);
-    rows.extend(self.render_colors(workspace, colors, window, cx));
+    rows.extend(self.render_colors(colors, window, cx));
     rows.extend(self.render_wallpaper(workspace, colors, window, cx));
     rows.extend(self.render_window(workspace, colors, window, cx));
     rows
@@ -220,6 +268,7 @@ impl Settings {
     ]
   }
 
+  /// The themes for a dark and for a light system, a strip each.
   fn render_themes(
     &self,
     workspace: &Workspace,
@@ -231,117 +280,57 @@ impl Settings {
     let Some(list) = &self.themes else {
       return vec![title, Row::plain(setting_note("Loading themes…", colors))];
     };
-    let base = |name: &str| {
-      list
-        .bases
-        .iter()
-        .find(|(base, _)| *base == name)
-        .map(|(_, colors)| colors)
+    let strip = |appearance| {
+      let picked = workspace.config.theme.name(appearance);
+      render_strip(list, appearance, picked, colors, window, cx)
     };
-    let system = match system_appearance(window.appearance()) {
-      theme::Appearance::Dark => "default",
-      theme::Appearance::Light => "default_light",
-    };
-    let custom = ThemeChoice::Named(CUSTOM_THEME.to_string());
-    // Custom shows Default's colors until it exists, as that is what picking it makes.
-    let custom_colors = list.custom.as_ref().or_else(|| base("default"));
-    let choices = std::iter::once((
-      "Match system".to_string(),
-      ThemeChoice::System,
-      base(system),
-    ))
-    .chain(list.named.iter().map(|(name, theme)| {
-      (
-        theme_label(name),
-        ThemeChoice::Named(name.clone()),
-        Some(theme),
-      )
-    }))
-    .chain(std::iter::once((
-      "Custom".to_string(),
-      custom.clone(),
-      custom_colors,
-    )));
-    let choices =
-      choices
-        .zip(&list.handles)
-        .enumerate()
-        .map(|(index, ((label, choice, theme), handle))| {
-          let selected = workspace.config.theme == choice;
-          let row = focusable_row(("appearance-theme", index), handle, false, colors, window)
-            .child(radio(selected, colors))
-            .child(div().flex_1().child(label))
-            .children(theme.map(|theme| swatches(theme, colors)));
-          // Custom has its own pick: the first time, it has to be made.
-          let is_custom = choice == custom;
-          let row = row.on_click(cx.listener(move |settings, _, _, cx| {
-            if is_custom {
-              settings.pick_custom(cx);
-            } else {
-              settings.pick_theme(choice.clone(), cx);
-            }
-          }));
-          Row::new(row, handle.is_focused(window))
-        });
-    std::iter::once(title).chain(choices).collect()
+    vec![title, strip(Appearance::Dark), strip(Appearance::Light)]
   }
 
-  fn render_colors(
-    &self,
-    workspace: &Workspace,
-    colors: Colors,
-    window: &Window,
-    cx: &Context<Self>,
-  ) -> Vec<Row> {
+  fn render_colors(&self, colors: Colors, window: &Window, cx: &Context<Self>) -> Vec<Row> {
     // Colors are Custom's own: the other themes are only picked.
-    let custom =
-      matches!(&workspace.config.theme, ThemeChoice::Named(name) if name == CUSTOM_THEME);
-    let Some(theme) = workspace.theme.as_ref().filter(|_| custom) else {
+    let Some(theme) = self.theme(cx) else {
       return Vec::new();
     };
+    let title = match theme.appearance {
+      Appearance::Dark => "Dark Custom colors",
+      Appearance::Light => "Light Custom colors",
+    };
     let this = cx.entity();
-    let base = self.base_name(cx);
-    let based_on = focusable_row(
-      "appearance-base",
-      &self.handles.base,
-      self.choosing_base,
-      colors,
-      window,
-    )
-    .child(div().flex_1().child("Based on"))
-    .child(caption(
-      base.map_or_else(|| "Edited".to_string(), theme_label),
-      colors,
-    ))
-    .on_click(cx.listener(|settings, _, _, cx| {
-      settings.choosing_base = !settings.choosing_base;
-      cx.notify();
-    }));
-    let based_on = Row::new(based_on, self.handles.base.is_focused(window));
-    let bases = self
+    let bases: Vec<_> = self
       .themes
-      .as_ref()
-      .filter(|_| self.choosing_base)
-      .into_iter()
-      .flat_map(|list| list.bases.iter().zip(&list.base_handles).enumerate())
-      .map(|(index, ((name, _), handle))| {
-        let selected = base == Some(*name);
-        let row = focusable_row(
-          ("appearance-base-option", index),
-          handle,
-          false,
-          colors,
-          window,
-        )
-        // Indented under "Based on", the row it opened from.
-        .ml(px(BASE_INDENT))
-        .child(radio(selected, colors))
-        .child(theme_label(name))
-        .on_click(cx.listener(move |settings, _, window, cx| {
-          settings.start_custom_from(index, window, cx);
-        }));
-        Row::new(row, handle.is_focused(window))
-      });
+      .iter()
+      .flat_map(|list| &list.bases)
+      .filter(|(_, base)| base.appearance == theme.appearance)
+      .map(|(name, _)| *name)
+      .collect();
+    let base = self.base_name(cx);
+    let options = bases
+      .iter()
+      .map(|name| SelectOption::new(theme_label(name)))
+      .collect();
+    let selected = bases.iter().position(|name| base == Some(*name));
+    let base_this = this.clone();
+    let based_on = Select::new(
+      ("appearance-base", theme.appearance as usize),
+      options,
+      selected,
+      px(SELECT_WIDTH),
+      move |index, window, cx| {
+        let Some(name) = bases.get(index) else {
+          return;
+        };
+        base_this.update(cx, |settings, cx| {
+          settings.start_custom_from(name, window, cx)
+        });
+      },
+    )
+    .placeholder("Edited")
+    .track_focus(&self.handles.base);
+    let based_on = Row::new(
+      setting_row("Based on", based_on),
+      self.handles.base.is_focused(window),
+    );
     let rows = Role::ALL.into_iter().map(|role| {
       let color = role.color(theme);
       let editing = self.editing.as_ref().filter(|edit| edit.role == role);
@@ -371,9 +360,8 @@ impl Settings {
       }));
       Row::new(element, focused)
     });
-    std::iter::once(section_title("Colors"))
+    std::iter::once(section_title(title))
       .chain(std::iter::once(based_on))
-      .chain(bases)
       .chain(rows)
       .collect()
   }

@@ -1,0 +1,46 @@
+[meta]
+name = "Gruvbox"
+appearance = "dark"
+
+[ui]
+surface = "#282828"
+surface_hover = "#3c3836"
+surface_active = "#3c3836"
+surface_hover_strong = "#504945"
+surface_raised = "#32302f"
+surface_raised_hover = "#3c3836"
+surface_sunken = "#1d2021"
+surface_input = "#1d2021"
+surface_error = "#fb49341f"
+border = "#3c3836"
+border_input = "#504945"
+border_focused = "#504945"
+border_snapped = "#83a598"
+text = "#ebdbb2"
+text_muted = "#bdae93"
+text_secondary = "#d5c4a1"
+text_link = "#83a598"
+text_warning = "#fe8019"
+selection = "#504945"
+button_primary = "#83a598"
+button_primary_text = "#1d2021"
+git_modified = "#fabd2f"
+git_added = "#b8bb26"
+git_deleted = "#fc7d6e"
+git_untracked = "#8ec07c"
+git_conflict = "#d68ea2"
+status_quiet = "#928374"
+status_working = "#fabd2f"
+status_blocked = "#fc7d6e"
+status_done = "#b8bb26"
+status_exited = "#504945"
+
+[terminal]
+foreground = "#ebdbb2"
+background = "#282828"
+cursor = "#ebdbb2"
+selection = "#504945"
+ansi = [
+  "#282828", "#cc241d", "#98971a", "#d79921", "#458588", "#b16286", "#689d6a", "#a89984",
+  "#928374", "#fb4934", "#b8bb26", "#fabd2f", "#83a598", "#d3869b", "#8ec07c", "#ebdbb2",
+]

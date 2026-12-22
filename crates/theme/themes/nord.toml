@@ -1,0 +1,46 @@
+[meta]
+name = "Nord"
+appearance = "dark"
+
+[ui]
+surface = "#2e3440"
+surface_hover = "#3b4252"
+surface_active = "#3b4252"
+surface_hover_strong = "#4c566a"
+surface_raised = "#3b4252"
+surface_raised_hover = "#434c5e"
+surface_sunken = "#242933"
+surface_input = "#3b4252"
+surface_error = "#bf616a1f"
+border = "#3b4252"
+border_input = "#434c5e"
+border_focused = "#4c566a"
+border_snapped = "#88c0d0"
+text = "#eceff4"
+text_muted = "#b8bdc5"
+text_secondary = "#d8dee9"
+text_link = "#88c0d0"
+text_warning = "#ebcb8b"
+selection = "#434c5e"
+button_primary = "#88c0d0"
+button_primary_text = "#2e3440"
+git_modified = "#ebcb8b"
+git_added = "#a3be8c"
+git_deleted = "#d8a0a5"
+git_untracked = "#8fbcbb"
+git_conflict = "#daa18f"
+status_quiet = "#828ea6"
+status_working = "#ebcb8b"
+status_blocked = "#d8a0a5"
+status_done = "#a3be8c"
+status_exited = "#4c566a"
+
+[terminal]
+foreground = "#d8dee9"
+background = "#2e3440"
+cursor = "#d8dee9"
+selection = "#4c566a"
+ansi = [
+  "#3b4252", "#bf616a", "#a3be8c", "#ebcb8b", "#81a1c1", "#b48ead", "#88c0d0", "#e5e9f0",
+  "#4c566a", "#bf616a", "#a3be8c", "#ebcb8b", "#81a1c1", "#b48ead", "#8fbcbb", "#eceff4",
+]

@@ -1,0 +1,46 @@
+[meta]
+name = "Rosé Pine"
+appearance = "dark"
+
+[ui]
+surface = "#1f1d2e"
+surface_hover = "#26233a"
+surface_active = "#26233a"
+surface_hover_strong = "#403d52"
+surface_raised = "#1f1d2e"
+surface_raised_hover = "#26233a"
+surface_sunken = "#191724"
+surface_input = "#191724"
+surface_error = "#eb6f921f"
+border = "#26233a"
+border_input = "#403d52"
+border_focused = "#403d52"
+border_snapped = "#c4a7e7"
+text = "#e0def4"
+text_muted = "#908caa"
+text_secondary = "#908caa"
+text_link = "#c4a7e7"
+text_warning = "#f6c177"
+selection = "#403d52"
+button_primary = "#c4a7e7"
+button_primary_text = "#191724"
+git_modified = "#ebbcba"
+git_added = "#9ccfd8"
+git_deleted = "#eb6f92"
+git_untracked = "#9ccfd8"
+git_conflict = "#f6c177"
+status_quiet = "#706c89"
+status_working = "#f6c177"
+status_blocked = "#eb6f92"
+status_done = "#9ccfd8"
+status_exited = "#403d52"
+
+[terminal]
+foreground = "#e0def4"
+background = "#191724"
+cursor = "#e0def4"
+selection = "#403d52"
+ansi = [
+  "#26233a", "#eb6f92", "#31748f", "#f6c177", "#9ccfd8", "#c4a7e7", "#ebbcba", "#e0def4",
+  "#6e6a86", "#eb6f92", "#31748f", "#f6c177", "#9ccfd8", "#c4a7e7", "#ebbcba", "#e0def4",
+]

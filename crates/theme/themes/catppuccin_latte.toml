@@ -1,0 +1,46 @@
+[meta]
+name = "Catppuccin Latte"
+appearance = "light"
+
+[ui]
+surface = "#e6e9ef"
+surface_hover = "#dce0e8"
+surface_active = "#dce0e8"
+surface_hover_strong = "#ccd0da"
+surface_raised = "#eff1f5"
+surface_raised_hover = "#dce0e8"
+surface_sunken = "#dce0e8"
+surface_input = "#eff1f5"
+surface_error = "#d20f391f"
+border = "#ccd0da"
+border_input = "#bcc0cc"
+border_focused = "#acb0be"
+border_snapped = "#8839ef"
+text = "#4c4f69"
+text_muted = "#5c5f77"
+text_secondary = "#5c5f77"
+text_link = "#0a55ea"
+text_warning = "#ac4001"
+selection = "#bcc0cc"
+button_primary = "#8839ef"
+button_primary_text = "#eff1f5"
+git_modified = "#8a5812"
+git_added = "#2d711e"
+git_deleted = "#c50e35"
+git_untracked = "#116e73"
+git_conflict = "#ac4001"
+status_quiet = "#7a7e93"
+status_working = "#b07017"
+status_blocked = "#b70d32"
+status_done = "#3a9027"
+status_exited = "#bcc0cc"
+
+[terminal]
+foreground = "#4c4f69"
+background = "#eff1f5"
+cursor = "#dc8a78"
+selection = "#bcc0cc"
+ansi = [
+  "#5c5f77", "#d20f39", "#40a02b", "#df8e1d", "#1e66f5", "#ea76cb", "#179299", "#acb0be",
+  "#6c6f85", "#de293e", "#49af3d", "#eea02d", "#456eff", "#fe85d8", "#2d9fa8", "#bcc0cc",
+]

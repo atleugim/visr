@@ -1,0 +1,46 @@
+[meta]
+name = "Ayu Dark"
+appearance = "dark"
+
+[ui]
+surface = "#10141c"
+surface_hover = "#1e242f"
+surface_active = "#1e242f"
+surface_hover_strong = "#333b4a"
+surface_raised = "#141821"
+surface_raised_hover = "#212732"
+surface_sunken = "#0d1017"
+surface_input = "#0d1017"
+surface_error = "#f26d781f"
+border = "#1b1f29"
+border_input = "#2c3341"
+border_focused = "#333b4a"
+border_snapped = "#e6b450"
+text = "#bebcb5"
+text_muted = "#848ea3"
+text_secondary = "#747e96"
+text_link = "#e6b450"
+text_warning = "#ffb454"
+selection = "#172e51"
+button_primary = "#e6b450"
+button_primary_text = "#0d1017"
+git_modified = "#73b8ff"
+git_added = "#70bf56"
+git_deleted = "#f26d78"
+git_untracked = "#95e6cb"
+git_conflict = "#dc6666"
+status_quiet = "#646e85"
+status_working = "#ffb454"
+status_blocked = "#f26d78"
+status_done = "#70bf56"
+status_exited = "#333b4a"
+
+[terminal]
+foreground = "#bebcb5"
+background = "#0d1017"
+cursor = "#e6b450"
+selection = "#172e51"
+ansi = [
+  "#1b1f29", "#f06b73", "#70bf56", "#fdb04c", "#4fbfff", "#d0a1ff", "#93e2c8", "#c7c7c7",
+  "#686868", "#f07178", "#aad94c", "#ffb454", "#59c2ff", "#d2a6ff", "#95e6cb", "#ffffff",
+]

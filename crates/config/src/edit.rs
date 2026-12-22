@@ -6,13 +6,26 @@ use crate::{
   Action, Config, ConfigError, FontConfig, KeySetting, ThemeChoice, Wallpaper, WindowLook,
 };
 
-/// Sets or removes the `theme` line. `System` removes it so the theme follows the system.
+/// Writes the `[theme]` table, or removes it when both themes are the defaults. The single `theme`
+/// line of earlier versions gives way to the table.
 pub fn set_theme(text: &str, choice: &ThemeChoice) -> Result<String, ConfigError> {
   let mut doc = parse(text)?;
-  match choice {
-    ThemeChoice::System => remove_keeping_comment(&mut doc, "theme"),
-    ThemeChoice::Named(name) => set_value(doc.as_table_mut(), "theme", name.as_str().into()),
+  let is_table = doc.get("theme").is_some_and(Item::is_table);
+  let is_default = *choice == ThemeChoice::default();
+  if is_default || !is_table {
+    remove_keeping_comment(&mut doc, "theme");
   }
+  if is_default {
+    return Ok(doc.to_string());
+  }
+  if !is_table {
+    doc.insert("theme", Item::Table(Table::new()));
+  }
+  let table = doc["theme"]
+    .as_table_mut()
+    .expect("the theme item was just made a table");
+  set_value(table, "dark", choice.dark.as_str().into());
+  set_value(table, "light", choice.light.as_str().into());
   Ok(doc.to_string())
 }
 
@@ -155,9 +168,13 @@ fn set_value(table: &mut Table, key: &str, mut new: Value) {
 /// header comment isn't lost with the first key.
 fn remove_keeping_comment(doc: &mut DocumentMut, key: &str) {
   let root = doc.as_table_mut();
-  let above = root
-    .key(key)
-    .and_then(|k| k.leaf_decor().prefix()?.as_str())
+  // The comment over a table's header is the table's, not its key's.
+  let decor = match root.get(key) {
+    Some(Item::Table(table)) => Some(table.decor()),
+    _ => root.key(key).map(|key| key.leaf_decor()),
+  };
+  let above = decor
+    .and_then(|decor| decor.prefix()?.as_str())
     .map(str::to_owned);
   root.remove(key);
   let Some(above) = above.filter(|text| !text.trim().is_empty()) else {
@@ -194,36 +211,38 @@ mod tests {
   const HAND_WRITTEN: &str =
     "# my settings\ntheme = \"default\" # pinned\n\n[keys]\nnew_tab = \"cmd-t\"\n";
 
+  fn nord_and_latte() -> ThemeChoice {
+    ThemeChoice {
+      dark: "nord".into(),
+      light: "catppuccin_latte".into(),
+    }
+  }
+
   #[test]
-  fn set_theme_system_removes_only_the_theme_line() {
-    let out = set_theme(HAND_WRITTEN, &ThemeChoice::System).expect("valid");
-    assert!(!out.contains("theme ="));
+  fn set_theme_to_the_defaults_removes_only_the_theme() {
+    let table = "# my settings\n[theme]\ndark = \"nord\"\n\n[keys]\nnew_tab = \"cmd-t\"\n";
+    for text in [HAND_WRITTEN, table] {
+      let out = set_theme(text, &ThemeChoice::default()).expect("valid");
+      assert!(!out.contains("theme"), "{out}");
+      assert!(out.contains("# my settings") && out.contains("new_tab = \"cmd-t\""));
+    }
+  }
+
+  #[test]
+  fn set_theme_turns_the_single_line_into_a_table() {
+    let out = set_theme(HAND_WRITTEN, &nord_and_latte()).expect("valid");
     assert!(out.contains("# my settings") && out.contains("new_tab = \"cmd-t\""));
+    assert_eq!(Config::parse(&out).expect("valid").theme, nord_and_latte());
+    assert_eq!(set_theme(&out, &nord_and_latte()).expect("valid"), out);
   }
 
   #[test]
-  fn set_theme_named_replaces_the_value() {
-    let out = set_theme(HAND_WRITTEN, &ThemeChoice::Named("custom".into())).expect("valid");
-    assert!(out.contains("theme = \"custom\""));
-    assert!(out.contains("# my settings"));
-  }
-
-  #[test]
-  fn set_theme_named_keeps_the_trailing_comment() {
-    let out = set_theme(HAND_WRITTEN, &ThemeChoice::Named("custom".into())).expect("valid");
-    assert!(out.contains("theme = \"custom\" # pinned"));
-  }
-
-  #[test]
-  fn set_theme_named_adds_the_key_when_missing() {
-    let out = set_theme(
-      "[keys]\nnew_tab = \"cmd-t\"\n",
-      &ThemeChoice::Named("x".into()),
-    )
-    .expect("valid");
+  fn set_theme_keeps_the_tables_comments() {
+    let text = "[theme]\ndark = \"ayu\" # night\nlight = \"catppuccin_latte\"\n";
+    let out = set_theme(text, &nord_and_latte()).expect("valid");
     assert_eq!(
-      Config::parse(&out).expect("valid").theme,
-      ThemeChoice::Named("x".into())
+      out,
+      "[theme]\ndark = \"nord\" # night\nlight = \"catppuccin_latte\"\n"
     );
   }
 
@@ -333,7 +352,7 @@ mod tests {
 
   #[test]
   fn unparsable_text_is_an_error_not_a_rewrite() {
-    assert!(set_theme("theme = = \"x\"", &ThemeChoice::System).is_err());
+    assert!(set_theme("theme = = \"x\"", &ThemeChoice::default()).is_err());
     assert!(set_wallpaper("theme = = \"x\"", None).is_err());
   }
 

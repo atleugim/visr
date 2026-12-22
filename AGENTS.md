@@ -147,10 +147,9 @@ also polished: a rough edge in something people look at all day is a bug, not a 
 Visr's look is fully driven by themes. A theme is a TOML file that sets every color role, for the
 chrome and for the terminals. Changing the theme never needs a rebuild.
 
-- The user's `config.toml` names the active theme: `theme = "tokyo_night"`. Without that line,
-  the theme follows the system: `default` when the system appearance is dark and `default_light`
-  when it is light, and it switches live when the system changes. A theme the user names always
-  wins and does not follow the system.
+- Visr always follows the system appearance, live. The `[theme]` table of the user's `config.toml`
+  names the theme for each: `dark = "tokyo_night"` and `light = "github_light"`. A missing key is
+  `default` or `default_light`. A theme only works for its own appearance.
 - `config` looks the name up in the user's themes folder (`<config dir>/themes/<name>.toml`)
   first, then in the built-in themes. A user file with a built-in's name replaces it.
 - A theme file has a `[meta]` table (`name`, `appearance = "dark" | "light"`), a `[ui]` table of
@@ -159,7 +158,8 @@ chrome and for the terminals. Changing the theme never needs a rebuild.
 - A user theme may set only some roles. Every missing role is filled from the built-in theme of
   the same appearance, so a partial theme always renders. Unknown keys and invalid values are
   reported to the person once, by key and file, and the rest of the theme still applies. A
-  theme that can't be parsed at all falls back to `default` with the same kind of message.
+  theme that is missing or can't be parsed at all falls back to the default that matches the system,
+  with the same kind of message.
 - The built-in themes live in `crates/theme/themes/` and are embedded in the binary. `default`
   is dark and has a light sibling, `default_light`. Both set every role: adding a role means
   adding it to every built-in theme in the same change. A built-in theme with a missing or
@@ -209,9 +209,9 @@ What there is, and when to use it:
 | A button in a bar or a header              | `button::ghost_button`, `button::icon_button`    |
 | A setting that is on or off                | `switch::Switch`                                 |
 | A number in a range                        | `slider::Slider`                                 |
-| One of a few choices, all in view          | `row::focusable_row` with `radio::radio`         |
-| One of many choices                        | `select::Select`                                 |
+| One of some choices                        | `select::Select`                                 |
 | Typed text                                 | `text_field::TextField` in a `field_frame`       |
+| A theme to pick                            | `theme_card::theme_card`                         |
 | A color                                    | `color_picker::ColorPicker`, `swatch`            |
 | A link out of the app                      | `link::Link`                                     |
 | A shortcut                                 | `kbd::Kbd`                                       |

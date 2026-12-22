@@ -6,6 +6,8 @@ use crate::colors::Colors;
 
 /// The ring around a control the keyboard is on.
 const CONTROL_RING: f32 = 2.0;
+/// The gap between a picked card and its ring.
+const PICKED_OFFSET: f32 = 2.0;
 /// The ring around a field being typed in.
 const FIELD_RING: f32 = 1.5;
 
@@ -23,7 +25,13 @@ pub fn control_ring(focused: bool, radius: f32, offset: f32, colors: Colors) -> 
 
 /// The ring of a field or a select in use, over its edge. The parent is as in [`control_ring`].
 pub fn field_ring(focused: bool, radius: f32, colors: Colors) -> Option<Div> {
-  focused.then(|| ring(FIELD_RING, radius, -1.0, colors.border_focused))
+  focused.then(|| ring(FIELD_RING, radius, -1.0, colors.button_primary))
+}
+
+/// The ring of a picked card. The gap between them shows it around a card of any color. The parent
+/// is as in [`control_ring`].
+pub fn selected_ring(selected: bool, radius: f32, colors: Colors) -> Option<Div> {
+  selected.then(|| ring(CONTROL_RING, radius, PICKED_OFFSET, colors.button_primary))
 }
 
 fn ring(width: f32, radius: f32, offset: f32, color: Hsla) -> Div {

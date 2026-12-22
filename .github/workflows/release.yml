@@ -154,7 +154,7 @@ jobs:
           (cd target && zip -r "../$zip" licenses)
           listing="$(unzip -l "$zip")"
           for entry in LICENSE fonts/LICENSE.txt fonts/LICENSE-nerd-fonts.txt fonts/NOTICE.txt \
-            icons-editors/LICENSE.txt icons-symbols/LICENSE.txt; do
+            icons-editors/LICENSE.txt icons-symbols/LICENSE.txt themes/NOTICE.txt; do
             grep -q " licenses/$entry\$" <<< "$listing" \
               || { echo "$zip has no licenses/$entry" >&2; exit 1; }
           done

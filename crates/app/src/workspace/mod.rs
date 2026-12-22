@@ -377,7 +377,7 @@ impl Workspace {
     });
 
     let appearance = cx.observe_window_appearance(window, |workspace, window, cx| {
-      workspace.follow_system_appearance(window, cx);
+      workspace.reload_theme(window, cx);
     });
 
     let live: Vec<&str> = snapshot
@@ -470,7 +470,7 @@ impl Workspace {
     workspace.check_config(window, cx);
     workspace.load_wallpaper(cx);
     workspace.apply_window_look(window);
-    workspace.follow_system_appearance(window, cx);
+    workspace.reload_theme(window, cx);
     workspace.check_core_update(cx);
     workspace
   }
@@ -494,19 +494,10 @@ impl Workspace {
     }
   }
 
-  /// With no theme named in `config.toml`, swaps both built-in themes in at once: the globals
-  /// first, then every open terminal's palette, then a single repaint.
-  fn follow_system_appearance(&mut self, window: &Window, cx: &mut Context<Self>) {
-    if self.config.theme != ThemeChoice::System {
-      return;
-    }
-    let theme = theme::default_theme(system_appearance(window.appearance())).theme;
-    self.apply_theme(&theme, cx);
-  }
-
-  /// Reads the configured theme again off the UI thread, so edits to its file show without a
-  /// restart. Issues are shown in the banner, which a clean load clears. The banner also carries
-  /// what the applied config left out, so a theme reload doesn't hide it.
+  /// Reads the theme for the system's appearance off the UI thread: when that appearance changes,
+  /// and so edits to the theme's file show without a restart. Issues are shown in the banner, which
+  /// a clean load clears. The banner also carries what the applied config left out, so a theme
+  /// reload doesn't hide it.
   ///
   /// Uses the theme named by the config last applied in memory, not a fresh read of `config.toml`,
   /// so a press before the window's config check finishes reloads the previous choice.
@@ -523,7 +514,7 @@ impl Workspace {
         workspace.theme_notice = notice(&config_messages, &loaded.messages);
         let theme = workspace
           .appearance_pending
-          .overlay_theme(&workspace.config.theme, loaded.theme);
+          .overlay_theme(workspace.config.theme.name(system), loaded.theme);
         workspace.apply_theme(&theme, cx);
       });
     }));
