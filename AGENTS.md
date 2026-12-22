@@ -402,11 +402,12 @@ crates.io by accident. Changing that for a crate is a decision for the maintaine
 ```sh
 cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace --locked
 cargo run -p visr            # needs herdr-core installed; Visr offers to install it if missing
 ```
 
-These are the CI steps. Clippy stays clean with `--all-targets`, and **NEVER** silence it with
-`#[allow]`. Fix the code instead: `too_many_arguments` means a struct. The one exception is a
+All but the last are the CI steps. Clippy stays clean with `--all-targets`, and **NEVER** silence it
+with `#[allow]`. Fix the code instead: `too_many_arguments` means a struct. The one exception is a
 platform-only `#[cfg_attr(…, allow(…))]` with a comment saying why.
 
 Agents don't launch the app or any long-running process. Ask the person to run it, and list the

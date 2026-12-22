@@ -17,6 +17,7 @@ Build and run, then run the same checks as CI before you open a PR:
 cargo run -p visr
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace --locked
 ```
 
 ## Branches
