@@ -14,7 +14,14 @@ const MIST_SOURCE: &str = include_str!("../themes/mist.toml");
 
 /// The first line of every theme file Visr's settings write. Visr only rewrites files that start
 /// with it, so a theme the person wrote by hand is never overwritten.
-pub const VISR_HEADER: &str = "# Written by Visr's settings.";
+///
+/// Versions that don't know every role would drop the ones they don't when rewriting the file, and
+/// they compare the whole line. So when a role is added, this line changes and the one before it
+/// joins `EARLIER_HEADERS`.
+pub const VISR_HEADER: &str = "# Written by Visr's settings, format 2.";
+
+/// The first lines earlier versions wrote. Their files are still Visr's to rewrite.
+const EARLIER_HEADERS: &[&str] = &["# Written by Visr's settings."];
 
 /// A color as written in a theme file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -230,7 +237,10 @@ pub fn builtin_names() -> &'static [&'static str] {
 
 /// Whether `text` is a theme file written by Visr's settings.
 pub fn is_written_by_visr(text: &str) -> bool {
-  text.lines().next() == Some(VISR_HEADER)
+  text
+    .lines()
+    .next()
+    .is_some_and(|line| line == VISR_HEADER || EARLIER_HEADERS.contains(&line))
 }
 
 /// A theme as a complete theme file: Visr's header, then every role. Reading it back with
@@ -597,6 +607,14 @@ mod tests {
     let text = to_toml(&default_theme(Appearance::Dark).theme, "x");
     assert!(is_written_by_visr(&text));
     assert!(!is_written_by_visr(DEFAULT_SOURCE));
+  }
+
+  #[test]
+  fn earlier_files_are_rewritten_but_earlier_versions_leave_ours_alone() {
+    for header in EARLIER_HEADERS {
+      assert!(is_written_by_visr(&format!("{header}\n[meta]\n")));
+      assert_ne!(*header, VISR_HEADER);
+    }
   }
 
   #[test]
