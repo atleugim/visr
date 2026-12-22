@@ -111,10 +111,10 @@ pub fn glass(color: Hsla, opacity: f32) -> Hsla {
   }
 }
 
-/// The most see-through color that looks like `color` over an opaque `surface`. One that is already
-/// see-through stays as it is.
+/// The most see-through color that looks like `color` over an opaque `surface`. When either is
+/// already see-through `color` stays as it is, as what is behind them decides how they look.
 fn tint(color: Hsla, surface: Hsla) -> Hsla {
-  if color.a < 1.0 {
+  if color.a < 1.0 || surface.a < 1.0 {
     return color;
   }
   let (color, surface) = (Rgba::from(color), Rgba::from(surface));
@@ -231,6 +231,12 @@ mod tests {
         }
       }
     }
+  }
+
+  #[test]
+  fn a_highlight_over_a_see_through_surface_stays_as_it_is() {
+    let highlight = hsla(0., 0., 0.2, 1.);
+    assert_eq!(tint(highlight, hsla(0., 0., 0., 0.5)), highlight);
   }
 
   #[test]

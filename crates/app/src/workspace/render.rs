@@ -13,7 +13,8 @@ impl Workspace {
     }
   }
 
-  /// How opaque the menus over the window are: as much as the sidebar.
+  /// How opaque a menu's own background is. What it opens over adds to it, so a menu shows less of
+  /// the desktop than the sidebar does, and hides most of the text under it.
   pub(super) fn menu_opacity(&self) -> f32 {
     self.config.window.see_through().map_or(1.0, chrome_opacity)
   }

@@ -29,7 +29,8 @@ pub enum PopupSide {
   Below,
 }
 
-/// The raised card a menu's items sit on, `opacity` opaque: less than 1 in a see-through window.
+/// The raised card a menu's items sit on, its background `opacity` opaque: less than 1 in a
+/// see-through window.
 /// The caller sets its width.
 pub fn menu_panel(opacity: f32, colors: Colors) -> Div {
   div()

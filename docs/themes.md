@@ -218,8 +218,8 @@ blur = true
 - On macOS the blur has a fixed radius of 50 points and keeps the theme's colors, through a private
   macOS call that other terminals use too; a later macOS could stop honoring it. Windows uses the
   system's blur.
-- The toolbar's and the sidebar's menus are as opaque as the sidebar. The Settings and About windows
-  stay opaque.
+- The toolbar's and the sidebar's menus are see-through too, a little less than the sidebar so they
+  stay readable over text. The Settings and About windows stay opaque.
 - A zoomed pane is as see-through as the others: the panes under it fade out while it is zoomed.
 - The Window section of Appearance in Settings sets both, as the Opacity slider and the Blur
   switch. Blur is disabled while the slider is at Opaque.
