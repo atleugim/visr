@@ -23,7 +23,7 @@ use gpui::{
   AnyElement, App, Bounds, Context, DragMoveEvent, ElementId, Entity, FocusHandle, Hsla,
   KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels,
   Point, RenderImage, ScrollHandle, SharedString, Subscription, Task, Window, anchored, canvas,
-  deferred, div, img, point, prelude::*, px, relative, rgb,
+  deferred, div, point, prelude::*, px, relative, rgb,
 };
 use hc_client::{Client, Notice};
 use hc_proto::types::{

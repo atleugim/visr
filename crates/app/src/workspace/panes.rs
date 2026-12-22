@@ -1,5 +1,6 @@
 //! The active tab's panes: the split tree, the pane cards, and what moves them (zoom, closing).
 
+use gpui::Corners;
 use ui::tokens::TEXT_BASE;
 
 use super::*;
@@ -329,11 +330,10 @@ impl Workspace {
     };
     // An opaque window keeps the wallpaper's usual glass, whether `opacity` is missing or 1.
     let wallpaper_glass = see_through.unwrap_or(GLASS_ALPHA);
-    // Over a wallpaper each card draws the image itself, so the gaps between panes show what is
-    // behind the cards. The terminal's background goes on top, see-through, so it is the same
-    // under the header and the screen. GPUI crops a cover-fit image to the element and rounds it
-    // there, so the image follows the card's inner curve and the card's border, painted after its
-    // children, covers the seam.
+    // Over a wallpaper each card draws its own part of the image, so the gaps between panes show
+    // what is behind the cards. The terminal's background goes on top, see-through, so it is the
+    // same under the header and the screen. The image follows the card's inner curve, and the
+    // card's border, painted after its children, covers the seam.
     let layers = wallpaper.map(|(image, dim)| {
       let layer = || {
         div()
@@ -344,14 +344,7 @@ impl Workspace {
           .rounded(px(PANE_INNER_RADIUS))
       };
       [
-        img(image)
-          .absolute()
-          .top_0()
-          .left_0()
-          .size_full()
-          .rounded(px(PANE_INNER_RADIUS))
-          .object_fit(ObjectFit::Cover)
-          .into_any_element(),
+        self.wallpaper_slice(image).into_any_element(),
         layer().bg(dim_overlay(dim)).into_any_element(),
         layer()
           .bg(glass(background, wallpaper_glass))
@@ -376,6 +369,29 @@ impl Workspace {
           .child(pane.view.clone()),
       )
       .into_any_element()
+  }
+
+  /// The part of the wallpaper behind a pane. The image covers the whole area of the panes, so the
+  /// ones of a split show a single picture between them.
+  fn wallpaper_slice(&self, image: Arc<RenderImage>) -> impl IntoElement {
+    let area = Rc::clone(&self.panes_area);
+    canvas(
+      |_, _, _| {},
+      move |pane, _, window, _| {
+        // Read while painting, when this frame's area has been measured.
+        let Some(area) = *area.borrow() else {
+          return;
+        };
+        let whole = ObjectFit::Cover.get_bounds(area, image.size(0));
+        let radii = Corners::all(px(PANE_INNER_RADIUS));
+        // It fails only when the GPU has no room for the image, and the pane works without it.
+        let _ = window.paint_image(pane, whole, radii, image, 0, false);
+      },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
   }
 
   pub(super) fn measure_area(&self) -> impl IntoElement {

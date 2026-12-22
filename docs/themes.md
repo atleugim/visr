@@ -176,8 +176,9 @@ dim = 0.3
 
 ### How the image shows
 
-The image is drawn only behind the terminals: each pane shows it cropped to cover the pane, with
-rounded corners like the pane's, and `dim` drawn over it. The gaps between panes keep the theme's
+The image is drawn only behind the terminals, cropped to cover the whole area of the panes. In a
+split, each pane shows the part of the image behind it, so together they show one picture, with
+`dim` drawn over it. The gaps between panes keep the theme's
 colors, or the terminals' background over the desktop in a see-through window. Each terminal's
 background is drawn over the image at most 72% opaque, so the image shows through. In a
 see-through window it is drawn as opaque as `[window]`'s `opacity` instead. The sidebar, side
