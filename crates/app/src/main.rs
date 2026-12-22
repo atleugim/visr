@@ -82,8 +82,7 @@ fn main() {
         system_appearance(cx.window_appearance()),
         &config::themes_dir(),
       );
-      ui::colors::install(&loaded.theme.ui, cx);
-      cx.set_global(TerminalColors::new(&loaded.theme.terminal));
+      install_theme(&loaded.theme, cx);
       // Shown once, when the window opens.
       let theme_notice = notice(&config.messages, &loaded.messages);
       let bounds = Bounds::centered(None, size(px(1100.0), px(700.0)), cx);
@@ -142,6 +141,12 @@ fn main() {
       }
       cx.activate(true);
     });
+}
+
+/// Makes `theme` the one every window draws with.
+pub(crate) fn install_theme(theme: &theme::Theme, cx: &mut App) {
+  ui::colors::install(&theme.ui, cx);
+  cx.set_global(TerminalColors::new(&theme.terminal));
 }
 
 /// Waits for the first window, which GPUI opens on the next tick, and stops the app when it can't

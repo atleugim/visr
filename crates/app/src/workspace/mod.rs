@@ -532,8 +532,7 @@ impl Workspace {
   /// Installs `theme` for the chrome and every terminal, and repaints once.
   fn apply_theme(&mut self, theme: &theme::Theme, cx: &mut Context<Self>) {
     self.theme = Some(theme.clone());
-    ui::colors::install(&theme.ui, cx);
-    cx.set_global(TerminalColors::new(&theme.terminal));
+    crate::install_theme(theme, cx);
     let palette = TerminalColors::palette(cx);
     for pane in self.panes.values() {
       pane

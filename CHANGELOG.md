@@ -29,6 +29,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The screen that installs herdr-core switches between dark and light with the system, as the rest of the app does
 - Closing a split no longer jumps at the end: the pane that stays grows smoothly to its full size
 - Panes keep the same margin from the sidebar as from the side panel and the window's edges
 

@@ -4,10 +4,10 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use config::Config;
+use config::{Config, ThemeChoice};
 use gpui::{
-  AnyElement, ClipboardItem, Context, FocusHandle, KeyDownEvent, SharedString, Window, div,
-  prelude::*, px,
+  AnyElement, ClipboardItem, Context, FocusHandle, KeyDownEvent, SharedString, Subscription,
+  Window, div, prelude::*, px,
 };
 use hc_client::Error;
 use hc_proto::PROTOCOL_GENERATION;
@@ -25,6 +25,7 @@ use super::manifest::{self, MANUAL_URL, Manifest, Plan, Refusal};
 use crate::connection::Connection;
 use crate::startup::startup_message;
 use crate::workspace::Workspace;
+use crate::{install_theme, system_appearance};
 
 /// How much of the installer's output the window shows.
 const LOG_LINES: usize = 14;
@@ -107,6 +108,8 @@ pub(crate) struct Setup {
   /// The setup going out, before the app takes the window.
   leaving: Option<Tween>,
   _task: Option<gpui::Task<()>>,
+  /// Follows the system between dark and light while no theme is named in `config.toml`.
+  _appearance: Subscription,
 }
 
 fn no_build_message(os: &str, arch: &str) -> String {
@@ -248,6 +251,14 @@ impl Setup {
     window: &mut Window,
     cx: &mut Context<Self>,
   ) -> Self {
+    let follows_system = launch.config.theme == ThemeChoice::System;
+    let appearance = cx.observe_window_appearance(window, move |_, window, cx| {
+      if follows_system {
+        let theme = theme::default_theme(system_appearance(window.appearance())).theme;
+        install_theme(&theme, cx);
+        cx.notify();
+      }
+    });
     let mut setup = Self {
       reason,
       state: State::Checking,
@@ -262,6 +273,7 @@ impl Setup {
       shown: None,
       leaving: None,
       _task: None,
+      _appearance: appearance,
     };
     setup.check(window, cx);
     setup
