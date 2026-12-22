@@ -236,18 +236,13 @@ impl Workspace {
       )
       .child(menu_separator(menu_colors))
       .child(
-        menu_item(
-          "settings",
-          "Settings",
-          self.shortcut(Action::OpenSettings),
-          true,
-          menu_colors,
-        )
-        .on_click(cx.listener(|workspace, _, _, cx| {
-          workspace.close_toolbar_menu();
-          cx.notify();
-          cx.defer(open_settings);
-        })),
+        menu_item("settings", "Settings", None, true, menu_colors).on_click(cx.listener(
+          |workspace, _, _, cx| {
+            workspace.close_toolbar_menu();
+            cx.notify();
+            cx.defer(open_settings);
+          },
+        )),
       )
       .children(self.core_update().map(|plan| {
         menu_item("update-core", "Update herdr-core", None, true, menu_colors)
