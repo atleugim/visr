@@ -219,7 +219,7 @@ What there is, and when to use it:
 | Text outside a control                     | `text::{title, heading, group_label, note, caption}` |
 | A row of a list                            | `row::list_row`; `row::row_frame` if it isn't clicked |
 | A setting with its control                 | `row::setting_row`                               |
-| A group of things on a page                | `card::card`; `card::card_row` for a scrolled list |
+| A group of settings on a page              | `card::card_row`, one for each row               |
 | A pane's frame                             | `card::pane_frame`, `card::lifted_pane`          |
 | An error, or a program's output            | `card::banner`, `card::log_box`                  |
 | A menu                                     | `menu::menu_panel` with `menu_item`, in a `popup` |

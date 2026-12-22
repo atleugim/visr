@@ -73,8 +73,7 @@ pub struct UiColors {
   pub surface_raised: Rgba,
   /// A menu row under the pointer.
   pub surface_raised_hover: Rgba,
-  /// The page behind the cards of the settings and the setup, the track of a slider, and a
-  /// program's output.
+  /// The page behind the cards of the settings, the track of a slider, and a program's output.
   pub surface_sunken: Rgba,
   /// The background of a text field, a select and a shortcut's keys.
   pub surface_input: Rgba,

@@ -95,7 +95,7 @@ focused pane's title, the pane body, the startup screen) takes its colors from `
 | `surface_hover_strong` | A button being pressed or under the pointer inside a row, a shell icon's backing, and the track of a switch that is off. |
 | `surface_raised`       | Menus and other panels that float over the window, and the knob of a switch that is off.                        |
 | `surface_raised_hover` | A menu row under the pointer.                                                                                   |
-| `surface_sunken`       | The page behind the cards of the settings and the setup, the track of a slider, and a program's output.         |
+| `surface_sunken`       | The page behind the cards of the settings, the track of a slider, and a program's output.                       |
 | `surface_input`        | The background of a text field, a select and a shortcut's keys.                                                 |
 | `surface_error`        | The banner that reports an error, under text in `status_blocked`. A see-through tint of that color works in any theme. |
 | `border`               | The edge of a pane, the divider lines and the separators of a menu.                                             |

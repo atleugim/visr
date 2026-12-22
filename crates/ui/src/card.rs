@@ -5,16 +5,6 @@ use gpui::{Div, Hsla, SharedString, div, prelude::*, px};
 use crate::colors::Colors;
 use crate::tokens::{PANE_BORDER_WIDTH, PANE_RADIUS, RADIUS_LG, RADIUS_MD, TEXT_SM, TEXT_XS};
 
-/// A card on the page.
-pub fn card(colors: Colors) -> Div {
-  div()
-    .rounded(px(RADIUS_LG))
-    .border_1()
-    .border_color(colors.border_input)
-    .bg(colors.surface)
-    .shadow_xs()
-}
-
 /// Which edges of a card a row of it draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CardEdges {
