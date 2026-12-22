@@ -57,7 +57,7 @@ impl Workspace {
   }
 
   fn file_row(&self, row: tree::Row, cx: &mut Context<Self>) -> AnyElement {
-    let colors = Colors::active(cx);
+    let colors = self.colors(cx);
     let icon = if row.is_dir {
       file_icons::folder(&row.name)
     } else {

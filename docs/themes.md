@@ -208,7 +208,8 @@ blur = true
 
 - `opacity` is the terminals' background. The sidebar and side panel are always more opaque:
   half way from it to fully opaque. Text stays fully opaque, and the gaps between panes take the
-  terminals' background.
+  terminals' background. A row or a button that is active or under the pointer is a tint over them,
+  so it lets the desktop through too.
 - Over a wallpaper, `opacity` is how opaque the terminals' background is over the image: the
   lower it is, the more of the image shows.
 - `opacity = 1` is the same as leaving it out: the window is opaque, a wallpaper keeps its usual
@@ -217,8 +218,9 @@ blur = true
 - On macOS the blur has a fixed radius of 50 points and keeps the theme's colors, through a private
   macOS call that other terminals use too; a later macOS could stop honoring it. Windows uses the
   system's blur.
-- Menus, popups and the Settings and About windows stay opaque.
-- A zoomed pane is drawn opaque, so the panes under it don't show through.
+- The toolbar's and the sidebar's menus are as opaque as the sidebar. The Settings and About windows
+  stay opaque.
+- A zoomed pane is as see-through as the others: the panes under it fade out while it is zoomed.
 - The Window section of Appearance in Settings sets both, as the Opacity slider and the Blur
   switch. Blur is disabled while the slider is at Opaque.
 

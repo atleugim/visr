@@ -172,7 +172,7 @@ impl Workspace {
     icon: AnyElement,
     cx: &mut Context<Self>,
   ) -> AnyElement {
-    let colors = Colors::active(cx);
+    let colors = self.colors(cx);
     let target = address.to_string();
     let id = SharedString::from(format!("{action:?}-{address}"));
     icon_button(id, colors)
@@ -318,16 +318,8 @@ impl Workspace {
       colors.border
     };
     let see_through = self.config.window.see_through();
-    // The zoomed card needs an opaque backing so text from the panes below cannot show through.
-    // Other see-through cards get their background from the window itself.
-    let fill = if zoomed && see_through.is_some() {
-      Some(Hsla {
-        a: 1.0,
-        ..background
-      })
-    } else {
-      (see_through.is_none() && wallpaper.is_none()).then_some(background)
-    };
+    // See-through cards get their background from the window itself.
+    let fill = (see_through.is_none() && wallpaper.is_none()).then_some(background);
     // An opaque window keeps the wallpaper's usual glass, whether `opacity` is missing or 1.
     let wallpaper_glass = see_through.unwrap_or(GLASS_ALPHA);
     // Over a wallpaper each card draws its own part of the image, so the gaps between panes show
@@ -413,8 +405,14 @@ impl Workspace {
     let from = self.pane_bounds.borrow().get(&zoom.address).copied()?;
     let t = zoom.tween.value(now);
     let ease = |start: Pixels, end: Pixels| start + (end - start) * t;
-    Some(
+    // A shadow is painted under the whole card too, so it would darken a see-through one.
+    let card = if self.config.window.see_through().is_some() {
+      div()
+    } else {
       lifted_pane()
+    };
+    Some(
+      card
         .absolute()
         .left(ease(from.origin.x - area.origin.x, px(0.0)))
         .top(ease(from.origin.y - area.origin.y, px(0.0)))
@@ -422,6 +420,15 @@ impl Workspace {
         .h(ease(from.size.height, area.size.height))
         .child(self.render_pane(&zoom.address, pane, (true, true), true, cx)),
     )
+  }
+
+  /// How much of the tab's panes shows. In a see-through window they fade out as one of them zooms
+  /// over them, or their text would show through it.
+  pub(super) fn panes_opacity(&self, now: Instant) -> f32 {
+    match self.zoomed() {
+      Some(zoom) if self.config.window.see_through().is_some() => 1.0 - zoom.tween.value(now),
+      _ => 1.0,
+    }
   }
 
   /// The ratio and divider width a split is drawn at while it opens or closes. The divider grows

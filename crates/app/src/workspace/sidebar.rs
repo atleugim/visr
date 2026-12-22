@@ -218,7 +218,7 @@ impl Workspace {
   /// Draws the parts every sidebar line shares, with its menu and its name to edit. Only a row
   /// has a close button; a folder's line keeps its room, so the dots line up.
   fn sidebar_row(&self, content: SidebarRow, cx: &mut Context<Self>) -> AnyElement {
-    let colors = Colors::active(cx);
+    let colors = self.colors(cx);
     let SidebarRow {
       key,
       icon,
@@ -455,7 +455,7 @@ impl Workspace {
   }
 
   pub(super) fn sidebar_toggle(&self, cx: &mut Context<Self>) -> impl IntoElement {
-    let colors = Colors::active(cx);
+    let colors = self.colors(cx);
     icon_button("toggle-sidebar", colors)
       .child(sidebar_icon(colors.text_muted))
       .on_click(cx.listener(|workspace, _, _, cx| {
@@ -466,7 +466,7 @@ impl Workspace {
 
   /// Starts a shell. It belongs to the sidebar and goes with it.
   fn new_shell_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
-    let colors = Colors::active(cx);
+    let colors = self.colors(cx);
     icon_button("new-shell", colors)
       .child(plus_icon(colors.text_muted))
       .on_click(cx.listener(|workspace, _, window, cx| {
@@ -479,7 +479,7 @@ impl Workspace {
     items: &[SidebarItem],
     cx: &mut Context<Self>,
   ) -> impl IntoElement {
-    let colors = Colors::active(cx);
+    let colors = self.colors(cx);
     // Leaves room for the macOS traffic lights, which sit over this strip.
     let titlebar = div()
       .h(px(TITLEBAR_HEIGHT))

@@ -3,6 +3,21 @@
 use super::*;
 
 impl Workspace {
+  /// The colors of the window's own controls and rows, which let the desktop through with it.
+  pub(super) fn colors(&self, cx: &App) -> Colors {
+    let colors = Colors::active(cx);
+    if self.config.window.see_through().is_some() {
+      colors.see_through()
+    } else {
+      colors
+    }
+  }
+
+  /// How opaque the menus over the window are: as much as the sidebar.
+  pub(super) fn menu_opacity(&self) -> f32 {
+    self.config.window.see_through().map_or(1.0, chrome_opacity)
+  }
+
   /// Grows in lines new on the sidebar, as the rows of a folder just opened, and drops the
   /// motions that are done.
   fn track_motion(&mut self, items: &[SidebarItem], now: Instant) {
@@ -144,7 +159,12 @@ impl Render for Workspace {
           .relative()
           .flex_1()
           .min_h_0()
-          .child(panes)
+          .child(
+            div()
+              .size_full()
+              .opacity(self.panes_opacity(now))
+              .child(panes),
+          )
           .child(self.measure_area())
           .children(self.render_zoom(now, cx)),
       )

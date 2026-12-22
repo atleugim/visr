@@ -101,7 +101,7 @@ impl Workspace {
   /// A change as a row: it opens its file in the editor the toolbar's menu offers, unless the
   /// file is gone.
   fn change_row(&self, change: &Change, root: Option<&str>, cx: &mut Context<Self>) -> AnyElement {
-    let colors = Colors::active(cx);
+    let colors = self.colors(cx);
     let (letter, color) = status_mark(change.status, colors);
     let (name, folder) = split_path(&change.path);
     // An untracked folder is listed by its own name, with a slash.

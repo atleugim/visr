@@ -272,7 +272,7 @@ impl RenderOnce for Select {
           })
       });
       let close = set_open.clone();
-      let panel = menu_panel(colors)
+      let panel = menu_panel(1.0, colors)
         .id((self.id.clone(), "list"))
         .w(self.width)
         .max_h(px(LIST_MAX_HEIGHT))

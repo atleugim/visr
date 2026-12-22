@@ -47,6 +47,18 @@ impl Colors {
     *cx.global::<Self>()
   }
 
+  /// The same colors for a see-through window: what marks a row or a button under the pointer or
+  /// active is a faint tint, so it lets through as much as the surface it is on.
+  pub fn see_through(self) -> Self {
+    Self {
+      surface_hover: tint(self.surface_hover, self.surface),
+      surface_active: tint(self.surface_active, self.surface),
+      surface_hover_strong: tint(self.surface_hover_strong, self.surface),
+      surface_raised_hover: tint(self.surface_raised_hover, self.surface_raised),
+      ..self
+    }
+  }
+
   fn from_theme(ui: &theme::UiColors) -> Self {
     Self {
       surface: hsla(ui.surface),
@@ -97,6 +109,39 @@ pub fn glass(color: Hsla, opacity: f32) -> Hsla {
     a: color.a.min(opacity),
     ..color
   }
+}
+
+/// The most see-through color that looks like `color` over an opaque `surface`. One that is already
+/// see-through stays as it is.
+fn tint(color: Hsla, surface: Hsla) -> Hsla {
+  if color.a < 1.0 {
+    return color;
+  }
+  let (color, surface) = (Rgba::from(color), Rgba::from(surface));
+  // How far a channel is from the surface, out of all it could move that way.
+  let reach = |to: f32, from: f32| {
+    if to > from {
+      (to - from) / (1.0 - from)
+    } else if to < from {
+      (from - to) / from
+    } else {
+      0.0
+    }
+  };
+  let a = reach(color.r, surface.r)
+    .max(reach(color.g, surface.g))
+    .max(reach(color.b, surface.b));
+  if a == 0.0 {
+    return gpui::transparent_black();
+  }
+  let channel = |to: f32, from: f32| (from + (to - from) / a).clamp(0.0, 1.0);
+  Rgba {
+    r: channel(color.r, surface.r),
+    g: channel(color.g, surface.g),
+    b: channel(color.b, surface.b),
+    a,
+  }
+  .into()
 }
 
 /// How opaque the chrome (sidebar and side panel) is when the terminals are `terminal` opaque:
@@ -152,6 +197,40 @@ mod tests {
   #[test]
   fn glass_keeps_lower_alpha() {
     assert_eq!(glass(hsla(0., 0., 0., 0.3), GLASS_ALPHA).a, 0.3);
+  }
+
+  #[test]
+  fn a_tint_looks_the_same_on_its_surface_and_lets_more_through() {
+    for name in theme::builtin_names() {
+      let ui = theme::builtin(name).expect("built-in exists").theme.ui;
+      let solid = Colors::from_theme(&ui);
+      let glass = solid.see_through();
+      for (color, tint, surface) in [
+        (solid.surface_hover, glass.surface_hover, solid.surface),
+        (solid.surface_active, glass.surface_active, solid.surface),
+        (
+          solid.surface_hover_strong,
+          glass.surface_hover_strong,
+          solid.surface,
+        ),
+        (
+          solid.surface_raised_hover,
+          glass.surface_raised_hover,
+          solid.surface_raised,
+        ),
+      ] {
+        let (color, tint, surface) = (Rgba::from(color), Rgba::from(tint), Rgba::from(surface));
+        assert!(tint.a < 0.4, "{name}: {}", tint.a);
+        for (color, tint_channel, surface) in [
+          (color.r, tint.r, surface.r),
+          (color.g, tint.g, surface.g),
+          (color.b, tint.b, surface.b),
+        ] {
+          let shown = surface * (1.0 - tint.a) + tint_channel * tint.a;
+          assert!((shown - color).abs() < 0.005, "{name}: {shown} {color}");
+        }
+      }
+    }
   }
 
   #[test]

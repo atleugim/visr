@@ -2,7 +2,7 @@
 
 use gpui::{AnyElement, Div, Hsla, SharedString, Stateful, div, prelude::*, px};
 
-use crate::colors::Colors;
+use crate::colors::{Colors, glass};
 use crate::kbd::Kbd;
 use crate::tokens::{MENU_ITEM_HEIGHT, RADIUS_LG, RADIUS_MD, TEXT_BASE};
 
@@ -29,15 +29,17 @@ pub enum PopupSide {
   Below,
 }
 
-/// The raised card a menu's items sit on. The caller sets its width.
-pub fn menu_panel(colors: Colors) -> Div {
+/// The raised card a menu's items sit on, `opacity` opaque: less than 1 in a see-through window.
+/// The caller sets its width.
+pub fn menu_panel(opacity: f32, colors: Colors) -> Div {
   div()
     .p(px(PANEL_PADDING))
     .rounded(px(RADIUS_LG))
     .border_1()
     .border_color(colors.border_input)
-    .bg(colors.surface_raised)
-    .shadow_lg()
+    .bg(glass(colors.surface_raised, opacity))
+    // A shadow is painted under the whole card too, so it would darken a see-through one.
+    .when(opacity >= 1.0, |panel| panel.shadow_lg())
     .text_size(px(TEXT_BASE))
     .text_color(colors.text)
     .occlude()

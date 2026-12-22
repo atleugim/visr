@@ -83,7 +83,7 @@ impl Workspace {
   /// Only while a terminal is active.
   pub(super) fn render_toolbar(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
     self.layout.focused()?;
-    let colors = Colors::active(cx);
+    let colors = self.colors(cx);
     let bounds = Rc::clone(&self.more_bounds);
     let more = icon_button("toolbar-more", colors)
       .child(glyph_icon(ICON_ELLIPSIS))
@@ -159,9 +159,9 @@ impl Workspace {
     let open_folder = folder.clone();
     let open_editor = folder.clone();
     let new_terminal = folder;
-    let colors = Colors::active(cx);
+    let colors = self.colors(cx);
     let menu_colors = menu_colors(colors);
-    let panel = menu_panel(colors)
+    let panel = menu_panel(self.menu_opacity(), colors)
       .w(px(MENU_MIN_WIDTH))
       // A press on the button itself is the button's: it closes the menu with its own click.
       .on_mouse_down_out(cx.listener(|workspace, event: &MouseDownEvent, _, cx| {

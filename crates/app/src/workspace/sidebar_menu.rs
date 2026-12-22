@@ -28,7 +28,7 @@ impl Workspace {
     window_height: Pixels,
     cx: &mut Context<Self>,
   ) -> impl IntoElement {
-    let colors = Colors::active(cx);
+    let colors = self.colors(cx);
     let menu_colors = menu_colors(colors);
     let entries = match &menu.target {
       MenuTarget::Line(SidebarKey::Row(row)) => self.session_menu(items, row, menu_colors, cx),
@@ -48,7 +48,7 @@ impl Workspace {
         .into_any_element(),
       ],
     };
-    menu_panel(colors)
+    menu_panel(self.menu_opacity(), colors)
       .id("sidebar-menu")
       .min_w(px(MENU_MIN_WIDTH))
       .max_w(px(MENU_MAX_WIDTH))
