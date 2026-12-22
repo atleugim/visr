@@ -160,7 +160,11 @@ fn render_strip(
         .map_or(&entry.theme, |(_, theme)| theme),
       selected: index == picked,
     };
-    let card = theme_card((label, index), card, &entry.handle, colors, window).on_click(
+    let card = theme_card(
+      (label, index),
+      card,
+      &entry.handle,
+      colors,
       cx.listener(move |settings, _, _, cx| {
         // Custom has its own pick: the first time, it has to be made.
         if is_custom {

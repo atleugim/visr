@@ -30,8 +30,8 @@ pub fn field_ring(focused: bool, radius: f32, colors: Colors) -> Option<Div> {
 
 /// The ring of a picked card. The gap between them shows it around a card of any color. The parent
 /// is as in [`control_ring`].
-pub fn selected_ring(selected: bool, radius: f32, colors: Colors) -> Option<Div> {
-  selected.then(|| ring(CONTROL_RING, radius, PICKED_OFFSET, colors.button_primary))
+pub fn selected_ring(selected: bool, radius: f32, color: Hsla) -> Option<Div> {
+  selected.then(|| ring(CONTROL_RING, radius, PICKED_OFFSET, color))
 }
 
 fn ring(width: f32, radius: f32, offset: f32, color: Hsla) -> Div {

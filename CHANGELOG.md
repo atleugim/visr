@@ -24,7 +24,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Breaking:** Visr always follows the system, with a theme you pick for dark and another for light, in Settings or as `dark` and `light` in a `[theme]` table in `config.toml`; an earlier `theme = "…"` line is used only while the system has that theme's appearance
 - Dark and light each have a Custom theme of their own
 - A theme that is missing or can't be read falls back to the default for the system's appearance
-- Themes in Settings are cards that preview their text, selection, accent and terminal colors, in a strip for dark and one for light
+- Themes in Settings preview their colors in cards that use their own accent for the outline and shrink slightly while pressed
 - Settings fades in when it opens on macOS, unless the system reduces motion
 - A new look for the whole app, after Cloudflare's Kumo: denser lists, thin edges, and blue only for the main action; Settings groups its options in cards, and menus ease out when they close, unless the system reduces motion
 - Shortcuts are drawn as keys in menus, in the Keyboard section of Settings and where no terminal is open
