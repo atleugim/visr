@@ -297,7 +297,7 @@ impl Workspace {
           button
             .opacity(0.0)
             .group_hover("row", |button| button.opacity(1.0))
-            .child(close_icon(dim))
+            .child(small_icon(ICON_CLOSE, dim, IconSize::Small))
         })
         .when(!is_live, |button| button.px_1().child("rm"))
         .on_click(cx.listener(move |workspace, _, _, cx| {
@@ -439,7 +439,7 @@ impl Workspace {
     let id = folder.id;
     let content = SidebarRow {
       key: SidebarKey::Folder(id),
-      icon: glyph(icon, colors),
+      icon: ui::icons::icon(icon, colors.text_muted, IconSize::Small).into_any_element(),
       name: folder.name.clone(),
       dot,
       blocked,
@@ -457,7 +457,7 @@ impl Workspace {
   pub(super) fn sidebar_toggle(&self, cx: &mut Context<Self>) -> impl IntoElement {
     let colors = Colors::active(cx);
     icon_button("toggle-sidebar", colors)
-      .child(sidebar_icon(colors.text_muted))
+      .child(icon(ICON_SIDEBAR, colors.text_muted, IconSize::Small))
       .on_click(cx.listener(|workspace, _, _, cx| {
         workspace.toggle_sidebar();
         cx.notify();
@@ -468,7 +468,7 @@ impl Workspace {
   fn new_shell_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
     let colors = Colors::active(cx);
     icon_button("new-shell", colors)
-      .child(plus_icon(colors.text_muted))
+      .child(icon(ICON_ADD, colors.text_muted, IconSize::Small))
       .on_click(cx.listener(|workspace, _, window, cx| {
         workspace.run_action(Action::NewTab, window, cx);
       }))

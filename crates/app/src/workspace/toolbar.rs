@@ -86,7 +86,7 @@ impl Workspace {
     let colors = Colors::active(cx);
     let bounds = Rc::clone(&self.more_bounds);
     let more = icon_button("toolbar-more", colors)
-      .child(glyph_icon(ICON_ELLIPSIS))
+      .child(icon(ICON_ELLIPSIS, colors.text_muted, IconSize::Small))
       .child(
         canvas(
           move |measured, _, _| {
@@ -108,7 +108,7 @@ impl Workspace {
       }));
     let panel_button = |id: &'static str,
                         panel: Panel,
-                        glyph: (&'static str, f32),
+                        path: &'static str,
                         label: &'static str,
                         cx: &mut Context<Self>| {
       ghost_button(id, self.panel == Some(panel), colors)
@@ -116,7 +116,15 @@ impl Workspace {
         // takes less to look the same as the other.
         .pl_1()
         .pr_2()
-        .child(glyph_icon(glyph))
+        .child(icon(
+          path,
+          if self.panel == Some(panel) {
+            colors.text
+          } else {
+            colors.text_muted
+          },
+          IconSize::Small,
+        ))
         .child(label)
         .on_click(cx.listener(move |workspace, _, _, cx| {
           workspace.toggle_panel(panel, cx);
@@ -177,7 +185,7 @@ impl Workspace {
       .child(
         menu_item_icon(
           "open-folder",
-          glyph(ICON_FOLDER_OPENED, colors),
+          icon(ICON_FOLDER_OPENED, colors.text_muted, IconSize::Small).into_any_element(),
           "Open Folder",
           has_folder,
           menu_colors,
@@ -200,10 +208,7 @@ impl Workspace {
             .size(px(12.0))
             .text_color(rgb(editor.color))
             .into_any_element(),
-          None => div()
-            .text_color(rgb(editor.color))
-            .child(glyph_icon(ICON_CODE))
-            .into_any_element(),
+          None => icon(ICON_CODE, rgb(editor.color).into(), IconSize::Small).into_any_element(),
         };
         menu_item_icon("open-editor", logo, &label, has_folder, menu_colors).when(
           has_folder,
@@ -222,7 +227,7 @@ impl Workspace {
       .child(
         menu_item_icon(
           "new-terminal",
-          glyph(ICON_TERMINAL, colors),
+          icon(ICON_TERMINAL, colors.text_muted, IconSize::Small).into_any_element(),
           "New Terminal",
           has_folder,
           menu_colors,
@@ -236,13 +241,18 @@ impl Workspace {
       )
       .child(menu_separator(menu_colors))
       .child(
-        menu_item("settings", "Settings", None, true, menu_colors).on_click(cx.listener(
-          |workspace, _, _, cx| {
-            workspace.close_toolbar_menu();
-            cx.notify();
-            cx.defer(open_settings);
-          },
-        )),
+        menu_item_icon(
+          "settings",
+          icon(ICON_SETTINGS, colors.text_muted, IconSize::Small).into_any_element(),
+          "Settings",
+          true,
+          menu_colors,
+        )
+        .on_click(cx.listener(|workspace, _, _, cx| {
+          workspace.close_toolbar_menu();
+          cx.notify();
+          cx.defer(open_settings);
+        })),
       )
       .children(self.core_update().map(|plan| {
         menu_item("update-core", "Update herdr-core", None, true, menu_colors)

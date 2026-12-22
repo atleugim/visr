@@ -4,6 +4,7 @@ use std::ops::Range;
 use std::path::PathBuf;
 
 use ui::file_icons;
+use ui::icons::{ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT};
 
 use crate::tree;
 
@@ -11,9 +12,6 @@ use super::panel::{panel_frame, panel_note};
 use super::*;
 
 const INDENT: f32 = 14.0;
-/// Codicons: chevrons for a folder closed and open.
-const CHEVRON_RIGHT: &str = "\u{eab6}";
-const CHEVRON_DOWN: &str = "\u{eab4}";
 
 impl Workspace {
   /// Opens or closes a folder. It opens at once and its entries follow as soon as the background
@@ -64,9 +62,9 @@ impl Workspace {
       file_icons::file(&row.name)
     };
     let chevron = row.is_dir.then_some(if row.expanded {
-      CHEVRON_DOWN
+      ICON_CHEVRON_DOWN
     } else {
-      CHEVRON_RIGHT
+      ICON_CHEVRON_RIGHT
     });
     let path = row.path.clone();
     // A folder opens; a file opens in the editor, when there is one.
@@ -105,10 +103,7 @@ impl Workspace {
         div()
           .w(px(12.0))
           .flex_none()
-          .font_family(ICON_FONT)
-          .text_size(px(TEXT_XS))
-          .text_color(colors.text_muted)
-          .children(chevron),
+          .children(chevron.map(|path| small_icon(path, colors.text_muted, IconSize::Tiny))),
       )
       .child(gpui::img(icon).size(px(16.0)).flex_none())
       .child(div().min_w_0().truncate().child(row.name))

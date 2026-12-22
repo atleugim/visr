@@ -59,6 +59,15 @@ impl Section {
     Section::Updates,
   ];
 
+  fn icon(self) -> &'static str {
+    match self {
+      Section::Appearance => ui::icons::ICON_APPEARANCE,
+      Section::Font => ui::icons::ICON_FONT,
+      Section::Keyboard => ui::icons::ICON_KEYBOARD,
+      Section::Updates => ui::icons::ICON_UPDATES,
+    }
+  }
+
   fn label(self) -> &'static str {
     match self {
       Section::Appearance => "Appearance",
@@ -826,6 +835,11 @@ impl Settings {
           colors,
           window,
         )
+        .child(ui::icons::icon(
+          section.icon(),
+          colors.text_muted,
+          IconSize::Base,
+        ))
         .child(div().flex_1().child(section.label()))
         .when(section == Section::Updates && update_found, |row| {
           row.child(update_dot(colors))
@@ -944,6 +958,15 @@ impl Render for Settings {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn each_section_has_a_distinct_bundled_icon() {
+    let icons: Vec<_> = Section::ALL.iter().map(|section| section.icon()).collect();
+    for (index, path) in icons.iter().enumerate() {
+      assert!(ui::icons::solar(path).is_some(), "{path}");
+      assert!(!icons[..index].contains(path), "{path}");
+    }
+  }
 
   #[test]
   fn resetting_keys_undoes_swaps_and_removals() {

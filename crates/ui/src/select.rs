@@ -11,7 +11,7 @@ use gpui::{
 };
 
 use crate::colors::Colors;
-use crate::icons::{ICON_CHECK, ICON_SELECT, glyph_icon};
+use crate::icons::{ICON_CHECK, ICON_SELECT, IconSize, icon};
 use crate::menu::{PopupSide, menu_panel, popup};
 use crate::motion;
 use crate::states::field_ring;
@@ -205,11 +205,7 @@ impl RenderOnce for Select {
       )
       .children(field_ring(focused || open, RADIUS_LG, colors))
       .child(div().flex_1().min_w_0().truncate().child(label))
-      .child(
-        div()
-          .text_color(colors.text_muted)
-          .child(glyph_icon(ICON_SELECT)),
-      )
+      .child(icon(ICON_SELECT, colors.text_muted, IconSize::Small))
       .child(measure)
       .on_click({
         let (set_open, scroll) = (set_open.clone(), scroll.clone());
@@ -264,7 +260,7 @@ impl RenderOnce for Select {
           .hover(move |row| row.bg(colors.surface_raised_hover))
           .child(styled(option, div().flex_1().min_w_0().truncate()).child(option.label.clone()))
           .when(Some(index) == selected, |row| {
-            row.child(glyph_icon(ICON_CHECK))
+            row.child(icon(ICON_CHECK, colors.text, IconSize::Small))
           })
           .on_click(move |_, window, cx| {
             set_open(false, window, cx);

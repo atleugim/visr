@@ -1,0 +1,12 @@
+Solar Linear UI icons, copied unchanged from @solar-icons/static 2.8.0:
+https://registry.npmjs.org/@solar-icons/static/-/static-2.8.0.tgz
+
+Original Solar icon set by 480 Design:
+https://www.figma.com/community/file/1166831539721848736
+Original icons and corrections are licensed CC BY 4.0:
+https://creativecommons.org/licenses/by/4.0/
+
+The Solar Icons project also includes new original icons under MIT, with their
+authors credited in its catalogue: https://solar-icons.dev/
+Upstream project: https://github.com/saoudi-h/solar-icons
+See LICENSE.txt and LICENSE-THIRD-PARTY.txt for the notices from the package.

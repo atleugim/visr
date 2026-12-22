@@ -1,122 +1,97 @@
-//! Icons drawn from boxes, strokes and glyphs, so they center like each other.
+//! Solar Linear icons for Visr's controls, bundled as SVGs so drawing never needs disk I/O.
 
-use gpui::{AnyElement, Axis, Hsla, IntoElement, canvas, div, point, prelude::*, px};
+use gpui::{AnyElement, Axis, Div, Hsla, IntoElement, SharedString, Svg, div, prelude::*, px, svg};
 
 use crate::tokens::{ICON_BOX, RADIUS_SM};
 
-/// The bundled Nerd Font the glyph icons come from.
-pub const ICON_FONT: &str = "Lilex Nerd Font Mono";
-/// Material Design icons: diagonal arrows out to expand a pane, in to put it back.
-pub const ICON_EXPAND: &str = "\u{f0616}";
-pub const ICON_RESTORE: &str = "\u{f0615}";
-/// Each with the size that makes it look as big as the others: the glyphs fill their boxes
-/// differently.
-pub const ICON_FOLDER: (&str, f32) = ("\u{ea83}", 19.0);
-pub const ICON_SOURCE_CONTROL: (&str, f32) = ("\u{ea68}", 15.0);
-pub const ICON_ELLIPSIS: (&str, f32) = ("\u{ea7c}", 19.0);
-pub const ICON_FOLDER_OPENED: (&str, f32) = ("\u{eaf7}", 20.0);
-pub const ICON_TERMINAL: (&str, f32) = ("\u{ea85}", 20.0);
-/// For an editor without a logo of its own.
-pub const ICON_CODE: (&str, f32) = ("\u{eac4}", 20.0);
-/// Material Design unfold-more-horizontal: a select that opens a list.
-pub const ICON_SELECT: (&str, f32) = ("\u{f054f}", 16.0);
-/// Codicon check: the choice picked in a list.
-pub const ICON_CHECK: (&str, f32) = ("\u{eab2}", 16.0);
+macro_rules! solar_icons {
+  ($($icon:ident => $name:literal),+ $(,)?) => {
+    $(pub const $icon: &str = concat!("icons/solar/", $name, ".svg");)+
+    const SOLAR: &[(&str, &[u8])] = &[$((
+      $icon,
+      include_bytes!(concat!("../assets/icons/solar/", $name, ".svg")),
+    )),+];
+  };
+}
 
-/// A codicon centered in a box of one size, so every toolbar icon sits in the same place.
-pub fn glyph_icon((glyph, size): (&'static str, f32)) -> impl IntoElement {
+solar_icons! {
+  ICON_ADD => "add",
+  ICON_APPEARANCE => "palette",
+  ICON_CHEVRON_DOWN => "alt-arrow-down",
+  ICON_CHEVRON_RIGHT => "alt-arrow-right",
+  ICON_CHECK => "check",
+  ICON_CLOSE => "close",
+  ICON_CODE => "code",
+  ICON_ELLIPSIS => "menu-dots",
+  ICON_EXPAND => "full-screen",
+  ICON_FOLDER => "folder",
+  ICON_FOLDER_OPENED => "folder-open",
+  ICON_FONT => "text-format",
+  ICON_KEYBOARD => "keyboard",
+  ICON_RESTORE => "quit-full-screen",
+  ICON_SELECT => "chevrons-up-down",
+  ICON_SETTINGS => "settings",
+  ICON_SIDEBAR => "panel-left",
+  ICON_SOURCE_CONTROL => "git-branch",
+  ICON_SPLIT_HORIZONTAL => "columns-2",
+  ICON_SPLIT_VERTICAL => "rows-2",
+  ICON_TERMINAL => "programming",
+  ICON_UPDATES => "refresh",
+}
+
+/// Loads a Solar icon by the path GPUI uses to cache it.
+pub fn solar(path: &str) -> Option<&'static [u8]> {
+  SOLAR
+    .iter()
+    .find(|(known, _)| *known == path)
+    .map(|(_, svg)| *svg)
+}
+
+/// The sizes of interface icons. Their hit targets and shared boxes stay the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IconSize {
+  Tiny,
+  Small,
+  Base,
+}
+
+impl IconSize {
+  fn pixels(self) -> f32 {
+    match self {
+      Self::Tiny => 12.0,
+      Self::Small => 14.0,
+      Self::Base => 16.0,
+    }
+  }
+}
+
+/// Draws a Solar icon in the shared icon box, tinted for the control's state.
+pub fn icon(path: &'static str, color: Hsla, size: IconSize) -> Div {
   div()
     .size(px(ICON_BOX))
-    .overflow_hidden()
-    .flex()
-    .items_center()
-    .justify_center()
-    .font_family(ICON_FONT)
-    .text_size(px(size))
-    .child(glyph)
-}
-
-/// A small window outline cut in two along `axis`, drawn with boxes so it needs no icon font.
-pub fn split_icon(axis: Axis, color: Hsla) -> AnyElement {
-  let line = div().bg(color);
-  let line = match axis {
-    Axis::Horizontal => line.w(px(1.0)).h_full(),
-    Axis::Vertical => line.h(px(1.0)).w_full(),
-  };
-  div()
-    .w(px(13.0))
-    .h(px(11.0))
-    .border_1()
-    .border_color(color)
-    .rounded(px(RADIUS_SM))
-    .flex()
-    .when(axis == Axis::Vertical, |icon| icon.flex_col())
-    .justify_center()
-    .items_center()
-    .child(line)
-    .into_any_element()
-}
-
-/// A window with its left panel marked off: the sidebar.
-pub fn sidebar_icon(color: Hsla) -> impl IntoElement {
-  div()
-    .w(px(15.0))
-    .h(px(12.0))
     .flex_none()
-    .border_1()
-    .border_color(color)
-    .rounded(px(RADIUS_SM))
     .flex()
-    .child(div().w(px(4.0)).h_full().border_r_1().border_color(color))
+    .items_center()
+    .justify_center()
+    .child(small_icon(path, color, size))
 }
 
-/// An X drawn as two strokes: a typed × sits below the middle in most fonts.
-pub fn close_icon(color: Hsla) -> impl IntoElement {
-  let size = 9.0;
-  canvas(
-    |_, _, _| {},
-    move |bounds, _, window, _| {
-      let mut path = gpui::PathBuilder::stroke(px(1.25));
-      let (left, top) = (bounds.origin.x, bounds.origin.y);
-      let (right, bottom) = (left + px(size), top + px(size));
-      path.move_to(point(left, top));
-      path.line_to(point(right, bottom));
-      path.move_to(point(right, top));
-      path.line_to(point(left, bottom));
-      if let Ok(path) = path.build() {
-        window.paint_path(path, color);
-      }
-    },
-  )
-  .size(px(size))
-  .flex_none()
+/// Draws a Solar icon in a smaller spot, such as a sidebar tile or a tree chevron.
+pub fn small_icon(path: &'static str, color: Hsla, size: IconSize) -> Svg {
+  svg()
+    .path(SharedString::new_static(path))
+    .size(px(size.pixels()))
+    .flex_none()
+    .text_color(color)
 }
 
-/// Drawn rather than typed, so it centers exactly like the other icons.
-pub fn plus_icon(color: Hsla) -> impl IntoElement {
-  let (size, stroke) = (12.0, 1.5);
-  let middle = (size - stroke) / 2.0;
-  div()
-    .relative()
-    .size(px(size))
-    .child(
-      div()
-        .absolute()
-        .left_0()
-        .top(px(middle))
-        .w_full()
-        .h(px(stroke))
-        .bg(color),
-    )
-    .child(
-      div()
-        .absolute()
-        .top_0()
-        .left(px(middle))
-        .h_full()
-        .w(px(stroke))
-        .bg(color),
-    )
+/// Shows the two panes a split will make.
+pub fn split_icon(axis: Axis, color: Hsla) -> AnyElement {
+  let path = match axis {
+    Axis::Horizontal => ICON_SPLIT_HORIZONTAL,
+    Axis::Vertical => ICON_SPLIT_VERTICAL,
+  };
+  icon(path, color, IconSize::Small).into_any_element()
 }
 
 /// The colors of a shell's icon.
@@ -126,7 +101,7 @@ pub struct ShellColors {
   pub text: Hsla,
 }
 
-/// The `>_` of a terminal on a small tile.
+/// The terminal icon on a small tile.
 pub fn shell_icon(colors: ShellColors) -> impl IntoElement {
   div()
     .size(px(ICON_BOX))
@@ -136,9 +111,7 @@ pub fn shell_icon(colors: ShellColors) -> impl IntoElement {
     .justify_center()
     .rounded(px(RADIUS_SM))
     .bg(colors.background)
-    .text_size(px(10.0))
-    .text_color(colors.text)
-    .child(">_")
+    .child(small_icon(ICON_TERMINAL, colors.text, IconSize::Small))
 }
 
 /// The colors of a stack icon: the shell in front, the accent of the one behind it, and the
@@ -173,9 +146,33 @@ pub fn stack_icon(colors: StackColors) -> AnyElement {
         .flex()
         .items_center()
         .justify_center()
-        .text_size(px(9.0))
-        .text_color(colors.shell.text)
-        .child(">_"),
+        .child(small_icon(ICON_TERMINAL, colors.shell.text, IconSize::Tiny)),
     )
     .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn icon_sizes_fit_the_shared_box() {
+    assert_eq!(IconSize::Tiny.pixels(), 12.0);
+    assert_eq!(IconSize::Small.pixels(), 14.0);
+    assert_eq!(IconSize::Base.pixels(), 16.0);
+    assert!(IconSize::Base.pixels() <= ICON_BOX);
+  }
+
+  #[test]
+  fn every_bundled_solar_icon_rasterizes_to_visible_pixels() {
+    let renderer = gpui::SvgRenderer::new(std::sync::Arc::new(()));
+    for (path, bytes) in SOLAR {
+      let image = renderer.render_single_frame(bytes, 1.0).expect(path);
+      let pixels = image.as_bytes(0).expect("first frame");
+      assert!(
+        pixels.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0),
+        "{path}"
+      );
+    }
+  }
 }

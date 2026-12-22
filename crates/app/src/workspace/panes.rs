@@ -1,7 +1,6 @@
 //! The active tab's panes: the split tree, the pane cards, and what moves them (zoom, closing).
 
 use gpui::Corners;
-use ui::tokens::TEXT_BASE;
 
 use super::*;
 
@@ -237,12 +236,7 @@ impl Workspace {
       self.pane_button(
         address,
         Action::ZoomPane,
-        div()
-          .font_family(ICON_FONT)
-          .text_size(px(TEXT_BASE))
-          .text_color(dim)
-          .child(zoom_icon)
-          .into_any_element(),
+        icon(zoom_icon, dim, IconSize::Small).into_any_element(),
         cx,
       )
     });
@@ -271,7 +265,7 @@ impl Workspace {
       .child(self.pane_button(
         address,
         Action::ClosePane,
-        close_icon(dim).into_any_element(),
+        icon(ICON_CLOSE, dim, IconSize::Small).into_any_element(),
         cx,
       ));
     let focused = address.to_string();
@@ -290,7 +284,7 @@ impl Workspace {
       } else {
         dim
       })
-      .child(div().text_color(dim).child(">_"))
+      .child(icon(ICON_TERMINAL, dim, IconSize::Small))
       .child(div().flex_1().min_w_0().truncate().child(title))
       .child(buttons)
       .on_mouse_down(

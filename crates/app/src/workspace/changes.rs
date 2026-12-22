@@ -8,8 +8,6 @@ use crate::git::{self, Change, Status};
 use super::panel::{panel_frame, panel_note};
 use super::*;
 
-const BRANCH_ICON: &str = "\u{ea68}";
-
 /// A line of the list: a group's header, or one of the snapshot's changes by its index.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum ChangeRow {
@@ -209,7 +207,11 @@ impl Workspace {
         .flex()
         .items_center()
         .gap_1()
-        .child(div().font_family(ICON_FONT).child(BRANCH_ICON))
+        .child(small_icon(
+          ICON_SOURCE_CONTROL,
+          colors.text_muted,
+          IconSize::Small,
+        ))
         .child(div().truncate().child(branch))
         .text_size(px(TEXT_XS))
         .text_color(colors.text_muted)

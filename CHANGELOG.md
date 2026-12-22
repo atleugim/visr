@@ -21,6 +21,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Use Solar Linear icons for interface controls and Settings sections while keeping file icons and editor logos
 - **Breaking:** Visr always follows the system, with a theme you pick for dark and another for light, in Settings or as `dark` and `light` in a `[theme]` table in `config.toml`; an earlier `theme = "…"` line is used only while the system has that theme's appearance
 - Dark and light each have a Custom theme of their own
 - A theme that is missing or can't be read falls back to the default for the system's appearance

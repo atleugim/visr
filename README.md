@@ -67,6 +67,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) if you want to send a change.
 
 ## License
 
+Visr's interface uses [Solar Linear icons](https://solar-icons.dev/). The original icons are by
+[480 Design](https://www.figma.com/community/file/1166831539721848736) under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the
+[attribution notice](crates/ui/assets/icons/solar/NOTICE.txt) for the upstream source and licenses.
+
 Licensed under the GNU General Public License, version 3 or (at your option) any later version
 ([LICENSE](LICENSE) or <https://www.gnu.org/licenses/gpl-3.0.html>).
 

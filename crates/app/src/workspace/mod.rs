@@ -35,9 +35,9 @@ use ui::button::{ghost_button, icon_button};
 use ui::card::{banner, lifted_pane, pane_frame};
 use ui::colors::{Colors, chrome_opacity, dim_overlay, glass, layer_opacity};
 use ui::icons::{
-  ICON_CODE, ICON_ELLIPSIS, ICON_EXPAND, ICON_FOLDER, ICON_FOLDER_OPENED, ICON_FONT, ICON_RESTORE,
-  ICON_SOURCE_CONTROL, ICON_TERMINAL, ShellColors, StackColors, close_icon, glyph_icon, plus_icon,
-  shell_icon, sidebar_icon, split_icon, stack_icon,
+  ICON_ADD, ICON_CLOSE, ICON_CODE, ICON_ELLIPSIS, ICON_EXPAND, ICON_FOLDER, ICON_FOLDER_OPENED,
+  ICON_RESTORE, ICON_SETTINGS, ICON_SIDEBAR, ICON_SOURCE_CONTROL, ICON_TERMINAL, IconSize,
+  ShellColors, StackColors, icon, shell_icon, small_icon, split_icon, stack_icon,
 };
 use ui::kbd::Kbd;
 use ui::menu::{
@@ -612,13 +612,6 @@ fn menu_colors(colors: Colors) -> MenuColors {
     separator: colors.border,
     hover_background: colors.surface_raised_hover,
   }
-}
-
-fn glyph(icon: (&'static str, f32), colors: Colors) -> AnyElement {
-  div()
-    .text_color(colors.text_muted)
-    .child(glyph_icon(icon))
-    .into_any_element()
 }
 
 /// A double click on the title bar does what the system says: zoom the window by default.
