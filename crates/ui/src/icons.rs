@@ -24,6 +24,7 @@ solar_icons! {
   ICON_CODE => "code",
   ICON_ELLIPSIS => "menu-dots",
   ICON_EXPAND => "full-screen",
+  ICON_EXTERNAL => "square-top-down",
   ICON_FOLDER => "folder",
   ICON_FOLDER_OPENED => "folder-open",
   ICON_FONT => "text-format",

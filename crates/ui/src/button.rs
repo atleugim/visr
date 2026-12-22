@@ -7,6 +7,7 @@ use gpui::{
 };
 
 use crate::colors::Colors;
+use crate::icons::{IconSize, small_icon};
 use crate::states::{control_ring, focus_visible};
 use crate::tokens::{ControlSize, RADIUS_MD, TEXT_XS, TITLEBAR_BUTTON};
 
@@ -40,6 +41,7 @@ pub struct Button {
   id: ElementId,
   label: SharedString,
   widest_label: Option<SharedString>,
+  trailing_icon: Option<&'static str>,
   variant: ButtonVariant,
   size: ControlSize,
   focus_handle: Option<FocusHandle>,
@@ -56,6 +58,7 @@ impl Button {
       id: id.into(),
       label: label.into(),
       widest_label: None,
+      trailing_icon: None,
       variant,
       size: ControlSize::Base,
       focus_handle: None,
@@ -71,6 +74,12 @@ impl Button {
   /// Keeps the button as wide as `label` needs, for one whose label changes: pass the longest.
   pub fn sized_for(mut self, label: impl Into<SharedString>) -> Self {
     self.widest_label = Some(label.into());
+    self
+  }
+
+  /// Draws an icon after the label, such as the one that says the button leaves the app.
+  pub fn trailing_icon(mut self, path: &'static str) -> Self {
+    self.trailing_icon = Some(path);
     self
   }
 
@@ -175,6 +184,7 @@ impl RenderOnce for Button {
       .flex_none()
       .items_center()
       .justify_center()
+      .gap_2()
       .h(px(self.size.height()))
       .px(px(self.size.padding()))
       .cursor_pointer()
@@ -185,6 +195,11 @@ impl RenderOnce for Button {
       .child(face)
       .children(control_ring(focused, radius, ring_offset, colors))
       .child(label)
+      .children(
+        self
+          .trailing_icon
+          .map(|path| small_icon(path, text, IconSize::Small)),
+      )
       .when_some(self.on_click, |button, on_click| button.on_click(on_click))
   }
 }

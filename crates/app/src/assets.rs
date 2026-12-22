@@ -1,5 +1,5 @@
-//! The assets the window serves: Solar controls, Symbols file icons, and the editors' logos (
-//! Simple Icons, CC0) with their own notice in `assets/icons/editors`.
+//! The assets the window serves: Visr's icon, Solar controls, Symbols file icons, and the
+//! editors' logos (Simple Icons, CC0) with their own notice in `assets/icons/editors`.
 
 use std::borrow::Cow;
 
@@ -16,6 +16,11 @@ macro_rules! editors {
 
 const EDITORS: &[(&str, &[u8])] = editors!["cursor", "sublime", "vscodium", "windsurf", "zed"];
 
+/// Where the window finds Visr's own icon.
+pub(crate) const APP_ICON_PATH: &str = "icons/visr.png";
+/// Visr's icon, rounded, at 512 px, made by `scripts/icons.sh`.
+pub(crate) const APP_ICON: &[u8] = include_bytes!("../../../packaging/macos/dock.png");
+
 /// Serves the bundled icons to the window, with a different namespace for each set.
 pub(crate) struct Assets;
 
@@ -28,7 +33,8 @@ impl AssetSource for Assets {
           .iter()
           .find(|(known, _)| *known == path)
           .map(|(_, bytes)| *bytes)
-      });
+      })
+      .or_else(|| (path == APP_ICON_PATH).then_some(APP_ICON));
     Ok(bytes.map(Cow::Borrowed))
   }
 
@@ -47,6 +53,7 @@ mod tests {
       "icons/solar/folder.svg",
       "icons/solar/settings.svg",
       "icons/editors/zed.svg",
+      APP_ICON_PATH,
       ui::file_icons::file("main.rs").as_ref(),
     ] {
       assert!(Assets.load(path).expect("asset lookup").is_some(), "{path}");

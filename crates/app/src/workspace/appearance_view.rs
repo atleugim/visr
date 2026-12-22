@@ -227,12 +227,12 @@ impl Settings {
     // Blur is disabled while the window is opaque, so the note says why, and that a wallpaper
     // keeps its own glass then.
     let hint = match (see_through, workspace.config.wallpaper.is_some()) {
-      (Some(_), _) => "The sidebar stays more opaque than the terminals.",
-      (None, true) => {
+      (Some(_), _) => None,
+      (None, true) => Some(
         "Lower the opacity to see the desktop and use blur. The wallpaper still shows through \
-         the terminals."
-      }
-      (None, false) => "Lower the opacity to see the desktop and use blur.",
+         the terminals.",
+      ),
+      (None, false) => Some("Lower the opacity to see the desktop and use blur."),
     };
     let handles = &self.handles;
     let opacity_this = cx.entity();
@@ -261,7 +261,7 @@ impl Settings {
     })
     .track_focus(&handles.blur)
     .disabled(see_through.is_none());
-    vec![
+    let mut rows = vec![
       section_title("Window"),
       Row::new(
         setting_row(
@@ -271,8 +271,9 @@ impl Settings {
         handles.opacity.is_focused(window),
       ),
       Row::new(setting_row("Blur", blur), handles.blur.is_focused(window)),
-      Row::plain(setting_note(hint, colors)),
-    ]
+    ];
+    rows.extend(hint.map(|hint| Row::plain(setting_note(hint, colors))));
+    rows
   }
 
   /// The themes for a dark and for a light system, a strip each.

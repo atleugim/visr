@@ -1,8 +1,7 @@
 //! The Dock icon when Visr runs outside `Visr.app`, as from `cargo run`, where macOS finds no icon
 //! of its own and shows a generic one.
 
-/// The rounded icon at 512 px, made by `scripts/icons.sh`.
-const ICON: &[u8] = include_bytes!("../../../packaging/macos/dock.png");
+use crate::assets::APP_ICON;
 
 /// Shows Visr's icon in the Dock when there is no app bundle around the executable. Inside
 /// `Visr.app` it does nothing: an image set here would replace the bundle's adaptive icon, which
@@ -27,9 +26,10 @@ pub(crate) fn show_icon_outside_bundle() {
   // SAFETY: `objc_msgSend` is called through pointers cast to the exact signature of each message
   // sent: `+mainBundle`, `-bundleIdentifier`, `+alloc` and `+sharedApplication` take nothing and
   // return an object; `+[NSData dataWithBytes:length:]` takes a pointer and an `NSUInteger`, and
-  // reads `ICON`, which lives as long as the program; `-[NSImage initWithData:]` takes an object
-  // and returns an object or nil; `-[NSApplication setApplicationIconImage:]` takes an object.
-  // The caller runs this on the main thread, as AppKit requires, after GPUI made the application.
+  // reads `APP_ICON`, which lives as long as the program; `-[NSImage initWithData:]` takes an
+  // object and returns an object or nil; `-[NSApplication setApplicationIconImage:]` takes an
+  // object. The caller runs this on the main thread, as AppKit requires, after GPUI made the
+  // application.
   unsafe {
     let send_id = std::mem::transmute::<unsafe extern "C" fn(), SendId>(objc_msgSend);
     let send_bytes = std::mem::transmute::<unsafe extern "C" fn(), SendBytes>(objc_msgSend);
@@ -46,8 +46,8 @@ pub(crate) fn show_icon_outside_bundle() {
     let data = send_bytes(
       class(c"NSData"),
       selector(c"dataWithBytes:length:"),
-      ICON.as_ptr().cast(),
-      ICON.len(),
+      APP_ICON.as_ptr().cast(),
+      APP_ICON.len(),
     );
     let image = send_id(class(c"NSImage"), selector(c"alloc"));
     let image = send_object(image, selector(c"initWithData:"), data);

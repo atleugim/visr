@@ -1,23 +1,29 @@
-//! The About window: the app's name, its version, the connected core's version and the repository
-//! link.
+//! The About window: the app's icon and name, its version, the connected core's version and a
+//! button to the repository.
 
 use gpui::{
   App, Bounds, Context, FocusHandle, Global, KeyDownEvent, SharedString, Subscription,
-  TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, div, point, prelude::*, px,
-  size,
+  TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, div, img, point, prelude::*,
+  px, size,
 };
+use ui::button::{Button, ButtonVariant};
 use ui::colors::Colors;
-use ui::link::Link;
-use ui::text::title;
-use ui::tokens::{TEXT_BASE, TITLEBAR_HEIGHT, TRAFFIC_LIGHTS_LEFT, TRAFFIC_LIGHTS_TOP};
+use ui::icons::ICON_EXTERNAL;
+use ui::text::{note, title};
+use ui::tokens::{TITLEBAR_HEIGHT, TRAFFIC_LIGHTS_LEFT, TRAFFIC_LIGHTS_TOP};
+
+use crate::assets::APP_ICON_PATH;
 
 const NAME: &str = "Visr";
 pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub(crate) const REPOSITORY_URL: &str = "https://github.com/atleugim/visr";
 const REPOSITORY_LABEL: &str = "GitHub";
-/// The title bar inset (40), the heading and the versions line with their gap (about 57), a gap
-/// of 8, the link row (24) and 12 of bottom padding, rounded up to the 4 px scale.
-const WINDOW_HEIGHT: f32 = 144.0;
+/// The icon's box. Its picture has a transparent margin of a tenth on every side.
+const ICON_SIZE: f32 = 76.0;
+/// The title bar inset (40), the icon (76), the title (about 33), a gap of 4, the two version
+/// lines (about 42), a gap of 20, the button (36) and 24 of bottom padding, rounded up to the 4 px
+/// scale.
+const WINDOW_HEIGHT: f32 = 276.0;
 
 /// The open About window, kept so a second request focuses it instead of opening another.
 struct AboutWindow(WindowHandle<About>);
@@ -25,7 +31,7 @@ struct AboutWindow(WindowHandle<About>);
 impl Global for AboutWindow {}
 
 /// The version of the herdr-core the app last connected to. It is absent until the first
-/// connection, and the window then shows only the app's version.
+/// connection, and the window then says so in its place.
 struct CoreVersion(SharedString);
 
 impl Global for CoreVersion {}
@@ -74,21 +80,21 @@ pub(crate) fn open(cx: &mut App) {
 /// The About window's content.
 struct About {
   core_version: Option<SharedString>,
-  /// The link is the only thing to focus, so it holds focus from the start: Escape reaches the
+  /// The button is the only thing to focus, so it holds focus from the start: Escape reaches the
   /// window through it and Enter opens the repository.
-  link_focus: FocusHandle,
+  button_focus: FocusHandle,
   /// Repaints the window when the theme changes.
   _theme: Subscription,
 }
 
 impl About {
   fn new(core_version: Option<SharedString>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-    let link_focus = cx.focus_handle().tab_stop(true);
-    window.focus(&link_focus, cx);
+    let button_focus = cx.focus_handle().tab_stop(true);
+    window.focus(&button_focus, cx);
     let theme = cx.observe_global::<Colors>(|_, cx| cx.notify());
     Self {
       core_version,
-      link_focus,
+      button_focus,
       _theme: theme,
     }
   }
@@ -110,6 +116,10 @@ impl About {
 impl Render for About {
   fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
     let colors = Colors::active(cx);
+    let core_version = match &self.core_version {
+      Some(version) => format!("herdr-core {version}"),
+      None => "herdr-core not connected".into(),
+    };
     div()
       .id("about")
       .when_some(crate::ui_font(cx), |root, family| root.font_family(family))
@@ -118,35 +128,23 @@ impl Render for About {
       .flex()
       .flex_col()
       .items_center()
+      .pt(px(TITLEBAR_HEIGHT))
+      .pb_6()
       .bg(colors.surface)
       .text_color(colors.text)
+      .child(img(APP_ICON_PATH).size(px(ICON_SIZE)).flex_none())
+      .child(title(NAME).pb_1())
+      .child(note(format!("visr {VERSION}"), colors))
+      .child(note(core_version, colors).pb_5())
       .child(
-        div()
-          .pt(px(TITLEBAR_HEIGHT))
-          .flex()
-          .flex_col()
-          .items_center()
-          .gap_1()
-          .child(title(NAME))
-          .child(
-            // Separate children, so the gap on each side of the dot is a scale step, not spaces.
-            div()
-              .flex()
-              .items_center()
-              .gap_2()
-              .text_size(px(TEXT_BASE))
-              .text_color(colors.text_muted)
-              .child(format!("Version {VERSION}"))
-              .when_some(self.core_version.as_ref(), |row, core| {
-                row.child("·").child(format!("herdr-core {core}"))
-              }),
-          ),
-      )
-      .child(
-        div().pt_2().pb_3().child(
-          Link::new("about-repository", REPOSITORY_LABEL, REPOSITORY_URL)
-            .track_focus(&self.link_focus),
-        ),
+        Button::new(
+          "about-repository",
+          REPOSITORY_LABEL,
+          ButtonVariant::Secondary,
+        )
+        .trailing_icon(ICON_EXTERNAL)
+        .track_focus(&self.button_focus)
+        .on_click(|_, _, cx| cx.open_url(REPOSITORY_URL)),
       )
   }
 }
