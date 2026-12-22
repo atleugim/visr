@@ -28,7 +28,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Themes in Settings preview their colors in cards that use their own accent for the outline and shrink slightly while pressed
 - Settings fades in when it opens on macOS, unless the system reduces motion
 - A new look for the whole app, after Cloudflare's Kumo: denser lists, thin edges, and blue only for the main action; Settings groups its options in cards, and menus ease out when they close, unless the system reduces motion
-- About Visr shows the app's icon over its versions, with a button to the source code
+- About Visr shows the app's icon over its versions, with a link to the source code
 - Shortcuts are drawn as keys in menus, in the Keyboard section of Settings and where no terminal is open
 - The ring around a control shows only when you reach it with the keyboard, except on text fields and lists
 - `default` and `default_light` have new neutral colors with a blue accent, in the terminals too

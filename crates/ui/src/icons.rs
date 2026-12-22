@@ -1,8 +1,16 @@
 //! Solar Linear icons for Visr's controls, bundled as SVGs so drawing never needs disk I/O.
 
-use gpui::{AnyElement, Axis, Div, Hsla, IntoElement, SharedString, Svg, div, prelude::*, px, svg};
+use gpui::{
+  AnyElement, Axis, Div, Hsla, IntoElement, SharedString, Svg, div, img, prelude::*, px, svg,
+};
 
+use crate::colors::Colors;
 use crate::tokens::{ICON_BOX, RADIUS_SM};
+
+/// The transparent margin around an app icon's tile and the radius of the tile's corners, as parts
+/// of the picture's side. Both are Apple's icon grid, which `scripts/icons.sh` draws on.
+const APP_ICON_MARGIN: f32 = 100.0 / 1024.0;
+const APP_ICON_RADIUS: f32 = 185.0 / 1024.0;
 
 macro_rules! solar_icons {
   ($($icon:ident => $name:literal),+ $(,)?) => {
@@ -24,7 +32,6 @@ solar_icons! {
   ICON_CODE => "code",
   ICON_ELLIPSIS => "menu-dots",
   ICON_EXPAND => "full-screen",
-  ICON_EXTERNAL => "square-top-down",
   ICON_FOLDER => "folder",
   ICON_FOLDER_OPENED => "folder-open",
   ICON_FONT => "text-format",
@@ -84,6 +91,24 @@ pub fn small_icon(path: &'static str, color: Hsla, size: IconSize) -> Svg {
     .size(px(size.pixels()))
     .flex_none()
     .text_color(color)
+}
+
+/// An app's own icon in a square of `size`, with an edge around its tile so a white one shows on a
+/// white surface.
+pub fn app_icon(path: &'static str, size: f32, colors: Colors) -> Div {
+  div()
+    .relative()
+    .flex_none()
+    .size(px(size))
+    .child(img(path).size_full())
+    .child(
+      div()
+        .absolute()
+        .inset(px(size * APP_ICON_MARGIN))
+        .rounded(px(size * APP_ICON_RADIUS))
+        .border_1()
+        .border_color(colors.border_input),
+    )
 }
 
 /// Shows the two panes a split will make.

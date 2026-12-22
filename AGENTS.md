@@ -208,6 +208,7 @@ What there is, and when to use it:
 | Any other action                           | `button::Button` with `Secondary`                |
 | A button in a bar or a header              | `button::ghost_button`, `button::icon_button`    |
 | An interface icon                          | `icons::icon` with Solar Linear and `IconSize`    |
+| The app's own icon                         | `icons::app_icon`                                |
 | A setting that is on or off                | `switch::Switch`                                 |
 | A number in a range                        | `slider::Slider`                                 |
 | One of some choices                        | `select::Select`                                 |

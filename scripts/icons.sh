@@ -7,7 +7,7 @@
 # - packaging/macos/Visr.icns: for macOS before 26, which draws an icon as it is, so it is already
 #   rounded and inset on the standard 1024 px grid (an 824 px tile).
 # - packaging/macos/dock.png: the same tile at 512 px, which the app shows in the Dock when it runs
-#   outside Visr.app, as from `cargo run`, and in the About window on every platform.
+#   outside Visr.app, as from `cargo run`, and in the About window.
 # - packaging/macos/Visr.icon and Assets.car: for macOS 26, which shapes, lights and tints the
 #   icon itself. The Icon Composer bundle holds the glyph alone over a white fill, and actool
 #   compiles it into Assets.car, which Info.plist names with CFBundleIconName.
