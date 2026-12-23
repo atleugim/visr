@@ -251,11 +251,9 @@ impl Workspace {
     cx: &mut Context<Self>,
   ) {
     self.config.font = font.clone();
-    for pane in self.panes.values() {
-      pane
-        .view
-        .update(cx, |view, cx| view.set_config(&self.config, window, cx));
-    }
+    // The size picked is the size seen.
+    self.font_zoom = 0.0;
+    self.show_font(window, cx);
     self.appearance_pending.font = Some(font);
     self.schedule_appearance_write(delay, cx);
     cx.notify();

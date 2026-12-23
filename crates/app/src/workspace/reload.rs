@@ -98,11 +98,8 @@ impl Workspace {
         self.apply_window_look(window);
         crate::menu::bind(&self.config.keys, cx);
         crate::set_ui_font(&self.config, cx);
-        for pane in self.panes.values() {
-          pane
-            .view
-            .update(cx, |view, cx| view.set_config(&self.config, window, cx));
-        }
+        // The new font may leave less room to zoom.
+        self.zoom_font(self.font_zoom, window, cx);
         self.reload_theme(window, cx);
         self.load_wallpaper(cx);
       }

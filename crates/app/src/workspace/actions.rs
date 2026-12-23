@@ -1,5 +1,7 @@
 //! What the person can do: shortcuts, tabs, splits, the sidebar toggle and divider drags.
 
+use config::FontConfig;
+
 use super::*;
 
 impl Workspace {
@@ -111,7 +113,11 @@ impl Workspace {
           self.changed(window, cx);
           return;
         }
-        GraphEffect::CloseGraphFirst => self.close_graph(),
+        GraphEffect::CloseGraphFirst => {
+          self.close_graph();
+          // Not every action below ends in `changed`, and the terminal takes the keyboard back.
+          self.sync_panes(window, cx);
+        }
         GraphEffect::Ignored => return,
         GraphEffect::Unaffected => {}
       }
@@ -127,6 +133,18 @@ impl Workspace {
         if let Some(view) = self.focused_view() {
           view.update(cx, |view, cx| view.paste(cx));
         }
+        return;
+      }
+      Action::IncreaseFontSize => {
+        self.zoom_font(self.font_zoom + 1.0, window, cx);
+        return;
+      }
+      Action::DecreaseFontSize => {
+        self.zoom_font(self.font_zoom - 1.0, window, cx);
+        return;
+      }
+      Action::ResetFontSize => {
+        self.zoom_font(0.0, window, cx);
         return;
       }
       Action::ReloadTheme => {
@@ -254,6 +272,29 @@ impl Workspace {
       }
     }
     self.changed(window, cx);
+  }
+
+  /// The terminals' font as drawn: the config's, at the size the shortcuts left it.
+  pub(super) fn drawn_font(&self) -> FontConfig {
+    self.config.font.resized(self.font_zoom)
+  }
+
+  /// Draws every terminal, in sight or not, in the current font.
+  pub(super) fn show_font(&self, window: &mut Window, cx: &mut Context<Self>) {
+    let font = self.drawn_font();
+    for pane in self.panes.values() {
+      pane
+        .view
+        .update(cx, |view, cx| view.set_font(&font, window, cx));
+    }
+  }
+
+  /// Draws the terminals `pixels` away from the config's font size, as far as sizes go.
+  pub(super) fn zoom_font(&mut self, pixels: f32, window: &mut Window, cx: &mut Context<Self>) {
+    // What was really added, so the way back from a limit starts at once.
+    self.font_zoom = self.config.font.resized(pixels).size - self.config.font.size;
+    self.show_font(window, cx);
+    cx.notify();
   }
 
   /// Comes in from a curtain of the window's color, for the setup to hand over to it.

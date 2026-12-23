@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
@@ -98,6 +99,9 @@ pub fn default_name(appearance: Appearance) -> &'static str {
   }
 }
 
+/// The sizes the terminal font can be given from inside the app, in logical pixels.
+pub const FONT_SIZE_RANGE: RangeInclusive<f32> = 8.0..=32.0;
+
 /// The terminal font. Sizes are in logical pixels.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -108,6 +112,24 @@ pub struct FontConfig {
   /// How heavy the regular text is. Bold text is drawn heavier than it.
   #[serde(default)]
   pub weight: Weight,
+}
+
+impl FontConfig {
+  /// The same font `pixels` bigger, or smaller when negative, with its lines in proportion. It
+  /// stops at `FONT_SIZE_RANGE`, or at its own size when `config.toml` sets one beyond that.
+  pub fn resized(&self, pixels: f32) -> Self {
+    let smallest = FONT_SIZE_RANGE.start().min(self.size);
+    let biggest = FONT_SIZE_RANGE.end().max(self.size);
+    let size = (self.size + pixels).clamp(smallest, biggest);
+    if size == self.size {
+      return self.clone();
+    }
+    Self {
+      size,
+      line_height: (self.line_height * size / self.size).round().max(1.0),
+      ..self.clone()
+    }
+  }
 }
 
 /// A font's weight, by the names font menus use.
@@ -610,6 +632,10 @@ pub enum Action {
   ZoomPane,
   Copy,
   Paste,
+  IncreaseFontSize,
+  DecreaseFontSize,
+  /// Back to the size in the config.
+  ResetFontSize,
   ReloadTheme,
   /// Opens the settings window, or brings it to the front when it is open.
   OpenSettings,
@@ -618,7 +644,7 @@ pub enum Action {
 
 /// Every action with its name under `[keys]`, grouped as the settings window lists them: tabs,
 /// panes, folders, then the rest.
-pub const ACTIONS: [(&str, Action); 30] = [
+pub const ACTIONS: [(&str, Action); 33] = [
   ("new_tab", Action::NewTab),
   ("close_tab", Action::CloseTab),
   ("move_tab_up", Action::MoveTabUp),
@@ -646,6 +672,9 @@ pub const ACTIONS: [(&str, Action); 30] = [
   ("toggle_graph", Action::ToggleGraph),
   ("copy", Action::Copy),
   ("paste", Action::Paste),
+  ("increase_font_size", Action::IncreaseFontSize),
+  ("decrease_font_size", Action::DecreaseFontSize),
+  ("reset_font_size", Action::ResetFontSize),
   ("reload_theme", Action::ReloadTheme),
   ("open_settings", Action::OpenSettings),
   ("quit", Action::Quit),
@@ -881,13 +910,25 @@ impl Keymap {
     changes
   }
 
-  /// The action bound to exactly this key press, if any.
+  /// The action bound to exactly this key press, if any. `=` also answers for `+`: they are one
+  /// key on many keyboards, where `+` alone would need shift, and two on others.
   pub fn action(&self, press: &KeyPress) -> Option<Action> {
-    self
-      .bindings
-      .iter()
-      .find(|(bound, _)| bound == press)
-      .map(|(_, action)| *action)
+    let bound_to = |press: &KeyPress| {
+      self
+        .bindings
+        .iter()
+        .find(|(bound, _)| bound == press)
+        .map(|(_, action)| *action)
+    };
+    bound_to(press).or_else(|| {
+      if press.key != "=" {
+        return None;
+      }
+      bound_to(&KeyPress {
+        key: "+".to_string(),
+        ..press.clone()
+      })
+    })
   }
 }
 
@@ -1157,5 +1198,40 @@ mod tests {
       assert_eq!(Config::parse(&text).expect("valid").font.weight, weight);
     }
     assert_eq!(Config::defaults().font.weight, Weight::Regular);
+  }
+
+  #[test]
+  fn the_font_grows_and_shrinks_with_its_lines_within_limits() {
+    let font = FontConfig {
+      size: 14.0,
+      line_height: 18.0,
+      ..Config::defaults().font
+    };
+    assert_eq!(font.resized(0.0), font);
+    let bigger = font.resized(14.0);
+    assert_eq!((bigger.size, bigger.line_height), (28.0, 36.0));
+    assert_eq!(font.resized(-100.0).size, *FONT_SIZE_RANGE.start());
+    assert_eq!(font.resized(1000.0).size, *FONT_SIZE_RANGE.end());
+    let flat = FontConfig {
+      size: 32.0,
+      line_height: 1.0,
+      ..font
+    };
+    assert_eq!(flat.resized(-17.0).line_height, 1.0);
+  }
+
+  #[test]
+  fn plus_answers_to_the_equals_key_unless_it_has_its_own_action() {
+    let press = |text| parse_binding(text).expect("valid");
+    let keys = |text| Config::parse(text).expect("valid").keys;
+    let grow = "[keys]\nincrease_font_size = \"ctrl-+\"\n";
+    assert_eq!(
+      keys(grow).action(&press("ctrl-=")),
+      Some(Action::IncreaseFontSize)
+    );
+    assert_eq!(
+      keys(&format!("{grow}new_tab = \"ctrl-=\"\n")).action(&press("ctrl-=")),
+      Some(Action::NewTab)
+    );
   }
 }

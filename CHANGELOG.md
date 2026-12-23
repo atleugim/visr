@@ -16,6 +16,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A folder's graph starts at the folder, with its agents and their subagents under it; plain shells
   are left out
 - Start a terminal in a sidebar folder with its + button
+- Make the text of the terminals bigger or smaller with Cmd and +, - or 0 on macOS, and Ctrl elsewhere; it lasts until Visr quits
+- Drop files on a terminal to type their paths; Visr says when it leaves one out because its name isn't safe in a shell
 - Open or close the graph with Cmd+G / Ctrl+Shift+G
 - Drag the graph's background or scroll to move around it, and drag a session's card to place it
 - Graph cards show a model when it can be identified, and a status icon that turns while the
@@ -58,6 +60,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Alt+Backspace deletes a word in the terminal; on macOS, Option with the left and right arrows moves by word, and Cmd with Backspace or those arrows deletes the line or goes to its ends
 - Keep subagents' saved splits and sidebar positions when the graph hides their rows
 - Keep the terminal visible if herdr-core fails to close it
 - Return keyboard focus to the terminal when its graph closes automatically

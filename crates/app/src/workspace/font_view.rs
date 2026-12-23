@@ -4,7 +4,7 @@
 
 use std::ops::RangeInclusive;
 
-use config::{FontConfig, Weight};
+use config::{FONT_SIZE_RANGE, FontConfig, Weight};
 use gpui::{FontWeight, font};
 use ui::row::setting_row;
 use ui::select::{Select, SelectOption};
@@ -15,8 +15,6 @@ use super::appearance_view::{Row, section_title, slider_with_value};
 use super::settings::Settings;
 use super::*;
 
-/// The font sizes the slider covers, in logical pixels.
-const SIZE_RANGE: RangeInclusive<f32> = 8.0..=32.0;
 /// The line heights the slider covers, in logical pixels.
 const LINE_HEIGHT_RANGE: RangeInclusive<f32> = 8.0..=64.0;
 /// The size a font is measured at to tell whether it is monospaced.
@@ -262,7 +260,7 @@ impl Settings {
     let size = Slider::new(
       "font-size",
       font.size,
-      SIZE_RANGE,
+      FONT_SIZE_RANGE,
       1.0,
       move |size, _, cx| {
         let font = FontConfig {

@@ -50,6 +50,9 @@ fn action_label(action: Action) -> String {
     Action::ToggleGraph => "Show or hide graph",
     Action::Copy => "Copy",
     Action::Paste => "Paste",
+    Action::IncreaseFontSize => "Increase font size",
+    Action::DecreaseFontSize => "Decrease font size",
+    Action::ResetFontSize => "Reset font size",
     Action::ReloadTheme => "Reload theme",
     Action::OpenSettings => "Open settings",
     Action::Quit => "Quit",
@@ -79,6 +82,9 @@ fn group(action: Action) -> &'static str {
     | Action::ToggleGraph
     | Action::Copy
     | Action::Paste
+    | Action::IncreaseFontSize
+    | Action::DecreaseFontSize
+    | Action::ResetFontSize
     | Action::ReloadTheme
     | Action::OpenSettings
     | Action::Quit => "General",

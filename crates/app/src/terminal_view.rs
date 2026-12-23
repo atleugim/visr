@@ -6,17 +6,17 @@ use std::time::Duration;
 
 use gpui::{
   App, Bounds, ClipboardItem, Context, ElementInputHandler, EntityInputHandler, EventEmitter,
-  FocusHandle, Font, FontStyle, FontWeight, Global, Hsla, KeyDownEvent, Modifiers, MouseButton,
-  MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Rgba, ScrollEvent, StyledText,
-  Subscription, Task, TextRun, UTF16Selection, UnderlineStyle, Window, canvas, div, fill, font,
-  point, prelude::*, px, size,
+  ExternalPaths, FocusHandle, Font, FontStyle, FontWeight, Global, Hsla, KeyDownEvent, Modifiers,
+  MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Rgba, ScrollEvent,
+  StyledText, Subscription, Task, TextRun, UTF16Selection, UnderlineStyle, Window, canvas, div,
+  fill, font, point, prelude::*, px, size,
 };
 use hc_client::{Attachment, Client};
 use hc_proto::types::AttachParams;
 
 use crate::SIDEBAR_WIDTH;
 use crate::input::{self, Wheel};
-use config::Config;
+use config::FontConfig;
 use term::keys::{Key, Mods, encode, paste};
 use term::mouse::{self, Button, Kind, MouseEvent};
 use term::palette::Palette;
@@ -70,6 +70,12 @@ pub(crate) struct PaneFocused;
 /// The terminal printed something: the workspace may look again at the folder it is in.
 pub(crate) struct Output;
 
+/// Files were dropped on the terminal: the workspace tells the person which ones weren't typed.
+pub(crate) struct FilesDropped {
+  /// The names of the files left out, none when all were typed.
+  pub(crate) left_out: Vec<String>,
+}
+
 /// One terminal drawn in a pane: its screen, input, selection and the stream to the core.
 pub(crate) struct TerminalView {
   attachment: Arc<Attachment>,
@@ -108,13 +114,13 @@ impl TerminalView {
     client: &Client,
     address: String,
     size: Option<(u16, u16)>,
-    config: &Config,
+    config: &FontConfig,
     window: &Window,
   ) -> Result<Attachment, hc_client::Error> {
     let (cols, rows) = size.unwrap_or_else(|| {
-      let font = terminal_font(&config.font);
-      let cell_width = cell_width(&font, px(config.font.size), window);
-      grid_size(window, cell_width, px(config.font.line_height))
+      let font = terminal_font(config);
+      let cell_width = cell_width(&font, px(config.size), window);
+      grid_size(window, cell_width, px(config.line_height))
     });
     let params = AttachParams {
       terminal: address,
@@ -128,13 +134,13 @@ impl TerminalView {
 
   pub(crate) fn new(
     attachment: Attachment,
-    config: &Config,
+    config: &FontConfig,
     window: &mut Window,
     cx: &mut Context<Self>,
   ) -> Self {
-    let font = terminal_font(&config.font);
-    let font_size = px(config.font.size);
-    let line_height = px(config.font.line_height);
+    let font = terminal_font(config);
+    let font_size = px(config.size);
+    let line_height = px(config.line_height);
     let cell_width = cell_width(&font, font_size, window);
     // The terminal as attached: the core sized it to the guess, so the screen starts in step.
     let (cols, rows) = (attachment.info.terminal.cols, attachment.info.terminal.rows);
@@ -220,16 +226,16 @@ impl TerminalView {
     }
   }
 
-  /// A new config: colors now, and the grid follows the new cell size on the next layout.
-  pub(crate) fn set_config(
+  /// A new font or size; the grid follows the new cell size on the next layout.
+  pub(crate) fn set_font(
     &mut self,
-    config: &Config,
+    config: &FontConfig,
     window: &mut Window,
     cx: &mut Context<Self>,
   ) {
-    self.font = terminal_font(&config.font);
-    self.font_size = px(config.font.size);
-    self.line_height = px(config.font.line_height);
+    self.font = terminal_font(config);
+    self.font_size = px(config.size);
+    self.line_height = px(config.line_height);
     self.cell_width = cell_width(&self.font, self.font_size, window);
     cx.notify();
   }
@@ -248,9 +254,26 @@ impl TerminalView {
 
   pub(crate) fn paste(&mut self, cx: &mut Context<Self>) {
     if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-      let bytes = paste(&text, self.screen.bracketed_paste());
-      self.send(&bytes, cx);
+      self.paste_text(&text, cx);
     }
+  }
+
+  fn paste_text(&mut self, text: &str, cx: &mut Context<Self>) {
+    let bytes = paste(text, self.screen.bracketed_paste());
+    self.send(&bytes, cx);
+  }
+
+  /// Files dropped on the pane: their paths are pasted, and the pane takes the keyboard.
+  fn on_drop_files(&mut self, files: &ExternalPaths, window: &mut Window, cx: &mut Context<Self>) {
+    self.focus_handle.focus(window, cx);
+    cx.emit(PaneFocused);
+    let dropped = input::dropped_paths(files.paths());
+    if !dropped.text.is_empty() {
+      self.paste_text(&dropped.text, cx);
+    }
+    cx.emit(FilesDropped {
+      left_out: dropped.left_out,
+    });
   }
 
   pub(crate) fn focus(&self, window: &mut Window, cx: &mut App) {
@@ -564,7 +587,7 @@ fn snapped(bounds: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
 }
 
 /// The terminals' font as configured: its family at its weight.
-fn terminal_font(config: &config::FontConfig) -> Font {
+fn terminal_font(config: &FontConfig) -> Font {
   Font {
     weight: FontWeight(config.weight.value()),
     ..font(config.family.clone())
@@ -695,6 +718,7 @@ impl Render for TerminalView {
       .on_mouse_up(MouseButton::Middle, cx.listener(Self::on_mouse_up))
       .on_mouse_up(MouseButton::Right, cx.listener(Self::on_mouse_up))
       .on_scroll(cx.listener(Self::on_scroll_wheel))
+      .on_drop(cx.listener(Self::on_drop_files))
       .relative()
       .size_full()
       .overflow_hidden()
@@ -719,3 +743,4 @@ impl Drop for TerminalView {
 
 impl EventEmitter<PaneFocused> for TerminalView {}
 impl EventEmitter<Output> for TerminalView {}
+impl EventEmitter<FilesDropped> for TerminalView {}

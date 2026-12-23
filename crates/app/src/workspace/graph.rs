@@ -100,7 +100,10 @@ pub(super) fn graph_effect(action: Action) -> GraphEffect {
     | Action::FocusPrev
     | Action::SelectTab(_)
     | Action::MoveTabUp
-    | Action::MoveTabDown => GraphEffect::CloseGraphFirst,
+    | Action::MoveTabDown
+    | Action::IncreaseFontSize
+    | Action::DecreaseFontSize
+    | Action::ResetFontSize => GraphEffect::CloseGraphFirst,
     Action::Copy | Action::Paste => GraphEffect::Ignored,
     Action::MoveToNewFolder
     | Action::NewFolder
@@ -820,6 +823,9 @@ mod tests {
       Action::SelectTab(0),
       Action::MoveTabUp,
       Action::MoveTabDown,
+      Action::IncreaseFontSize,
+      Action::DecreaseFontSize,
+      Action::ResetFontSize,
     ];
     for action in first {
       assert_eq!(

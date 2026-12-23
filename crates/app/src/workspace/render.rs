@@ -181,6 +181,10 @@ impl Render for Workspace {
       .appearance_notice
       .clone()
       .map(|notice| banner(notice, colors).mt_2());
+    let drop_notice = self
+      .drop_notice
+      .clone()
+      .map(|notice| banner(notice, colors).mt_2());
     let reconnecting = self
       .reconnecting
       .then(|| banner("Lost the connection to herdr-core. Reconnecting…", colors).mt_2());
@@ -226,6 +230,7 @@ impl Render for Workspace {
       .children(theme_notice)
       .children(wallpaper_notice)
       .children(appearance_notice)
+      .children(drop_notice)
       // The toolbar is drawn over the window's corner; this keeps its room.
       .when(self.layout.focused().is_some(), |main| {
         main.child(div().h(px(TOOLBAR_HEIGHT)).flex_none())

@@ -44,12 +44,12 @@ impl Mods {
 pub fn encode(key: Key, mods: Mods, app_cursor: bool) -> Vec<u8> {
   match key {
     Key::Char(c) => encode_char(c, mods),
-    Key::Enter => b"\r".to_vec(),
-    Key::Backspace if mods.ctrl => b"\x08".to_vec(),
-    Key::Backspace => b"\x7f".to_vec(),
+    Key::Enter => byte_key(b'\r', mods),
+    Key::Backspace if mods.ctrl => byte_key(0x08, mods),
+    Key::Backspace => byte_key(0x7f, mods),
     Key::Tab if mods.shift => b"\x1b[Z".to_vec(),
-    Key::Tab => b"\t".to_vec(),
-    Key::Escape => b"\x1b".to_vec(),
+    Key::Tab => byte_key(b'\t', mods),
+    Key::Escape => byte_key(0x1b, mods),
     Key::Up => cursor_key(b'A', mods, app_cursor),
     Key::Down => cursor_key(b'B', mods, app_cursor),
     Key::Right => cursor_key(b'C', mods, app_cursor),
@@ -86,6 +86,16 @@ pub fn paste(text: &str, bracketed: bool) -> Vec<u8> {
   bytes.extend(text.replace('\x1b', "").as_bytes());
   bytes.extend(b"\x1b[201~");
   bytes
+}
+
+/// A key that is a single byte. Alt puts an escape before it, as it does with letters: that is how
+/// a shell tells alt-backspace, which deletes a word, from backspace.
+fn byte_key(byte: u8, mods: Mods) -> Vec<u8> {
+  if mods.alt {
+    vec![0x1b, byte]
+  } else {
+    vec![byte]
+  }
 }
 
 fn encode_char(c: char, mods: Mods) -> Vec<u8> {
@@ -132,5 +142,33 @@ fn function_code(n: u8) -> Option<u8> {
     11 => Some(23),
     12 => Some(24),
     _ => None,
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn alt_puts_escape_before_the_keys_that_send_one_byte() {
+    let alt = Mods {
+      alt: true,
+      ..Mods::default()
+    };
+    let plain = Mods::default();
+    for (key, byte) in [
+      (Key::Backspace, 0x7f),
+      (Key::Enter, b'\r'),
+      (Key::Tab, b'\t'),
+      (Key::Escape, 0x1b),
+    ] {
+      assert_eq!(encode(key, plain, false), [byte], "{key:?}");
+      assert_eq!(encode(key, alt, false), [0x1b, byte], "alt {key:?}");
+    }
+    let ctrl = Mods {
+      ctrl: true,
+      ..Mods::default()
+    };
+    assert_eq!(encode(Key::Backspace, ctrl, false), [0x08]);
   }
 }

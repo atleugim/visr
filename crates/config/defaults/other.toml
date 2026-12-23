@@ -1,4 +1,5 @@
-# ctrl alone belongs to the program in the terminal, so shortcuts add shift.
+# ctrl alone belongs to the program in the terminal, so shortcuts add shift. The font size keys are
+# the ones other terminals use, and no program can tell them from the bare key.
 
 [keys]
 new_tab = "ctrl-shift-t"
@@ -19,6 +20,9 @@ toggle_graph = "ctrl-shift-g"
 zoom_pane = "ctrl-shift-enter"
 copy = "ctrl-shift-c"
 paste = "ctrl-shift-v"
+increase_font_size = "ctrl-+"
+decrease_font_size = "ctrl--"
+reset_font_size = "ctrl-0"
 reload_theme = "ctrl-shift-r"
 open_settings = "ctrl-shift-,"
 quit = "ctrl-shift-q"

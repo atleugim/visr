@@ -92,10 +92,10 @@ impl Workspace {
     cx: &mut Context<Self>,
   ) -> Option<Pane> {
     let size = self.started_sizes.remove(&address);
+    let font = self.drawn_font();
     let attachment =
-      TerminalView::attach(&self.client, address.clone(), size, &self.config, window).ok()?;
-    let config = &self.config;
-    let view = cx.new(|cx| TerminalView::new(attachment, config, window, cx));
+      TerminalView::attach(&self.client, address.clone(), size, &font, window).ok()?;
+    let view = cx.new(|cx| TerminalView::new(attachment, &font, window, cx));
     let printed = address.clone();
     let output = cx.subscribe(&view, move |workspace, _, _: &Output, cx| {
       workspace.note_output(&printed, cx);
@@ -106,11 +106,30 @@ impl Workspace {
       workspace.note_focus(cx);
       cx.notify();
     });
+    let dropped = cx.subscribe(&view, |workspace, _, dropped: &FilesDropped, cx| {
+      workspace.note_dropped(&dropped.left_out, cx);
+    });
     Some(Pane {
       view,
+      _dropped: dropped,
       _focused: focused,
       _output: output,
     })
+  }
+
+  /// Shows which dropped files weren't typed, for a while. A drop with none clears the last one's.
+  fn note_dropped(&mut self, left_out: &[String], cx: &mut Context<Self>) {
+    self.drop_notice = crate::input::left_out_message(left_out).map(Into::into);
+    self._drop_notice_timer = self.drop_notice.is_some().then(|| {
+      cx.spawn(async move |this, cx| {
+        cx.background_executor().timer(DROP_NOTICE_TIME).await;
+        let _ = this.update(cx, |workspace, cx| {
+          workspace.drop_notice = None;
+          cx.notify();
+        });
+      })
+    });
+    cx.notify();
   }
 
   pub(super) fn on_notice(&mut self, notice: Notice, window: &mut Window, cx: &mut Context<Self>) {
