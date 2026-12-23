@@ -14,6 +14,7 @@ use ui::switch::Switch;
 use ui::text::{group_label, heading};
 use ui::theme_card::{ThemeCard, theme_card};
 use ui::tokens::ControlSize;
+use ui::tooltip::tooltip;
 
 use super::appearance::{
   DEBOUNCE, DIM_RANGE, DIM_STEP, OPACITY_RANGE, OPACITY_STEP, Role, dim_label, opacity_label,
@@ -27,8 +28,8 @@ use super::*;
 const SLIDER_WIDTH: f32 = 160.0;
 /// Room for a slider's value in words, wide enough for the longest, "100% lighter".
 const VALUE_WIDTH: f32 = 88.0;
-/// The most a wallpaper's file name takes beside its buttons before it is cut short.
-const WALLPAPER_NAME_WIDTH: f32 = 120.0;
+/// The most a chosen file or folder's name takes beside its buttons before it is cut short.
+const CHOSEN_NAME_WIDTH: f32 = 120.0;
 
 /// A secondary button the keyboard can reach.
 pub(super) fn text_button(
@@ -208,14 +209,15 @@ impl Settings {
     rows.extend(self.render_colors(colors, window, cx));
     rows.extend(self.render_wallpaper(workspace, colors, window, cx));
     rows.extend(self.render_window(workspace, colors, window, cx));
-    rows.extend(self.render_sessions(workspace, window, cx));
+    rows.extend(self.render_sessions(workspace, colors, window, cx));
     rows
   }
 
-  /// How sessions and their subagents are shown.
+  /// How sessions and their subagents are shown, and where new ones start.
   fn render_sessions(
     &self,
     workspace: &Workspace,
+    colors: Colors,
     window: &Window,
     cx: &Context<Self>,
   ) -> Vec<Row> {
@@ -233,7 +235,68 @@ impl Settings {
         setting_row("Graph view", graph_view),
         handle.is_focused(window),
       ),
+      self.render_new_terminal_folder(workspace, colors, window, cx),
     ]
+  }
+
+  /// The folder new terminals start in, by its name with the whole path on hover.
+  fn render_new_terminal_folder(
+    &self,
+    workspace: &Workspace,
+    colors: Colors,
+    window: &Window,
+    cx: &Context<Self>,
+  ) -> Row {
+    let handles = &self.handles;
+    let folder = workspace.config.new_terminal_folder.as_ref();
+    let name = div()
+      .id("new-terminal-folder")
+      .min_w_0()
+      .max_w(px(CHOSEN_NAME_WIDTH))
+      .truncate()
+      .text_color(colors.text_muted)
+      .map(|label| match folder {
+        Some(folder) => {
+          let path = folder.to_string_lossy().into_owned();
+          // A drive or the root has no name of its own.
+          let name = folder
+            .file_name()
+            .map_or_else(|| path.clone(), |name| name.to_string_lossy().into_owned());
+          label.child(name).tooltip(tooltip(path, None))
+        }
+        None => label.child("Home folder"),
+      });
+    let choose = text_button(
+      "new-terminal-folder-choose",
+      "Choose folder",
+      &handles.choose_folder,
+    )
+    .on_click(cx.listener(|settings, _, _, cx| {
+      settings.edit_workspace(cx, |workspace, cx| workspace.choose_new_terminal_folder(cx));
+    }));
+    let use_home = folder.map(|_| {
+      text_button("new-terminal-folder-home", "Use home", &handles.use_home).on_click(cx.listener(
+        |settings, _, _, cx| {
+          settings.edit_workspace(cx, |workspace, cx| {
+            workspace.set_new_terminal_folder(None, cx);
+          });
+        },
+      ))
+    });
+    Row::new(
+      setting_row(
+        "New terminals open in",
+        div()
+          .flex()
+          .items_center()
+          .gap_2()
+          .min_w_0()
+          .child(name)
+          .child(choose)
+          .children(use_home),
+      ),
+      handles.choose_folder.is_focused(window) || handles.use_home.is_focused(window),
+    )
   }
 
   /// How see-through Visr's window is: the opacity of its backgrounds, the terminals' and through
@@ -410,7 +473,7 @@ impl Settings {
       .map(|name| {
         div()
           .min_w_0()
-          .max_w(px(WALLPAPER_NAME_WIDTH))
+          .max_w(px(CHOSEN_NAME_WIDTH))
           .truncate()
           .text_color(colors.text_muted)
           .child(name.to_string())

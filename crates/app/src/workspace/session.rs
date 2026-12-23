@@ -239,13 +239,21 @@ impl Workspace {
   /// An empty argv starts the machine's own shell; a template name starts that template.
   /// `size` is what the program should first think its pane is: no bigger than the pane will be,
   /// or its first lines wrap (zsh shows a stray `%`).
+  /// Without a `cwd` it starts in the folder set for new terminals, or in the home folder when
+  /// none is set or it is gone.
   pub(super) fn start(
     &mut self,
     argv: Vec<String>,
     size: Option<(u16, u16)>,
     cwd: Option<String>,
   ) -> Option<String> {
-    let cwd = cwd.or_else(|| std::env::home_dir().map(|home| home.to_string_lossy().into_owned()));
+    let cwd = cwd.or_else(|| {
+      let set = self.config.new_terminal_folder.clone();
+      let folder = set
+        .filter(|folder| folder.is_dir())
+        .or_else(std::env::home_dir)?;
+      Some(folder.to_string_lossy().into_owned())
+    });
     let params = RunParams {
       argv,
       cwd,

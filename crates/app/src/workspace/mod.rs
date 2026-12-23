@@ -231,6 +231,8 @@ pub(crate) struct Workspace {
   appearance_saving: Pending,
   /// The file picker and the copy of the image it returned.
   _appearance_choose: Option<Task<()>>,
+  /// The picker of the folder new terminals start in.
+  _new_terminal_folder_choose: Option<Task<()>>,
   /// The window background and blur last put on the window, so a slider drag that changes neither
   /// makes no native call.
   applied_look: Option<(gpui::WindowBackgroundAppearance, bool)>,
@@ -453,6 +455,7 @@ impl Workspace {
       _appearance_write: None,
       appearance_saving: Pending::default(),
       _appearance_choose: None,
+      _new_terminal_folder_choose: None,
       applied_look: None,
       reconnecting: false,
       latest_core: None,

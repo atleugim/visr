@@ -5,7 +5,7 @@ use config::FontConfig;
 use super::*;
 
 impl Workspace {
-  /// A new tab, its shell starting in `cwd` (the home folder when `None`).
+  /// A new tab, its shell starting in `cwd` (the default one when `None`).
   pub(super) fn new_tab_in(
     &mut self,
     cwd: Option<String>,
@@ -39,7 +39,7 @@ impl Workspace {
     }
   }
 
-  /// A new tab running `argv` (the shell when empty) in `cwd` (the home folder when `None`),
+  /// A new tab running `argv` (the shell when empty) in `cwd` (the default one when `None`),
   /// sized from the layout. Says whether it started.
   pub(super) fn open_tab(&mut self, argv: Vec<String>, cwd: Option<String>, cx: &App) -> bool {
     let size = self

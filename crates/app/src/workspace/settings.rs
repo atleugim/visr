@@ -197,6 +197,8 @@ pub(super) struct Handles {
   pub(super) opacity: FocusHandle,
   pub(super) blur: FocusHandle,
   pub(super) graph_view: FocusHandle,
+  pub(super) choose_folder: FocusHandle,
+  pub(super) use_home: FocusHandle,
   /// The link to Visr's releases.
   pub(super) releases: FocusHandle,
   /// The Updates section's button, whose label follows the update's state.
@@ -226,6 +228,8 @@ impl Handles {
       opacity: tab_stop(cx),
       blur: tab_stop(cx),
       graph_view: tab_stop(cx),
+      choose_folder: tab_stop(cx),
+      use_home: tab_stop(cx),
       releases: tab_stop(cx),
       update: tab_stop(cx),
       copy: tab_stop(cx),
@@ -760,6 +764,7 @@ impl Settings {
           || config.window.see_through().is_some()
           || config.window.blur
           || !config.graph_view
+          || config.new_terminal_folder.is_some()
       }
       Section::Font => config.font != self.default_font || config.ui_font.is_some(),
       Section::Keyboard => !key_resets(&config.keys, &self.default_keys).is_empty(),
@@ -773,8 +778,9 @@ impl Settings {
     let section = self.section;
     let detail = match section {
       Section::Appearance => {
-        "The themes will go back to Default and Default Light, and the wallpaper, opacity and blur \
-         will be removed, and the graph view will be on. Your Custom colors are kept."
+        "The themes will go back to Default and Default Light, the wallpaper, opacity and blur \
+         will be removed, the graph view will be on, and new terminals will open in your home \
+         folder. Your Custom colors are kept."
       }
       Section::Font => "The terminal and interface fonts will go back to their defaults.",
       Section::Keyboard => "Every shortcut you changed will go back to its default.",
@@ -806,6 +812,9 @@ impl Settings {
         self.edit_workspace(cx, |workspace, cx| workspace.remove_wallpaper(cx));
         self.set_window_look(config::WindowLook::default(), Duration::ZERO, cx);
         self.set_graph_view(true, cx);
+        self.edit_workspace(cx, |workspace, cx| {
+          workspace.set_new_terminal_folder(None, cx);
+        });
       }
       Section::Font => {
         self.set_font(self.default_font.clone(), Duration::ZERO, cx);

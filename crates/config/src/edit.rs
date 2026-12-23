@@ -1,5 +1,7 @@
 //! Rewrites single settings in config.toml text, keeping everything else.
 
+use std::path::Path;
+
 use toml_edit::{Decor, DocumentMut, Item, Table, Value, value};
 
 use crate::{
@@ -32,7 +34,7 @@ fn set_theme(text: &str, choice: &ThemeChoice) -> Result<String, ConfigError> {
 /// Updates only the selected appearances, preserving the other slot from the file being edited.
 pub fn set_theme_choices(
   text: &str,
-  themes_dir: &std::path::Path,
+  themes_dir: &Path,
   choices: &[(theme::Appearance, String)],
 ) -> Result<String, ConfigError> {
   let mut config = Config::parse(text)?;
@@ -62,6 +64,20 @@ pub fn set_graph_view(text: &str, on: bool) -> Result<String, ConfigError> {
     remove_keeping_comment(&mut doc, "graph_view");
   } else {
     set_value(doc.as_table_mut(), "graph_view", false.into());
+  }
+  Ok(doc.to_string())
+}
+
+/// Sets or removes the `new_terminal_folder` line. `None` removes it, for the home folder.
+pub fn set_new_terminal_folder(text: &str, folder: Option<&Path>) -> Result<String, ConfigError> {
+  let mut doc = parse(text)?;
+  match folder {
+    None => remove_keeping_comment(&mut doc, "new_terminal_folder"),
+    Some(folder) => set_value(
+      doc.as_table_mut(),
+      "new_terminal_folder",
+      folder.to_string_lossy().as_ref().into(),
+    ),
   }
   Ok(doc.to_string())
 }
@@ -476,6 +492,20 @@ mod tests {
     let off = set_graph_view(HAND_WRITTEN, false).expect("valid");
     assert!(!Config::parse(&off).expect("valid").graph_view);
     assert_eq!(set_graph_view(&off, true).expect("valid"), HAND_WRITTEN);
+  }
+
+  #[test]
+  fn set_new_terminal_folder_writes_and_removes_the_line() {
+    let folder = Path::new("/srv/my code");
+    let out = set_new_terminal_folder(HAND_WRITTEN, Some(folder)).expect("valid");
+    let read = Config::parse(&out).expect("valid").new_terminal_folder;
+    assert_eq!(read.as_deref(), Some(folder));
+    assert_eq!(
+      set_new_terminal_folder(&out, None).expect("valid"),
+      HAND_WRITTEN
+    );
+    let empty = Config::parse("new_terminal_folder = \"\"").expect("valid");
+    assert_eq!(empty.new_terminal_folder, None);
   }
 
   #[test]

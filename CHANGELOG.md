@@ -7,6 +7,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Choose the folder new terminals open in, in Settings → Appearance or with `new_terminal_folder` in
+  `config.toml`; it is your home folder until you do
+
 ## [0.4.0] - 2026-12-23
 
 ### Added
