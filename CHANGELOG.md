@@ -7,9 +7,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Choose the folder new terminals open in, in Settings → Appearance or with `new_terminal_folder` in
+  `config.toml`; it is your home folder until you do
+
 ### Changed
 
 - A folder shows its graph button only while an agent runs in it
+- A sidebar folder's + button opens its terminal where that folder's terminals are working
 
 ### Fixed
 

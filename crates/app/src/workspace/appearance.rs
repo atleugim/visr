@@ -229,6 +229,41 @@ impl Workspace {
     self.graph_view_changed(window, cx);
   }
 
+  /// Starts new terminals in `folder`, or in the home folder for `None`, and saves it right away.
+  pub(super) fn set_new_terminal_folder(
+    &mut self,
+    folder: Option<PathBuf>,
+    cx: &mut Context<Self>,
+  ) {
+    // A picker still open would set its folder after this.
+    self._new_terminal_folder_choose = None;
+    self.config.new_terminal_folder = folder.clone();
+    self.appearance_pending.new_terminal_folder = Some(folder);
+    self.schedule_appearance_write(Duration::ZERO, cx);
+    cx.notify();
+  }
+
+  /// Asks for the folder new terminals start in.
+  pub(super) fn choose_new_terminal_folder(&mut self, cx: &mut Context<Self>) {
+    let picked = cx.prompt_for_paths(PathPromptOptions {
+      files: false,
+      directories: true,
+      multiple: false,
+      prompt: Some("Choose folder".into()),
+    });
+    self._new_terminal_folder_choose = Some(cx.spawn(async move |this, cx| {
+      let Ok(Ok(Some(paths))) = picked.await else {
+        return;
+      };
+      let Some(folder) = paths.into_iter().next() else {
+        return;
+      };
+      let _ = this.update(cx, |workspace, cx| {
+        workspace.set_new_terminal_folder(Some(folder), cx);
+      });
+    }));
+  }
+
   /// Gives actions new keys: they work at once, and are saved right away. `changes` comes from
   /// `Keymap::changes_for`, so an action that lost its key to another is saved without one.
   pub(super) fn set_keys(&mut self, changes: Vec<(Action, KeySetting)>, cx: &mut Context<Self>) {

@@ -784,6 +784,15 @@ impl Layout {
     self.set_slots(slots);
   }
 
+  /// The terminal whose place a new one in `id` should start in: the focused one when its tab is in
+  /// the folder, else the folder's last. `None` when the folder is empty or unknown.
+  pub fn working_terminal(&self, id: FolderId) -> Option<&str> {
+    match self.active() {
+      Some(tab) if self.tab_folder(tab) == Some(id) => self.focused(),
+      _ => self.folder(id)?.terminals.last().map(String::as_str),
+    }
+  }
+
   /// The folder a terminal is listed in; `None` at the top level or when unlisted.
   fn terminal_folder(&self, terminal: &str) -> Option<FolderId> {
     self.places().into_iter().find_map(|place| match place {

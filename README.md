@@ -119,6 +119,9 @@ Changes apply as soon as you save the file, and it only needs what you want to c
 # Show sessions and their subagents as a graph.
 graph_view = true
 
+# Where new terminals open. Without it, or when the folder is gone, your home folder.
+new_terminal_folder = "~/code"
+
 # Visr follows the system, with one theme for dark and another for light.
 [theme]
 dark = "tokyo_night"
