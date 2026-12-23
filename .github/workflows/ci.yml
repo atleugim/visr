@@ -4,19 +4,56 @@ name: ci
 on:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
+  # Says whether the PR touches anything but documentation. A file this doesn't know counts as code.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      # The PR merged into its base, and the base before it, which is what the diff needs.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: files
+        shell: bash
+        run: |
+          # Without renames, a source file moved into docs/ still shows as removed from crates/.
+          files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+          echo "$files"
+          docs='^([^/]+\.md|docs/.*|LICENSE|\.github/(ISSUE_TEMPLATE/.*|pull_request_template\.md))$'
+          if grep -qvE "$docs" <<< "$files"; then code=true; else code=false; fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
+  # Both checks are required to merge, so they always run and report. For documentation alone they
+  # have nothing to do, and finish at once on a Linux runner. Skipping the job or the workflow
+  # instead would leave the PR waiting for them forever.
   check:
+    needs: changes
     strategy:
       fail-fast: false
       matrix:
         os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ needs.changes.outputs.code == 'false' && 'ubuntu-latest' || matrix.os }}
+    env:
+      HAS_CODE: ${{ needs.changes.outputs.code }}
     steps:
-      - uses: actions/checkout@v7
+      - if: env.HAS_CODE == 'false'
+        run: echo "Only documentation changed, so there is no code to check."
+      - if: env.HAS_CODE != 'false'
+        uses: actions/checkout@v7
       # Installs the channel, components and targets pinned in rust-toolchain.toml.
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - if: env.HAS_CODE != 'false'
+        run: rustup toolchain install
+      - if: env.HAS_CODE != 'false'
+        uses: Swatinem/rust-cache@v2
+      - if: env.HAS_CODE != 'false'
+        run: cargo fmt --all --check
+      - if: env.HAS_CODE != 'false'
+        run: cargo clippy --workspace --all-targets -- -D warnings
       # Among them, the design system rules the screens have to follow.
-      - run: cargo test --workspace --locked
+      - if: env.HAS_CODE != 'false'
+        run: cargo test --workspace --locked
