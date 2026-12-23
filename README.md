@@ -2,55 +2,124 @@
   <img src="packaging/macos/dock.png" width="128" alt="Visr's icon, a helmet visor">
 </p>
 
-<h1 align="center">visr</h1>
+<h1 align="center">Visr</h1>
 
-<p align="center">A native desktop app for the terminals that herdr-core runs.</p>
+<p align="center">
+  A native desktop app for the terminals and coding agents that herdr-core runs.
+</p>
+
+<p align="center">
+  <a href="https://github.com/atleugim/visr/releases/latest"><img src="https://img.shields.io/github/v/release/atleugim/visr" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey" alt="Platforms: macOS and Windows">
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#build-from-source">Build</a> ·
+  <a href="#contributing">Contributing</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
 <p align="center">
   <img src="docs/screenshot.png" width="900" alt="Visr with the terminals in the sidebar, a coding agent in the open one, and the files of its folder on the right">
 </p>
 
-Visr does not own the terminals. herdr-core does: it starts the programs, keeps their output and
-history, and reports their status (working, blocked, done). Visr is the window onto them. It draws
-the terminals, lays them out in tabs and splits, and shows at a glance which ones need a person.
-Closing a pane only stops showing a terminal; it keeps running in herdr-core until it ends or is
-killed.
+Visr is for people who keep many terminals open at once, often with a coding agent in each. It lays
+them out in tabs, splits and folders, and shows at a glance which ones are working, which are done
+and which need you.
 
-Visr is built with Rust and [GPUI](https://github.com/zed-industries/zed), and runs on macOS and
-Windows.
+The terminals belong to [herdr-core](https://herdr.dev), not to Visr. herdr-core starts the
+programs, keeps their output and history, and reports their status. Visr is the window onto them, so
+closing a pane or quitting the app doesn't stop what is running.
 
-## What it does
+Visr is written in Rust with [GPUI](https://github.com/zed-industries/gpui), the GPU-accelerated UI
+framework from the creators of Zed.
 
-- **Tabs, splits and folders.** Lay terminals out side by side, zoom into one, and group them into
+> [!NOTE]
+> Visr is before 1.0. Settings and the theme format can still change between minor versions. The
+> [changelog](CHANGELOG.md) marks every breaking change.
+
+## Features
+
+### Terminals
+
+- **Tabs, splits and folders.** Put terminals side by side, zoom into one, and group them into
   folders you can collapse and reorder. The layout is saved in herdr-core.
 - **Status at a glance.** The sidebar shows which terminals are working, done or blocked, and a
   collapsed folder counts the blocked ones inside it.
+- **The editing keys you expect.** Delete by word with `Alt+Backspace` and, on macOS, move by word
+  or line with Option or Cmd and the arrows. Drop files on a terminal to type their paths.
+
+### Agents
+
+- **A graph of your sessions.** See a folder's agents and the subagents they start, what each one is
+  doing, and open any of them from there. Pan, zoom and arrange the cards as you like.
+- **Agents and models by name.** Visr recognizes Claude Code, Codex, Copilot, Cursor, Gemini,
+  OpenCode and Pi, and shows the model in use when it can tell.
+
+### Your project
+
 - **Files and changes.** Side panels show the files and the git changes of the active terminal's
-  folder, and the toolbar's menu opens that folder in an editor you have installed.
-- **Your look.** Built-in themes for dark and light, your own colors, any installed font, a
-  wallpaper behind the terminals, or a see-through window.
-- **Your keys.** Change or remove any shortcut but Quit's.
+  folder.
+- **Your editor.** Open that folder in Zed, VS Code, Cursor, Windsurf, VSCodium or Sublime Text,
+  whichever you have installed.
 
-## herdr-core
+### Your setup
 
-Visr is not an official herdr project. It is an independent app that talks to herdr-core.
+- **Themes.** Twelve built in, among them Catppuccin, Dracula, Gruvbox, Nord and Tokyo Night. Pick
+  one for dark and one for light, change their colors, or [write your own](docs/themes.md).
+- **Fonts and window.** Any installed font for the terminals and for the interface, a wallpaper, or
+  a see-through window with blur.
+- **Shortcuts.** Search, change or remove any shortcut but Quit's from Settings.
 
-herdr-core is required. When the app opens and herdr-core is missing or out of date, Visr offers
-to install it. It also looks for a newer herdr-core when it opens, and installs it from Settings
-while your terminals keep running.
+## Install
 
-## Settings
+Download the latest version from the
+[releases page](https://github.com/atleugim/visr/releases/latest):
 
-Open Settings with `Cmd+,` on macOS or `Ctrl+Shift+,` on Windows. It changes the theme, the fonts,
-the wallpaper, the window and the shortcuts, and saves them to `config.toml`:
+| Platform                                       | File                              |
+| ---------------------------------------------- | --------------------------------- |
+| macOS 11 or later, on Apple Silicon and Intel  | `visr-vX.Y.Z-macos-universal.dmg` |
+| Windows on x64                                 | `visr-vX.Y.Z-windows-x64.exe`     |
+| Windows on Arm                                 | `visr-vX.Y.Z-windows-arm64.exe`   |
+
+`SHA256SUMS` has the checksum of each file, and `visr-vX.Y.Z-licenses.zip` the licenses of Visr and
+of the fonts, icons and themes it includes.
+
+The builds are not signed with a developer certificate yet, so each system asks you to confirm the
+first time:
+
+- **macOS:** open the dmg, drag Visr to Applications and open it. When macOS blocks it, go to System
+  Settings → Privacy & Security and choose Open Anyway. On macOS 14 or earlier, you can also
+  right-click Visr and choose Open.
+- **Windows:** if SmartScreen warns you, choose More info, then Run anyway.
+
+### herdr-core
+
+Visr needs herdr-core. If it is missing or out of date when the app opens, Visr offers to install
+it. Newer versions are installed from the Updates section of Settings, while your terminals keep
+running.
+
+Visr is an independent project. It is not an official herdr app.
+
+## Configuration
+
+Open Settings with `Cmd+,` on macOS or `Ctrl+Shift+,` on Windows. What you change there is saved to
+`config.toml`, which you can also edit yourself:
 
 - macOS: `~/.config/visr/config.toml`
 - Windows: `%APPDATA%\visr\config.toml`
 
-You can also edit the file yourself. Changes apply as soon as you save it, and it only needs what
-you want to change:
+Changes apply as soon as you save the file, and it only needs what you want to change:
 
 ```toml
+# Show sessions and their subagents as a graph.
+graph_view = true
+
+# Visr follows the system, with one theme for dark and another for light.
 [theme]
 dark = "tokyo_night"
 light = "github_light"
@@ -61,77 +130,83 @@ size = 15
 [window]
 opacity = 0.9
 blur = true
+
+[keys]
+toggle_sidebar = "ctrl-shift-b"
 ```
 
-Visr follows the system appearance, with one theme for dark and another for light. See
-[docs/themes.md](docs/themes.md) for the wallpaper, the see-through window, and how to write your
-own theme.
+[docs/themes.md](docs/themes.md) covers the themes, the wallpaper, the see-through window and how to
+write a theme of your own.
 
 ### Shortcuts
 
-The ones to start with. The Keyboard section of Settings lists them all.
+These are the ones to start with. The Keyboard section of Settings lists them all.
 
-| Action                | macOS             | Windows            |
-| --------------------- | ----------------- | ------------------ |
-| New tab               | `Cmd+T`           | `Ctrl+Shift+T`     |
-| Split right           | `Cmd+D`           | `Ctrl+Shift+D`     |
-| Split down            | `Cmd+Shift+D`     | `Ctrl+Shift+E`     |
-| Zoom the pane         | `Cmd+Shift+Enter` | `Ctrl+Shift+Enter` |
-| Next pane             | `Cmd+]`           | `Ctrl+Shift+]`     |
-| Show or hide sidebar  | `Cmd+B`           | `Ctrl+Shift+B`     |
+| Action                          | macOS                   | Windows                    |
+| ------------------------------- | ----------------------- | -------------------------- |
+| New tab                         | `Cmd+T`                 | `Ctrl+Shift+T`             |
+| Split right                     | `Cmd+D`                 | `Ctrl+Shift+D`             |
+| Split down                      | `Cmd+Shift+D`           | `Ctrl+Shift+E`             |
+| Next or previous pane           | `Cmd+]`, `Cmd+[`        | `Ctrl+Shift+]`, `Ctrl+Shift+[` |
+| Zoom the pane                   | `Cmd+Shift+Enter`       | `Ctrl+Shift+Enter`         |
+| Show or hide the graph          | `Cmd+G`                 | `Ctrl+Shift+G`             |
+| Show or hide the sidebar        | `Cmd+B`                 | `Ctrl+Shift+B`             |
+| Bigger, smaller or usual text   | `Cmd` with `+`, `-`, `0` | `Ctrl` with `+`, `-`, `0` |
 
-## Download
+## Build from source
 
-Builds are published on the
-[GitHub releases](https://github.com/atleugim/visr/releases) page. Every release has:
-
-- `visr-vX.Y.Z-macos-universal.dmg`, for Apple Silicon and Intel Macs
-- `visr-vX.Y.Z-windows-x64.exe` and `visr-vX.Y.Z-windows-arm64.exe`, the Windows installers
-- `visr-vX.Y.Z-licenses.zip`, with the licenses of Visr, its fonts, its icons and its themes
-- `SHA256SUMS`, with the checksum of each file
-
-### Open it on macOS
-
-The app is signed ad hoc and not notarized, so macOS asks for confirmation the first time. Open the
-dmg, drag Visr to Applications, then right-click Visr and choose Open, and confirm in the dialog.
-After that it opens normally.
-
-### Open it on Windows
-
-The installers are not signed, so Windows SmartScreen may warn you. To run it
-anyway, choose More info, then Run anyway.
-
-## Build
-
-You need [rustup](https://rustup.rs). The Rust version, components and targets are pinned in
-`rust-toolchain.toml`, and rustup installs them on the first `cargo` call. You can also run
-`rustup toolchain install`, which is what CI does.
+You need [rustup](https://rustup.rs). The Rust version is pinned in `rust-toolchain.toml`, and
+rustup installs it on the first `cargo` call.
 
 ```sh
-cargo build --release -p visr
-```
-
-The binary is `target/release/visr` (`visr.exe` on Windows). To run it straight from the source:
-
-```sh
+git clone https://github.com/atleugim/visr.git
+cd visr
 cargo run -p visr
 ```
 
+`cargo build --release -p visr` leaves the binary in `target/release/visr` (`visr.exe` on Windows).
 On macOS, `scripts/bundle-macos.sh` builds `target/release/Visr.app`, and `scripts/dmg-macos.sh`
 packs it into a disk image.
+
+### How the code is organized
+
+Visr is a Cargo workspace:
+
+| Crate       | What it holds                                                   |
+| ----------- | --------------------------------------------------------------- |
+| `app`       | The `visr` binary: window, sidebar, panes, panels and setup     |
+| `ui`        | The design system: components, icons, sizes and motion          |
+| `theme`     | The theme file format and the built-in themes                   |
+| `app-state` | The terminals, the layout and the graph, without any drawing    |
+| `config`    | The defaults for each system and the user's `config.toml`       |
+| `hc-client` | The connection to herdr-core                                    |
+| `hc-proto`  | herdr-core's wire format                                        |
+| `term`      | One terminal's screen, keys and mouse, over `alacritty_terminal` |
+
+[AGENTS.md](AGENTS.md) explains how they depend on each other and the rules the code follows.
 
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome. Open an
 [issue](https://github.com/atleugim/visr/issues) to report a problem or talk through an idea, and
-read [CONTRIBUTING.md](CONTRIBUTING.md) before you send a change.
+read [CONTRIBUTING.md](CONTRIBUTING.md) before you send a change. Pull requests go to the `dev`
+branch.
+
+## Acknowledgments
+
+Visr stands on the work of others:
+
+- [GPUI](https://github.com/zed-industries/gpui), which draws the whole interface.
+- [Alacritty](https://github.com/alacritty/alacritty), whose `alacritty_terminal` crate emulates the
+  terminals.
+- [Kumo](https://github.com/cloudflare/kumo), Cloudflare's design system, which the interface's look
+  follows.
+- [Solar Linear icons](https://solar-icons.dev/), from the original set by
+  [480 Design](https://www.figma.com/community/file/1166831539721848736) under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the
+  [attribution notice](crates/ui/assets/icons/solar/NOTICE.txt) for the source and licenses.
 
 ## License
 
 Visr is free software under the [GNU General Public License](LICENSE), version 3 or any later
 version. Contributions are accepted under the same license.
-
-The interface uses [Solar Linear icons](https://solar-icons.dev/). The original icons are by
-[480 Design](https://www.figma.com/community/file/1166831539721848736) under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the
-[attribution notice](crates/ui/assets/icons/solar/NOTICE.txt) for the upstream source and licenses.
