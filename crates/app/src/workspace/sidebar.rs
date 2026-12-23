@@ -266,8 +266,7 @@ impl Workspace {
   }
 
   /// Draws the parts every sidebar line shares, with its menu and its name to edit. Only a row
-  /// has a close button; a folder's line has its graph button there, or keeps the room, so the
-  /// dots line up.
+  /// has a close button; a folder's line has its + button there, so the dots line up.
   fn sidebar_row(&self, content: SidebarRow, cx: &mut Context<Self>) -> AnyElement {
     let colors = self.colors(cx);
     let SidebarRow {
@@ -280,8 +279,8 @@ impl Workspace {
       is_live,
       in_folder,
       on_open,
-      mut add_button,
-      mut graph_button,
+      add_button,
+      graph_button,
     } = content;
     let (id, row) = match &key {
       SidebarKey::Row(row) => (format!("row-{row}"), Some(row.clone())),
@@ -358,10 +357,7 @@ impl Workspace {
           workspace.close_row(&closing, cx);
         }))
         .into_any_element(),
-      None => graph_button
-        .take()
-        .or_else(|| add_button.take())
-        .unwrap_or_else(|| close_slot.into_any_element()),
+      None => add_button.unwrap_or_else(|| close_slot.into_any_element()),
     };
     let blocked = matches!(key, SidebarKey::Folder(_)).then(|| {
       div()
@@ -400,7 +396,6 @@ impl Workspace {
       .child(dot(
         indicator.map(|indicator| indicator_color(indicator, colors)),
       ))
-      .children(add_button)
       .children(graph_button)
       .child(end)
       .children(marker)
@@ -428,6 +423,21 @@ impl Workspace {
     let first = entry.terminals().first()?.to_string();
     let shown = self.config.graph_view && has_subagents(entry, &self.terminals);
     shown.then(|| self.graph_button(Scope::Row(first), cx))
+  }
+
+  /// The graph button of a folder with an agent to show, or whose graph is open, so it can be
+  /// closed from here. Without it its place stays empty, so nothing moves when an agent starts.
+  fn folder_graph_button(&self, folder: &SidebarFolder, cx: &mut Context<Self>) -> AnyElement {
+    let scope = Scope::Folder(folder.id);
+    if self.shows_graph_of(&scope)
+      || app_state::graph::has_agents(&folder.rows, &self.terminals, graph::runs_agent)
+    {
+      return self.graph_button(scope, cx);
+    }
+    div()
+      .w(px(SIDEBAR_ACTION_SIZE))
+      .flex_none()
+      .into_any_element()
   }
 
   pub(super) fn render_tab_row(
@@ -554,7 +564,7 @@ impl Workspace {
       graph_button: self
         .config
         .graph_view
-        .then(|| self.graph_button(Scope::Folder(id), cx)),
+        .then(|| self.folder_graph_button(folder, cx)),
     };
     self.sidebar_row(content, cx)
   }

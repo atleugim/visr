@@ -242,6 +242,26 @@ fn status_changes_do_not_move_nodes() {
 }
 
 #[test]
+fn a_folder_has_agents_when_one_of_its_sessions_or_their_subagents_is_one() {
+  let mut terminals = core(&["t1", "t2", "t3"]);
+  let layout = layout_with(&[], vec![folder(1, false, &["t1"]), top("t2")]);
+  let folder_has_agents = |terminals: &Terminals| {
+    let items = sidebar_items(&layout, terminals, Subagents::InGraph);
+    let Some(SidebarItem::Folder(folder)) = items.first() else {
+      panic!("the folder is first");
+    };
+    has_agents(&folder.rows, terminals, has_status)
+  };
+  assert!(!folder_has_agents(&terminals), "only a shell");
+  terminal(&mut terminals, "t2").status = status("", "");
+  assert!(!folder_has_agents(&terminals), "the agent is outside");
+  started(&mut terminals, "t3", "t1");
+  assert!(folder_has_agents(&terminals), "the shell started an agent");
+  terminal(&mut terminals, "t3").state = TerminalState::Finished;
+  assert!(!folder_has_agents(&terminals), "the agent ended");
+}
+
+#[test]
 fn selection_stays_or_falls_back() {
   let (_, mut terminals) = base();
   started(&mut terminals, "t4", "t1");

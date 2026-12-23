@@ -715,16 +715,18 @@ impl Workspace {
     Some(overlay.into_any_element())
   }
 
+  /// Whether the open graph is the one of `scope`.
+  pub(super) fn shows_graph_of(&self, scope: &Scope) -> bool {
+    self
+      .graph
+      .as_ref()
+      .is_some_and(|view| view.open && view.shown.as_ref().is_some_and(|(shown, _)| shown == scope))
+  }
+
   /// The button of a sidebar line that shows or hides its graph.
   pub(super) fn graph_button(&self, scope: Scope, cx: &mut Context<Self>) -> AnyElement {
     let colors = Colors::active(cx);
-    let shown = self.graph.as_ref().is_some_and(|view| {
-      view.open
-        && view
-          .shown
-          .as_ref()
-          .is_some_and(|(shown, _)| *shown == scope)
-    });
+    let shown = self.shows_graph_of(&scope);
     let label = if shown { "Hide graph" } else { "Show graph" };
     let id = match &scope {
       Scope::Folder(folder) => format!("graph-{folder}"),

@@ -7,7 +7,7 @@ use hc_proto::types::{Terminal, TerminalState};
 
 use crate::layout::{FolderId, Layout};
 use crate::sidebar::{SidebarItem, find_row};
-use crate::{Terminals, display_name, entry_label};
+use crate::{Entry, Terminals, display_name, entry_label};
 
 /// A line from a session to a subagent it started.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,19 +76,7 @@ pub fn graph(
     })?,
     Scope::Row(address) => std::slice::from_ref(find_row(items, address)?),
   };
-  let mut order: Vec<&str> = Vec::new();
-  let mut seen: HashSet<&str> = HashSet::new();
-  let members = rows.iter().flat_map(|entry| entry.terminals());
-  for member in members.filter_map(|address| terminals.get(address)) {
-    walk(member, terminals, &mut seen, &mut order);
-  }
-
-  let is_live_agent = |address: &str| {
-    terminals
-      .get(address)
-      .is_some_and(|terminal| terminal.state == TerminalState::Live && is_agent(terminal))
-  };
-  order.retain(|address| is_live_agent(address));
+  let order = agents_in(rows, terminals, is_agent);
   let shown: HashSet<&str> = order.iter().copied().collect();
 
   let folder = match scope {
@@ -124,6 +112,35 @@ pub fn graph(
     rows,
     lines,
   })
+}
+
+/// Whether the graph of a folder with these rows has an agent to show.
+pub fn has_agents(
+  rows: &[Entry],
+  terminals: &Terminals,
+  is_agent: impl Fn(&Terminal) -> bool,
+) -> bool {
+  !agents_in(rows, terminals, is_agent).is_empty()
+}
+
+/// The live agents in `rows` and the ones they started, each session before its subagents.
+fn agents_in<'a>(
+  rows: &'a [Entry],
+  terminals: &'a Terminals,
+  is_agent: impl Fn(&Terminal) -> bool,
+) -> Vec<&'a str> {
+  let mut order: Vec<&str> = Vec::new();
+  let mut seen: HashSet<&str> = HashSet::new();
+  let members = rows.iter().flat_map(|entry| entry.terminals());
+  for member in members.filter_map(|address| terminals.get(address)) {
+    walk(member, terminals, &mut seen, &mut order);
+  }
+  order.retain(|address| {
+    terminals
+      .get(address)
+      .is_some_and(|terminal| terminal.state == TerminalState::Live && is_agent(terminal))
+  });
+  order
 }
 
 impl Graph {
