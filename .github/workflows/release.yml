@@ -37,7 +37,9 @@ jobs:
             binary: visr.exe
             arch: arm64
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # Installs the channel, components and targets pinned in rust-toolchain.toml.
       - run: rustup toolchain install
       # A release must not ship a version that differs from the tag.
@@ -48,7 +50,7 @@ jobs:
           pkgid="$(cargo pkgid -p visr)"
           [ "${pkgid##*[#@]}" = "$version" ] || { echo "tag $GITHUB_REF_NAME does not match Cargo.toml" >&2; exit 1; }
       - run: cargo build --release --locked -p visr
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           if-no-files-found: error
           name: ${{ matrix.target }}
@@ -71,7 +73,7 @@ jobs:
           }
           ./scripts/windows/build-installer.ps1 -Version $version -Arch ${{ matrix.arch }}
       - if: ${{ matrix.arch }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           if-no-files-found: error
           name: windows-setup-${{ matrix.arch }}
@@ -83,10 +85,12 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The bundle script asks cargo for the version, so the pinned toolchain has to be there.
       - run: rustup toolchain install
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: "*-apple-darwin"
           path: darwin
@@ -118,7 +122,7 @@ jobs:
           test -f mnt/Visr.app/Contents/Resources/Assets.car
           test -f mnt/Visr.app/Contents/Resources/Visr.icns
           hdiutil detach "$PWD/mnt"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           if-no-files-found: error
           name: macos-dmg
@@ -131,8 +135,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifacts
       # Everything is published or nothing is: a failed target stops the release.

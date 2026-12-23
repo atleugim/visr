@@ -15,8 +15,9 @@ jobs:
       code: ${{ steps.files.outputs.code }}
     steps:
       # The PR merged into its base, and the base before it, which is what the diff needs.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
       - id: files
         shell: bash
@@ -46,12 +47,14 @@ jobs:
       - if: env.HAS_CODE == 'false'
         run: echo "Only documentation changed, so there is no code to check."
       - if: env.HAS_CODE != 'false'
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # Installs the channel, components and targets pinned in rust-toolchain.toml.
       - if: env.HAS_CODE != 'false'
         run: rustup toolchain install
       - if: env.HAS_CODE != 'false'
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - if: env.HAS_CODE != 'false'
         run: cargo fmt --all --check
       - if: env.HAS_CODE != 'false'
