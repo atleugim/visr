@@ -11,6 +11,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A folder shows its graph button only while an agent runs in it
 
+### Fixed
+
+- A graph card's tooltip no longer stays behind while the card is dragged
+
 ## [0.4.0] - 2026-12-23
 
 ### Added

@@ -119,6 +119,7 @@ impl Workspace {
       .chain(terminal.and_then(activity))
       .collect();
     let open = self.graph_open();
+    let dragging = self.graph.as_ref().is_some_and(|view| view.drag.is_some());
     let selected = self
       .graph
       .as_ref()
@@ -184,7 +185,8 @@ impl Workspace {
             cx.notify();
           }),
         )
-        .when(!hint.is_empty(), |card| {
+        // A tooltip stays where it first showed, so a drag would leave it behind.
+        .when(!hint.is_empty() && !dragging, |card| {
           card.tooltip(tooltip(hint.join(" · "), None))
         })
         .child(resize)

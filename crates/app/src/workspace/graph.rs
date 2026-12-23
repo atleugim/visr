@@ -493,7 +493,9 @@ impl Workspace {
     };
     if event.pressed_button != Some(MouseButton::Left) {
       // Released outside the graph, where its mouse up never came.
-      view.drag = None;
+      if view.drag.take().is_some() {
+        cx.notify();
+      }
       return;
     }
     let zoom = view.camera.zoom;
