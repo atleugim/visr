@@ -8,7 +8,7 @@ terminals, lays them out in tabs and splits, and shows at a glance which ones ne
 Closing a pane only stops showing a terminal. The terminal lives on in the core until it ends or is
 killed, and the layout itself is saved in the core.
 
-Built with Rust and [GPUI](https://github.com/zed-industries/zed), Zed's UI framework. Cargo
+Built with Rust and [GPUI](https://github.com/zed-industries/gpui), Zed's UI framework. Cargo
 workspace, edition 2024, resolver 3. Targets macOS and Windows; CI and releases cover both.
 
 ## Core principles
