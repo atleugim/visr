@@ -33,6 +33,8 @@ jobs:
   # instead would leave the PR waiting for them forever.
   check:
     needs: changes
+    # Also when `changes` fails: it says nothing then, and everything is checked.
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
