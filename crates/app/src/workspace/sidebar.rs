@@ -266,7 +266,8 @@ impl Workspace {
   }
 
   /// Draws the parts every sidebar line shares, with its menu and its name to edit. Only a row
-  /// has a close button; a folder's line has its + button there, so the dots line up.
+  /// has a close button; a folder's line has its graph button there, or keeps the room, so the
+  /// dots line up.
   fn sidebar_row(&self, content: SidebarRow, cx: &mut Context<Self>) -> AnyElement {
     let colors = self.colors(cx);
     let SidebarRow {
@@ -279,8 +280,8 @@ impl Workspace {
       is_live,
       in_folder,
       on_open,
-      add_button,
-      graph_button,
+      mut add_button,
+      mut graph_button,
     } = content;
     let (id, row) = match &key {
       SidebarKey::Row(row) => (format!("row-{row}"), Some(row.clone())),
@@ -357,7 +358,10 @@ impl Workspace {
           workspace.close_row(&closing, cx);
         }))
         .into_any_element(),
-      None => add_button.unwrap_or_else(|| close_slot.into_any_element()),
+      None => graph_button
+        .take()
+        .or_else(|| add_button.take())
+        .unwrap_or_else(|| close_slot.into_any_element()),
     };
     let blocked = matches!(key, SidebarKey::Folder(_)).then(|| {
       div()
@@ -396,6 +400,7 @@ impl Workspace {
       .child(dot(
         indicator.map(|indicator| indicator_color(indicator, colors)),
       ))
+      .children(add_button)
       .children(graph_button)
       .child(end)
       .children(marker)
