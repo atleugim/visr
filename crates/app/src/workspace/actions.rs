@@ -2,6 +2,7 @@
 
 use config::FontConfig;
 
+use super::toolbar::terminal_dir;
 use super::*;
 
 impl Workspace {
@@ -19,7 +20,8 @@ impl Workspace {
     }
   }
 
-  /// Starts a shell in a new tab in the selected sidebar folder.
+  /// Starts a shell in a new tab in the selected sidebar folder, where that folder's terminals are
+  /// working. An empty folder has no such place, so it starts in the default one.
   pub(super) fn new_tab_in_folder(
     &mut self,
     folder: FolderId,
@@ -29,10 +31,14 @@ impl Workspace {
     if self.layout.folder(folder).is_none() {
       return;
     }
+    let cwd = self
+      .layout
+      .working_terminal(folder)
+      .and_then(|address| terminal_dir(&self.client, address));
     let size = self
       .new_pane_cells(None, cx)
       .or_else(|| self.focused_size(cx));
-    if let Some(address) = self.start(Vec::new(), size, None) {
+    if let Some(address) = self.start(Vec::new(), size, cwd) {
       self.layout.new_tab_in_folder(&address, folder);
       self.close_graph();
       self.changed(window, cx);

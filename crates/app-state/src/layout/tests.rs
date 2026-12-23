@@ -285,6 +285,24 @@ fn renaming_a_folder_trims_and_a_blank_name_keeps_the_old_one() {
 }
 
 #[test]
+fn a_new_terminal_in_a_folder_starts_where_its_own_terminals_are() {
+  let slots = vec![
+    folder(1, false, &["t1", "t2"]),
+    folder(2, false, &["t3", "t4"]),
+    folder(3, false, &[]),
+  ];
+  let mut layout = layout_with(&["t1"], slots);
+  layout.split(Axis::Horizontal, "t5");
+  assert_eq!(
+    layout.working_terminal(id(1)),
+    Some("t5"),
+    "the focused pane"
+  );
+  assert_eq!(layout.working_terminal(id(2)), Some("t4"), "the last one");
+  assert_eq!(layout.working_terminal(id(3)), None, "an empty folder");
+}
+
+#[test]
 fn toggling_a_folder_collapses_then_opens_it() {
   let mut layout = layout_with(&[], vec![folder(1, false, &[])]);
   layout.toggle_folder(id(1));
