@@ -111,9 +111,9 @@ The next expected splits:
 - **Motion goes through `ui::motion`.** Every animation uses its tween and its duration, which is
   zero when the system asks for reduced motion. While something moves, terminal grids keep their
   size and resize once at the end. Request animation frames only while a tween runs.
-- **Keyboard first.** Every action has a keybinding in `config`, works whether or not a terminal
-  is open, and shows its configured shortcut wherever the UI names it. Shortcuts never reach the
-  terminal program. A focused text field keeps its own keys.
+- **Keyboard first.** Every action has a keybinding in `config`, and works whether or not a
+  terminal is open. Shortcuts never reach the terminal program. A focused text field keeps its
+  own keys.
 - **Every platform builds clean.** CI runs clippy with `-D warnings` on macOS and Windows. Code
   under `#[cfg(…)]` or `cfg!(…)` must leave nothing unused on the other platforms. Keep
   platform-specific behavior in small functions around a platform-free core.
@@ -210,6 +210,7 @@ What there is, and when to use it:
 | An interface icon                          | `icons::icon` with Solar Linear and `IconSize`    |
 | The app's own icon                         | `icons::app_icon`                                |
 | The logo of an agent or a model            | `logos::Logo`                                    |
+| The icon of a file or a folder in a list   | `file_icons::file_icon`                          |
 | A setting that is on or off                | `switch::Switch`                                 |
 | A number in a range                        | `slider::Slider`                                 |
 | One of some choices                        | `select::Select`                                 |
@@ -222,11 +223,13 @@ What there is, and when to use it:
 | A count, or a state shown by color         | `badge::badge`, `badge::dot`                     |
 | A session's status as an icon              | `status::status_icon`                            |
 | A node of a graph                          | `node_card::node_card`                           |
-| Text outside a control                     | `text::{title, heading, group_label, note, caption}` |
+| Text outside a control                     | `text::{title, heading, body, group_label, note, warning, caption}` |
+| A place with nothing in it                 | `text::empty_state`                              |
+| Where a size can be dragged                | `resize_line::resize_line`                       |
 | A row of a list                            | `row::list_row`; `row::row_frame` if it isn't clicked |
 | A setting with its control                 | `row::setting_row`                               |
 | A group of settings on a page              | `card::card_row`, one for each row               |
-| A pane's frame                             | `card::pane_frame`, `card::lifted_pane`          |
+| A pane's frame and the bar along its top   | `card::pane_frame`, `pane_header`, `lifted_pane` |
 | An error, or a program's output            | `card::banner`, `card::log_box`                  |
 | A menu                                     | `menu::menu_panel` with `menu_item`, in a `popup` |
 
@@ -241,8 +244,8 @@ Before writing UI:
   bar, `Base` everywhere else.
 - `app` sets layout (width, margin, padding, gap), the background of a window or page, and text
   sizes and text colors from tokens and roles. It never draws a control, a card, a border or a hover
-  of its own. The exceptions already there are the sidebar's drop markers and row close button, the
-  resize handles and the tree lines, which nothing else looks like.
+  of its own. The exceptions already there are the sidebar's drop markers and the tree lines, which
+  nothing else looks like.
 - `crates/app/src/design_rules.rs` fails `cargo test -p visr` when a screen styles something with a
   value of its own. Fix the screen. **NEVER** loosen the rule to get past it.
 
@@ -264,8 +267,8 @@ Before writing UI:
 - Hit targets are at least 24 px tall even when the drawn element is smaller.
 - Anything that can be clicked shows the pointer it needs and reacts on hover within the same
   frame.
-- Menus, tooltips and buttons that run an action show its configured shortcut, read from
-  `config`, never written into the label.
+- Shortcuts are shown only in the Keyboard section of Settings, read from `config`. Menus, tooltips
+  and buttons name the action and leave its shortcut out.
 - Destructive actions (killing a terminal, closing a tab with running programs) ask once, name
   what will be lost, and offer the safe option as the default.
 

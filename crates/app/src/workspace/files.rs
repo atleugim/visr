@@ -105,7 +105,7 @@ impl Workspace {
           .flex_none()
           .children(chevron.map(|path| small_icon(path, colors.text_muted, IconSize::Tiny))),
       )
-      .child(gpui::img(icon).size(px(16.0)).flex_none())
+      .child(file_icons::file_icon(icon))
       .child(div().min_w_0().truncate().child(row.name))
       .into_any_element()
   }

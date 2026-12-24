@@ -143,6 +143,9 @@ impl Workspace {
     .when(open, |card| {
       let owned = address.to_string();
       let edge_owner = owned.clone();
+      let resizing = self.graph.as_ref().is_some_and(|view| {
+        matches!(&view.drag, Some(GraphDrag::Resize { address: held, .. }) if held == address)
+      });
       // Its line shows on hover, as the sidebar's edge does.
       let resize = div()
         .id(SharedString::from(format!("graph-node-edge-{address}")))
@@ -163,12 +166,12 @@ impl Workspace {
             cx.notify();
           }),
         )
-        .child(
-          div()
-            .w(px(2.0))
-            .h_full()
-            .group_hover("graph-node-edge", |line| line.bg(colors.border_focused)),
-        );
+        .child(resize_line(
+          "graph-node-edge",
+          gpui::Axis::Horizontal,
+          resizing.then_some(colors.border_focused),
+          colors,
+        ));
       // The status in words, and the details in full: GPUI can't tell whether the line was cut.
       let hint: Vec<&str> = status
         .map(StatusMark::label)
@@ -187,7 +190,7 @@ impl Workspace {
         )
         // A tooltip stays where it first showed, so a drag would leave it behind.
         .when(!hint.is_empty() && !dragging, |card| {
-          card.tooltip(tooltip(hint.join(" · "), None))
+          card.tooltip(tooltip(hint.join(" · ")))
         })
         .child(resize)
     })

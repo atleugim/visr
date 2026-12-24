@@ -9,8 +9,6 @@ use ui::node_card::{
   NODE_CHROME, NODE_HEIGHT, NODE_NAME_SIZE, NODE_NAME_WEIGHT, NodeCard, node_card,
 };
 use ui::status::StatusMark;
-use ui::tokens::{PANE_BORDER_WIDTH, PANE_RADIUS};
-use ui::tooltip::tooltip;
 
 use super::panes::header_left;
 use super::*;
@@ -574,19 +572,19 @@ impl Workspace {
       .child(icon(ICON_CLOSE, colors.text_muted, IconSize::Small))
       .when(open, |button| {
         button
-          .tooltip(tooltip("Close graph", self.shortcut(Action::ToggleGraph)))
+          .tooltip(tooltip("Close graph"))
           .on_click(cx.listener(|workspace, _, window, cx| {
             cx.stop_propagation();
             workspace.close_graph();
             workspace.changed(window, cx);
           }))
       });
-    let zoom_button = |id: &'static str, icon_path, hint, key: &str, factor: Option<f32>| {
+    let zoom_button = |id: &'static str, icon_path, hint, factor: Option<f32>| {
       icon_button_with_style(id, button_style, colors)
         .child(icon(icon_path, colors.text_muted, IconSize::Small))
         .when(open, |button| {
           button
-            .tooltip(tooltip(hint, Some(vec![key.to_string()])))
+            .tooltip(tooltip(hint))
             .on_click(cx.listener(move |workspace, _, _, cx| {
               if let Some(factor) = factor {
                 workspace.zoom_graph(factor, None, cx);
@@ -607,7 +605,6 @@ impl Workspace {
           "graph-zoom-out",
           ICON_REMOVE,
           "Zoom out",
-          "-",
           Some(1.0 / ZOOM_STEP),
         ))
         .child(
@@ -619,29 +616,14 @@ impl Workspace {
           "graph-zoom-in",
           ICON_ADD,
           "Zoom in",
-          "+",
           Some(ZOOM_STEP),
         ))
-        .child(zoom_button(
-          "graph-fit",
-          ICON_EXPAND,
-          "Fit to window",
-          "0",
-          None,
-        ))
+        .child(zoom_button("graph-fit", ICON_EXPAND, "Fit to window", None))
     });
     // With the sidebar hidden, the header sits under the traffic lights and the sidebar toggle,
     // as the top left pane's does.
     let hidden = 1.0 - self.sidebar.value(now);
-    let header = div()
-      .h(px(PANE_HEADER_HEIGHT))
-      .flex_none()
-      .flex()
-      .items_center()
-      .gap_2()
-      .pl(px(header_left(true, hidden)))
-      .pr_1()
-      .text_size(px(TEXT_SM))
+    let header = pane_header(header_left(true, hidden))
       .when(open, |header| {
         header.on_mouse_down(MouseButton::Left, on_titlebar_mouse_down)
       })
@@ -649,11 +631,12 @@ impl Workspace {
       .children(zoom_controls)
       .child(close);
     let body = match &view.shown {
-      None => graph_message("Open a terminal to see its graph.", colors),
-      Some((_, graph)) if graph.nodes().next().is_none() => graph_message(
+      None => empty_state("Open a terminal to see its graph.", colors).into_any_element(),
+      Some((_, graph)) if graph.nodes().next().is_none() => empty_state(
         "No agents are running here. Start one to see it in the graph.",
         colors,
-      ),
+      )
+      .into_any_element(),
       Some((_, graph)) => div()
         .flex_1()
         .min_h_0()
@@ -691,16 +674,12 @@ impl Workspace {
         .child(self.graph_canvas(graph, items, view.camera, cx))
         .into_any_element(),
     };
-    let overlay = div()
+    let overlay = pane_frame(colors.border)
       .absolute()
       .top_0()
       .left_0()
-      .size_full()
       .flex()
       .flex_col()
-      .rounded(px(PANE_RADIUS))
-      .border(px(PANE_BORDER_WIDTH))
-      .border_color(colors.border)
       .bg(colors.surface)
       .text_color(colors.text)
       .opacity(view.fade.value(now))
@@ -744,7 +723,7 @@ impl Workspace {
         .opacity(0.0)
         .group_hover("row", |button| button.opacity(1.0))
     })
-    .tooltip(tooltip(label, self.shortcut(Action::ToggleGraph)))
+    .tooltip(tooltip(label))
     .on_click(cx.listener(move |workspace, _, window, cx| {
       cx.stop_propagation();
       if shown {
@@ -763,18 +742,6 @@ impl Workspace {
 pub(super) fn runs_agent(terminal: &Terminal) -> bool {
   terminal.state == TerminalState::Live
     && (terminal.status.is_some() || Agent::of(terminal).is_some())
-}
-
-/// A line of text in the middle of the graph's body, for when there is no graph to draw.
-fn graph_message(message: &'static str, colors: Colors) -> AnyElement {
-  div()
-    .flex_1()
-    .flex()
-    .items_center()
-    .justify_center()
-    .text_color(colors.text_muted)
-    .child(message)
-    .into_any_element()
 }
 
 /// How far `count` things of `size` reach with `gap` between them.

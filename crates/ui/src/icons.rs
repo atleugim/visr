@@ -71,7 +71,7 @@ pub enum IconSize {
 }
 
 impl IconSize {
-  fn pixels(self) -> f32 {
+  pub(crate) fn pixels(self) -> f32 {
     match self {
       Self::Tiny => 12.0,
       Self::Small => 14.0,
@@ -81,7 +81,7 @@ impl IconSize {
 }
 
 /// Draws a Solar icon in the shared icon box, tinted for the control's state.
-pub fn icon(path: &'static str, color: Hsla, size: IconSize) -> Div {
+pub fn icon(path: impl Into<SharedString>, color: Hsla, size: IconSize) -> Div {
   div()
     .size(px(ICON_BOX))
     .flex_none()
@@ -92,9 +92,9 @@ pub fn icon(path: &'static str, color: Hsla, size: IconSize) -> Div {
 }
 
 /// Draws a Solar icon in a smaller spot, such as a sidebar tile or a tree chevron.
-pub fn small_icon(path: &'static str, color: Hsla, size: IconSize) -> Svg {
+pub fn small_icon(path: impl Into<SharedString>, color: Hsla, size: IconSize) -> Svg {
   svg()
-    .path(SharedString::new_static(path))
+    .path(path.into())
     .size(px(size.pixels()))
     .flex_none()
     .text_color(color)

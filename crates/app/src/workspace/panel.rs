@@ -213,9 +213,9 @@ impl Workspace {
   pub(super) fn render_panel(&self, now: Instant, cx: &mut Context<Self>) -> AnyElement {
     // Ends where the panes do: above the toolbar's room, when there is a toolbar.
     let bottom = if self.layout.focused().is_some() {
-      TOOLBAR_HEIGHT + 8.0
+      TOOLBAR_HEIGHT + WINDOW_GAP
     } else {
-      8.0
+      WINDOW_GAP
     };
     // Every view has the same frame, moving or still, so nothing shifts when a slide ends.
     let framed = |view: AnyElement| {
@@ -376,7 +376,7 @@ pub(super) fn panel_frame(
         .items_center()
         .gap_2()
         .child(group_label(title.to_string(), colors))
-        .children(count.map(|count| badge(count.to_string(), colors))),
+        .children(count.map(|count| badge(count.to_string(), BadgeTone::Neutral, colors))),
     )
     .children(side);
   div()
@@ -385,7 +385,7 @@ pub(super) fn panel_frame(
     .flex_col()
     .text_size(px(TEXT_SM))
     // Level with the panes' top edge, where the first pane's header starts.
-    .child(div().h(px(8.0)).flex_none())
+    .child(div().h(px(WINDOW_GAP)).flex_none())
     .child(label)
     .child(body)
 }

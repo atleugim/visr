@@ -48,7 +48,11 @@ pub fn list_row(
     .relative()
     .cursor_pointer()
     .when(selected, |row| row.bg(colors.surface_active))
-    .hover(move |row| row.bg(colors.surface_hover))
+    // The row picked keeps its fill, so the pointer never makes it look less picked.
+    .when(!selected, |row| {
+      row.hover(move |row| row.bg(colors.surface_hover))
+    })
+    .active(move |row| row.bg(colors.surface_hover_strong))
 }
 
 /// A [`list_row`] the keyboard can reach: a ring shows where it is.

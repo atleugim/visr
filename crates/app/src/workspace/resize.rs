@@ -10,6 +10,9 @@ const PANEL_RANGE: (f32, f32) = (200.0, 640.0);
 /// The panes always keep this much of the window.
 const MIN_MAIN: f32 = 320.0;
 
+/// The width of the strip over an edge that takes the pointer.
+pub(super) const EDGE_STRIP: f32 = 6.0;
+
 /// A draggable edge between the main area and a side column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Edge {
@@ -136,29 +139,22 @@ impl Workspace {
       .as_ref()
       .is_some_and(|drag| drag.edge == edge);
     let at_default = self.edge_width(edge) == Self::edge_default_and_range(edge).0;
-    let line = div()
-      .w(px(2.0))
-      .h_full()
-      .rounded_full()
-      .when(dragged, |line| {
-        line.bg(if at_default {
-          colors.border_snapped
-        } else {
-          colors.border_focused
-        })
-      })
-      .group_hover(group, |line| line.bg(colors.border_focused));
+    let held = dragged.then_some(if at_default {
+      colors.border_snapped
+    } else {
+      colors.border_focused
+    });
     div()
       .id(id)
       .group(group)
       .absolute()
       .top_0()
       .h_full()
-      .w(px(6.0))
+      .w(px(EDGE_STRIP))
       .flex()
       .justify_center()
       .cursor_col_resize()
-      .child(line)
+      .child(resize_line(group, gpui::Axis::Horizontal, held, colors))
       .on_mouse_down(
         MouseButton::Left,
         cx.listener(move |workspace, event: &MouseDownEvent, _, cx| {

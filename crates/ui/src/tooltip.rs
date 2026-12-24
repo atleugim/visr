@@ -4,13 +4,11 @@
 use gpui::{AnyView, App, Context, IntoElement, Render, SharedString, Window, div, prelude::*, px};
 
 use crate::colors::Colors;
-use crate::kbd::Kbd;
 use crate::tokens::{MENU_MAX_WIDTH, RADIUS_MD, TEXT_XS};
 
-/// The view a hovered element shows: its text and, after it, the configured shortcut.
+/// The view a hovered element shows.
 struct Tooltip {
   text: SharedString,
-  shortcut: Option<Vec<String>>,
 }
 
 impl Render for Tooltip {
@@ -19,9 +17,6 @@ impl Render for Tooltip {
     // As wide as a menu at most, so a long text wraps instead of running across the window.
     div()
       .max_w(px(MENU_MAX_WIDTH))
-      .flex()
-      .items_center()
-      .gap_2()
       .px_2()
       .py_1()
       .rounded(px(RADIUS_MD))
@@ -32,22 +27,13 @@ impl Render for Tooltip {
       .text_size(px(TEXT_XS))
       .text_color(colors.text)
       .child(self.text.clone())
-      .children(self.shortcut.clone().map(Kbd::new))
   }
 }
 
-/// A builder for `Stateful<Div>::tooltip` that shows `text` and, when there is one, the action's
-/// shortcut after it.
+/// A builder for `Stateful<Div>::tooltip` that shows `text`.
 pub fn tooltip(
   text: impl Into<SharedString>,
-  shortcut: Option<Vec<String>>,
 ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
   let text = text.into();
-  move |_window, cx| {
-    cx.new(|_| Tooltip {
-      text: text.clone(),
-      shortcut: shortcut.clone(),
-    })
-    .into()
-  }
+  move |_window, cx| cx.new(|_| Tooltip { text: text.clone() }).into()
 }

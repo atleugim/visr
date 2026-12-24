@@ -278,7 +278,7 @@ impl Render for Workspace {
         root.child(
           self
             .edge_handle(Edge::Sidebar, cx)
-            .left(px(self.sidebar_drawn * shown - 6.0)),
+            .left(px(self.sidebar_drawn * shown - resize::EDGE_STRIP)),
         )
       })
       .when(panel_shown > 0.0, |root| {

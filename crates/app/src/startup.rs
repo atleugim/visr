@@ -3,9 +3,11 @@
 use gpui::{Context, Window, div, prelude::*, px};
 use hc_client::Error;
 use hc_proto::rpc::ErrorKind;
-use ui::tokens::TEXT_BASE;
+use ui::colors::Colors;
+use ui::text::{body, title};
 
-use crate::terminal_view::{TerminalColors, hsla};
+/// How wide the text of a screen without terminals is, here and in the setup.
+pub(crate) const MESSAGE_WIDTH: f32 = 540.0;
 
 /// The whole window when there's no core to talk to.
 pub(crate) struct StartupError {
@@ -14,17 +16,25 @@ pub(crate) struct StartupError {
 
 impl Render for StartupError {
   fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-    let palette = TerminalColors::palette(cx);
+    let colors = Colors::active(cx);
     div()
+      .when_some(crate::ui_font(cx), |root, family| root.font_family(family))
       .size_full()
       .flex()
       .items_center()
       .justify_center()
       .p_8()
-      .bg(hsla(palette.background))
-      .text_color(hsla(palette.foreground))
-      .text_size(px(TEXT_BASE))
-      .child(self.message.clone())
+      .bg(colors.surface)
+      .text_color(colors.text)
+      .child(
+        div()
+          .w(px(MESSAGE_WIDTH))
+          .flex()
+          .flex_col()
+          .gap_4()
+          .child(title("Visr can't open"))
+          .child(body(self.message.clone(), colors)),
+      )
   }
 }
 

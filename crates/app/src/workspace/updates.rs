@@ -10,7 +10,7 @@ use ui::card::log_box;
 use ui::link::Link;
 use ui::row::setting_row;
 
-use super::appearance_view::{Row, section_title, setting_note, text_button};
+use super::appearance_view::{Row, section_title, setting_note, setting_warning, text_button};
 use super::settings::Settings;
 use super::*;
 use crate::about::{REPOSITORY_URL, VERSION};
@@ -388,14 +388,16 @@ impl Settings {
       ),
       handles.update.is_focused(window),
     );
-    let status = Row::plain(
-      setting_note(status, colors).when(warning, |note| note.text_color(colors.text_warning)),
-    );
+    let status = Row::plain(if warning {
+      setting_warning(status, colors)
+    } else {
+      setting_note(status, colors)
+    });
     let releases = install::releases_url();
     let source = matches!(updates.state, State::Available(_))
       .then(|| override_warning(&releases))
       .flatten()
-      .map(|text| Row::plain(setting_note(text, colors).text_color(colors.text_warning)));
+      .map(|text| Row::plain(setting_warning(text, colors)));
     let shown_log = matches!(updates.state, State::Installing(_) | State::Failed { .. })
       && !updates.log.is_empty();
     let log = shown_log.then(|| {

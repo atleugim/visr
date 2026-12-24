@@ -91,7 +91,7 @@ fn section_header(title: &str, count: usize, colors: Colors) -> AnyElement {
     .w_full()
     .px(px(ROW_INSET))
     .child(group_label(title.to_string(), colors))
-    .child(badge(count.to_string(), colors))
+    .child(badge(count.to_string(), BadgeTone::Neutral, colors))
     .into_any_element()
 }
 
@@ -122,7 +122,7 @@ impl Workspace {
     row
       .w_full()
       .px(px(ROW_INSET))
-      .child(gpui::img(icon).size(px(16.0)).flex_none())
+      .child(file_icons::file_icon(icon))
       .child(
         div()
           .min_w_0()
@@ -212,9 +212,7 @@ impl Workspace {
           colors.text_muted,
           IconSize::Small,
         ))
-        .child(div().truncate().child(branch))
-        .text_size(px(TEXT_XS))
-        .text_color(colors.text_muted)
+        .child(caption(branch, colors).truncate())
         .into_any_element()
     });
     panel_frame("Changes", count, branch, body, colors)

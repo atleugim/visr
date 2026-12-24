@@ -87,6 +87,7 @@ impl Workspace {
     let bounds = Rc::clone(&self.more_bounds);
     let more = icon_button("toolbar-more", colors)
       .child(icon(ICON_ELLIPSIS, colors.text_muted, IconSize::Small))
+      .tooltip(tooltip("More"))
       .child(
         canvas(
           move |measured, _, _| {
@@ -142,13 +143,13 @@ impl Workspace {
     Some(
       div()
         .absolute()
-        .bottom(px(8.0))
-        .right(px(8.0))
+        .bottom(px(WINDOW_GAP))
+        .right(px(WINDOW_GAP))
         .h(px(BUTTON_HEIGHT))
         .flex()
         .items_center()
         // Enough that one button's highlight does not run into the next one's.
-        .gap(px(4.0))
+        .gap_1()
         .child(files)
         .child(git)
         .child(more),
@@ -186,7 +187,7 @@ impl Workspace {
         menu_item_icon(
           "open-folder",
           icon(ICON_FOLDER_OPENED, colors.text_muted, IconSize::Small).into_any_element(),
-          "Open Folder",
+          "Open folder",
           has_folder,
           menu_colors,
         )
@@ -202,14 +203,8 @@ impl Workspace {
       )
       .children(editor.map(|editor| {
         let label = format!("Open with {}", editor.name);
-        let logo = match &editor.logo {
-          Some(path) => gpui::svg()
-            .path(path.clone())
-            .size(px(12.0))
-            .text_color(rgb(editor.color))
-            .into_any_element(),
-          None => icon(ICON_CODE, rgb(editor.color).into(), IconSize::Small).into_any_element(),
-        };
+        let logo = editor.logo.clone().unwrap_or(ICON_CODE.into());
+        let logo = icon(logo, colors.text_muted, IconSize::Small).into_any_element();
         menu_item_icon("open-editor", logo, &label, has_folder, menu_colors).when(
           has_folder,
           |item| {
@@ -228,7 +223,7 @@ impl Workspace {
         menu_item_icon(
           "new-terminal",
           icon(ICON_TERMINAL, colors.text_muted, IconSize::Small).into_any_element(),
-          "New Terminal",
+          "New terminal",
           has_folder,
           menu_colors,
         )
@@ -255,7 +250,7 @@ impl Workspace {
         })),
       )
       .children(self.core_update().map(|plan| {
-        menu_item("update-core", "Update herdr-core", None, true, menu_colors)
+        menu_item("update-core", "Update herdr-core", true, menu_colors)
           .child(caption(plan.version.clone(), colors))
           .on_click(cx.listener(|workspace, _, _, cx| {
             workspace.close_toolbar_menu();

@@ -17,10 +17,15 @@ const FORBIDDEN: &[(&str, &str)] = &[
   (".text_xl()", "ui::text, or TEXT_* from ui::tokens"),
   ("gpui::white()", "a color role of ui::colors::Colors"),
   ("gpui::black()", "a color role of ui::colors::Colors"),
+  ("(rgb(", "a color role of ui::colors::Colors"),
+  (".hover(", "a component: ui draws every hover"),
+  (".active(|", "a component: ui draws every pressed state"),
+  ("gpui::img(", "ui::file_icons::file_icon or ui::icons"),
+  ("gpui::svg(", "ui::icons::icon"),
 ];
 
 /// Calls that take a token, never a number.
-const TOKEN_ONLY: &[&str] = &["text_size(px(", "rounded(px("];
+const TOKEN_ONLY: &[&str] = &["text_size(px(", "rounded(px(", "gap(px("];
 
 /// What is wrong with a line of a screen, if anything.
 fn broken_rule(line: &str) -> Option<String> {
@@ -71,4 +76,7 @@ fn a_loose_value_is_caught_and_a_token_is_not() {
   assert!(broken_rule("  .rounded_md()").is_some());
   assert!(broken_rule("  .text_size(px(13.0))").is_some());
   assert!(broken_rule("  .text_size(px(TEXT_SM))").is_none());
+  assert!(broken_rule("  .hover(|row| row.bg(colors.surface_hover))").is_some());
+  assert!(broken_rule("  .group_hover(\"row\", |button| button.opacity(1.0))").is_none());
+  assert!(broken_rule("  .text_color(rgb(editor.color))").is_some());
 }

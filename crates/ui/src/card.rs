@@ -3,7 +3,9 @@
 use gpui::{Div, Hsla, SharedString, div, prelude::*, px};
 
 use crate::colors::Colors;
-use crate::tokens::{PANE_BORDER_WIDTH, PANE_RADIUS, RADIUS_LG, RADIUS_MD, TEXT_SM, TEXT_XS};
+use crate::tokens::{
+  PANE_BORDER_WIDTH, PANE_HEADER_HEIGHT, PANE_RADIUS, RADIUS_LG, RADIUS_MD, TEXT_SM, TEXT_XS,
+};
 
 /// Which edges of a card a row of it draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +39,19 @@ pub fn pane_frame(border: Hsla) -> Div {
     .rounded(px(PANE_RADIUS))
     .border(px(PANE_BORDER_WIDTH))
     .border_color(border)
+}
+
+/// The bar along the top of a pane, its content starting `left` pixels in.
+pub fn pane_header(left: f32) -> Div {
+  div()
+    .h(px(PANE_HEADER_HEIGHT))
+    .flex_none()
+    .flex()
+    .items_center()
+    .gap_2()
+    .pl(px(left))
+    .pr_1()
+    .text_size(px(TEXT_SM))
 }
 
 /// What holds a pane drawn over the others, so it reads as lifted off them.

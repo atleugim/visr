@@ -34,18 +34,12 @@ impl Workspace {
       MenuTarget::Line(SidebarKey::Row(row)) => self.session_menu(items, row, menu_colors, cx),
       MenuTarget::Line(SidebarKey::Folder(id)) => self.folder_menu(items, *id, menu_colors, cx),
       MenuTarget::Sidebar => vec![
-        menu_item(
-          "new-folder",
-          "New folder",
-          self.shortcut(Action::NewFolder),
-          true,
-          menu_colors,
-        )
-        .on_click(menu_edit(
-          |workspace, window, cx| workspace.new_folder(window, cx),
-          cx,
-        ))
-        .into_any_element(),
+        menu_item("new-folder", "New folder", true, menu_colors)
+          .on_click(menu_edit(
+            |workspace, window, cx| workspace.new_folder(window, cx),
+            cx,
+          ))
+          .into_any_element(),
       ],
     };
     menu_panel(self.menu_opacity(), colors)
@@ -76,12 +70,6 @@ impl Workspace {
       Some(Entry::Loose(_)) => "terminal",
       _ => "tab",
     };
-    // The shortcuts act on the active tab, so only that tab's row shows them.
-    let is_active_tab = matches!(
-      entry,
-      Some(Entry::Tab { index, .. }) if *index == self.layout.active_tab
-    );
-    let shortcut = |action| is_active_tab.then(|| self.shortcut(action)).flatten();
     let current_folder = folder_of(items, row);
     let row: Rc<str> = row.into();
     let rename_row = row.clone();
@@ -91,54 +79,36 @@ impl Workspace {
     let remove_row = row.clone();
     let close_row = row.clone();
     let mut menu = vec![
-      menu_item("rename", &format!("Rename {noun}…"), None, true, colors)
+      menu_item("rename", &format!("Rename {noun}…"), true, colors)
         .on_click(cx.listener(move |workspace, _, window, cx| {
           workspace.close_menu();
           workspace.start_rename(SidebarKey::Row(rename_row.to_string()), window, cx);
         }))
         .into_any_element(),
       menu_separator(colors).into_any_element(),
-      menu_item(
-        "up",
-        &format!("Move {noun} up"),
-        shortcut(Action::MoveTabUp),
-        can_move_up,
-        colors,
-      )
-      .when(can_move_up, |item| {
-        item.on_click(menu_edit(
-          move |workspace, _, _| workspace.move_row(&up_row, Direction::Up),
-          cx,
-        ))
-      })
-      .into_any_element(),
-      menu_item(
-        "down",
-        &format!("Move {noun} down"),
-        shortcut(Action::MoveTabDown),
-        can_move_down,
-        colors,
-      )
-      .when(can_move_down, |item| {
-        item.on_click(menu_edit(
-          move |workspace, _, _| workspace.move_row(&down_row, Direction::Down),
-          cx,
-        ))
-      })
-      .into_any_element(),
+      menu_item("up", &format!("Move {noun} up"), can_move_up, colors)
+        .when(can_move_up, |item| {
+          item.on_click(menu_edit(
+            move |workspace, _, _| workspace.move_row(&up_row, Direction::Up),
+            cx,
+          ))
+        })
+        .into_any_element(),
+      menu_item("down", &format!("Move {noun} down"), can_move_down, colors)
+        .when(can_move_down, |item| {
+          item.on_click(menu_edit(
+            move |workspace, _, _| workspace.move_row(&down_row, Direction::Down),
+            cx,
+          ))
+        })
+        .into_any_element(),
       menu_separator(colors).into_any_element(),
-      menu_item(
-        "move-to-new-folder",
-        "Move to new folder…",
-        shortcut(Action::MoveToNewFolder),
-        true,
-        colors,
-      )
-      .on_click(menu_edit(
-        move |workspace, window, cx| workspace.move_to_new_folder(&new_folder_row, window, cx),
-        cx,
-      ))
-      .into_any_element(),
+      menu_item("move-to-new-folder", "Move to new folder…", true, colors)
+        .on_click(menu_edit(
+          move |workspace, window, cx| workspace.move_to_new_folder(&new_folder_row, window, cx),
+          cx,
+        ))
+        .into_any_element(),
     ];
     let other_folders = items.iter().filter_map(|item| match item {
       SidebarItem::Folder(folder) if Some(folder.id) != current_folder => Some(folder),
@@ -151,7 +121,6 @@ impl Workspace {
         menu_item(
           &format!("move-to-{id}"),
           &format!("Move to {}", folder.name),
-          None,
           true,
           colors,
         )
@@ -164,34 +133,22 @@ impl Workspace {
     }
     if current_folder.is_some() {
       menu.push(
-        menu_item(
-          "remove-from-folder",
-          "Remove from folder",
-          shortcut(Action::RemoveFromFolder),
-          true,
-          colors,
-        )
-        .on_click(menu_edit(
-          move |workspace, _, _| workspace.remove_from_folder(&remove_row),
-          cx,
-        ))
-        .into_any_element(),
+        menu_item("remove-from-folder", "Remove from folder", true, colors)
+          .on_click(menu_edit(
+            move |workspace, _, _| workspace.remove_from_folder(&remove_row),
+            cx,
+          ))
+          .into_any_element(),
       );
     }
     menu.push(menu_separator(colors).into_any_element());
     menu.push(
-      menu_item(
-        "close",
-        &format!("Close {noun}"),
-        shortcut(Action::CloseTab),
-        true,
-        colors,
-      )
-      .on_click(cx.listener(move |workspace, _, _, cx| {
-        workspace.close_menu();
-        workspace.close_row(&close_row, cx);
-      }))
-      .into_any_element(),
+      menu_item("close", &format!("Close {noun}"), true, colors)
+        .on_click(cx.listener(move |workspace, _, _, cx| {
+          workspace.close_menu();
+          workspace.close_row(&close_row, cx);
+        }))
+        .into_any_element(),
     );
     menu
   }
@@ -208,14 +165,14 @@ impl Workspace {
     let can_move_up = moved_folder(items, id, Direction::Up).is_some();
     let can_move_down = moved_folder(items, id, Direction::Down).is_some();
     vec![
-      menu_item("rename", "Rename folder…", None, true, colors)
+      menu_item("rename", "Rename folder…", true, colors)
         .on_click(cx.listener(move |workspace, _, window, cx| {
           workspace.close_menu();
           workspace.start_rename(SidebarKey::Folder(id), window, cx);
         }))
         .into_any_element(),
       menu_separator(colors).into_any_element(),
-      menu_item("up", "Move folder up", None, can_move_up, colors)
+      menu_item("up", "Move folder up", can_move_up, colors)
         .when(can_move_up, |item| {
           item.on_click(menu_edit(
             move |workspace, _, _| workspace.move_folder(id, Direction::Up),
@@ -223,7 +180,7 @@ impl Workspace {
           ))
         })
         .into_any_element(),
-      menu_item("down", "Move folder down", None, can_move_down, colors)
+      menu_item("down", "Move folder down", can_move_down, colors)
         .when(can_move_down, |item| {
           item.on_click(menu_edit(
             move |workspace, _, _| workspace.move_folder(id, Direction::Down),
@@ -232,7 +189,7 @@ impl Workspace {
         })
         .into_any_element(),
       menu_separator(colors).into_any_element(),
-      menu_item("delete", "Delete folder", None, true, colors)
+      menu_item("delete", "Delete folder", true, colors)
         .on_click(menu_edit(
           move |workspace, _, _| workspace.layout.delete_folder(id),
           cx,

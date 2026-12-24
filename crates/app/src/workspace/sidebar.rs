@@ -1,11 +1,10 @@
 //! The sidebar: its rows and folders, the context menus, renaming and reordering.
 
-use gpui::FontWeight;
 use ui::button::{IconButtonStyle, icon_button_with_style};
 use ui::text_field::field_frame;
 use ui::tokens::{ControlSize, SIDEBAR_ACTION_SIZE};
-use ui::tooltip::tooltip;
 
+use super::keys_view::action_label;
 use super::*;
 
 /// The name a folder starts with, until its rename ends.
@@ -333,45 +332,39 @@ impl Workspace {
         .child(name)
         .into_any_element(),
     };
-    let close_slot = div()
-      .h(px(SIDEBAR_ACTION_SIZE))
-      .min_w(px(SIDEBAR_ACTION_SIZE))
-      .flex()
-      .items_center()
-      .justify_center()
-      .rounded(px(RADIUS_SM))
-      .text_color(dim);
     let end = match row {
-      Some(closing) => close_slot
-        .id(SharedString::from(format!("close-{closing}")))
-        .hover(|button| button.bg(colors.surface_hover_strong))
-        // A live row shows its close button on hover only; a finished one always offers rm.
-        .when(is_live, |button| {
-          button
-            .opacity(0.0)
-            .group_hover("row", |button| button.opacity(1.0))
-            .child(small_icon(ICON_CLOSE, dim, IconSize::Small))
-        })
-        .when(!is_live, |button| button.px_1().child("rm"))
-        .on_click(cx.listener(move |workspace, _, _, cx| {
-          cx.stop_propagation();
-          workspace.close_row(&closing, cx);
-        }))
-        .into_any_element(),
+      Some(closing) => icon_button_with_style(
+        SharedString::from(format!("close-{closing}")),
+        IconButtonStyle::Sidebar { selected: false },
+        colors,
+      )
+      // A live row shows its close button on hover only; a finished one always offers it.
+      .when(is_live, |button| {
+        button
+          .opacity(0.0)
+          .group_hover("row", |button| button.opacity(1.0))
+      })
+      .tooltip(tooltip(if is_live {
+        "Close"
+      } else {
+        "Remove from the list"
+      }))
+      .child(small_icon(ICON_CLOSE, dim, IconSize::Small))
+      .on_click(cx.listener(move |workspace, _, _, cx| {
+        cx.stop_propagation();
+        workspace.close_row(&closing, cx);
+      }))
+      .into_any_element(),
       None => graph_button
         .take()
         .or_else(|| add_button.take())
-        .unwrap_or_else(|| close_slot.into_any_element()),
+        .unwrap_or_else(|| action_slot().into_any_element()),
     };
     let blocked = matches!(key, SidebarKey::Folder(_)).then(|| {
-      div()
-        .w(px(SIDEBAR_ACTION_SIZE))
-        .flex_none()
-        .text_right()
-        .text_size(px(TEXT_XS))
-        .font_weight(FontWeight::BOLD)
-        .text_color(colors.status_blocked)
-        .children(blocked)
+      action_slot()
+        .flex()
+        .justify_end()
+        .children(blocked.map(|count| badge(count, BadgeTone::NeedsYou, colors)))
     });
     list_row(SharedString::from(id), RowSize::Regular, is_active, colors)
       .mx_2()
@@ -439,10 +432,7 @@ impl Workspace {
     {
       return self.graph_button(scope, cx);
     }
-    div()
-      .w(px(SIDEBAR_ACTION_SIZE))
-      .flex_none()
-      .into_any_element()
+    action_slot().into_any_element()
   }
 
   pub(super) fn render_tab_row(
@@ -558,7 +548,7 @@ impl Workspace {
         )
         .opacity(0.0)
         .group_hover("row", |button| button.opacity(1.0))
-        .tooltip(tooltip("New terminal in folder", None))
+        .tooltip(tooltip("New terminal in folder"))
         .child(small_icon(ICON_ADD, colors.text_muted, IconSize::Small))
         .on_click(cx.listener(move |workspace, _, window, cx| {
           cx.stop_propagation();
@@ -578,6 +568,7 @@ impl Workspace {
     let colors = self.colors(cx);
     icon_button("toggle-sidebar", colors)
       .child(icon(ICON_SIDEBAR, colors.text_muted, IconSize::Small))
+      .tooltip(tooltip(action_label(Action::ToggleSidebar)))
       .on_click(cx.listener(|workspace, _, _, cx| {
         workspace.toggle_sidebar();
         cx.notify();
@@ -589,6 +580,7 @@ impl Workspace {
     let colors = self.colors(cx);
     icon_button("new-shell", colors)
       .child(icon(ICON_ADD, colors.text_muted, IconSize::Small))
+      .tooltip(tooltip(action_label(Action::NewTab)))
       .on_click(cx.listener(|workspace, _, window, cx| {
         workspace.run_action(Action::NewTab, window, cx);
       }))
@@ -633,7 +625,8 @@ impl Workspace {
         list_row(id, RowSize::Regular, false, colors)
           .mx_2()
           .text_color(colors.text_muted)
-          .child(format!("+ {name}"))
+          .child(icon(ICON_ADD, colors.text_muted, IconSize::Small))
+          .child(div().flex_1().min_w_0().truncate().child(name.clone()))
           .on_click(cx.listener(move |workspace, _, window, cx| {
             if workspace.open_tab(vec![name.clone()], None, cx) {
               workspace.close_graph();
@@ -835,6 +828,12 @@ impl Workspace {
 fn row_key(entry: &Entry) -> Option<SidebarKey> {
   let first = entry.terminals().first()?.to_string();
   Some(SidebarKey::Row(first))
+}
+
+/// The room of one of a line's buttons, so what is beside it doesn't move when the button is not
+/// there.
+fn action_slot() -> gpui::Div {
+  div().w(px(SIDEBAR_ACTION_SIZE)).flex_none()
 }
 
 /// An empty icon's room before a nested line's content. With the line's gap after it, the

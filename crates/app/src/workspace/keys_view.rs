@@ -7,7 +7,7 @@ use ui::row::focusable_row;
 use ui::text_field::field_frame;
 use ui::tokens::ControlSize;
 
-use super::appearance_view::{Row, section_title, setting_note, text_button};
+use super::appearance_view::{Row, section_title, setting_note, setting_warning, text_button};
 use super::settings::Settings;
 use super::*;
 
@@ -29,7 +29,7 @@ pub(super) struct KeyNotice {
 }
 
 /// What the section calls an action.
-fn action_label(action: Action) -> String {
+pub(super) fn action_label(action: Action) -> String {
   let label = match action {
     Action::NewTab => "New tab",
     Action::CloseTab => "Close tab",
@@ -320,9 +320,7 @@ impl Settings {
         .as_ref()
         .filter(|notice| notice.action == action);
       if let Some(notice) = notice {
-        rows.push(Row::plain(
-          setting_note(notice.text.clone(), colors).text_color(colors.text_warning),
-        ));
+        rows.push(Row::plain(setting_warning(notice.text.clone(), colors)));
       }
     }
     if heading.is_none() {

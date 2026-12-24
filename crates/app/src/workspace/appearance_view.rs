@@ -11,10 +11,9 @@ use ui::row::{focusable_row, setting_row};
 use ui::select::{Select, SelectOption};
 use ui::slider::Slider;
 use ui::switch::Switch;
-use ui::text::{group_label, heading};
+use ui::text::{group_label, heading, warning};
 use ui::theme_card::{ThemeCard, theme_card};
 use ui::tokens::ControlSize;
-use ui::tooltip::tooltip;
 
 use super::appearance::{
   DEBOUNCE, DIM_RANGE, DIM_STEP, OPACITY_RANGE, OPACITY_STEP, Role, dim_label, opacity_label,
@@ -68,6 +67,11 @@ pub(super) fn section_title(title: &'static str) -> Row {
 /// A note in line with the settings it is about.
 pub(super) fn setting_note(text: impl Into<SharedString>, colors: Colors) -> Div {
   note(text, colors).px_2().py_1()
+}
+
+/// A [`setting_note`] about something the person should look at.
+pub(super) fn setting_warning(text: impl Into<SharedString>, colors: Colors) -> Div {
+  warning(text, colors).px_2().py_1()
 }
 
 /// One direct child of the scrolling body, and whether the keyboard is in it. GPUI scrolls a
@@ -262,7 +266,7 @@ impl Settings {
           let name = folder
             .file_name()
             .map_or_else(|| path.clone(), |name| name.to_string_lossy().into_owned());
-          label.child(name).tooltip(tooltip(path, None))
+          label.child(name).tooltip(tooltip(path))
         }
         None => label.child("Home folder"),
       });
