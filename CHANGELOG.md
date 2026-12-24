@@ -21,8 +21,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A folder shows its graph button only while an agent runs in it
 - A sidebar folder's + button opens its terminal where that folder's terminals are working
 - Icon buttons say what they do when you point at them
-- Shortcuts are listed only in the Keyboard section of Settings, no longer in menus, tooltips or where
-  no terminal is open
+- The window no longer shows shortcuts in its menus, its tooltips or where no terminal is open; the
+  Keyboard section of Settings lists them
 - Rows and menu items react while pressed, and the line between two panes shows when you can drag it
 - A finished terminal is removed with the same close button as the others, and the number of
   sessions that need you in a closed folder stands out more

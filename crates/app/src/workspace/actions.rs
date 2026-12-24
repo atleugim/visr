@@ -367,6 +367,7 @@ impl Workspace {
     };
     if event.pressed_button != Some(MouseButton::Left) {
       self.dragging = None;
+      cx.notify();
       return;
     }
     let Some(bounds) = self.split_bounds.borrow().get(path).copied() else {

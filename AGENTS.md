@@ -268,8 +268,8 @@ Before writing UI:
 - Hit targets are at least 24 px tall even when the drawn element is smaller.
 - Anything that can be clicked shows the pointer it needs and reacts on hover within the same
   frame.
-- Shortcuts are shown only in the Keyboard section of Settings, read from `config`. Menus, tooltips
-  and buttons name the action and leave its shortcut out.
+- The window shows shortcuts only in the Keyboard section of Settings, read from `config`. Its menus,
+  tooltips and buttons name the action and leave its shortcut out. The macOS menu bar shows its own.
 - Destructive actions (killing a terminal, closing a tab with running programs) ask once, name
   what will be lost, and offer the safe option as the default.
 

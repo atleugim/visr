@@ -100,6 +100,7 @@ impl Workspace {
     };
     if event.pressed_button != Some(MouseButton::Left) {
       self.edge_drag = None;
+      cx.notify();
       return true;
     }
     let delta = f32::from(event.position.x - drag.start_x);
