@@ -258,6 +258,7 @@ impl RenderOnce for Select {
           .gap_2()
           .cursor_pointer()
           .hover(move |row| row.bg(colors.surface_raised_hover))
+          .active(move |row| row.bg(colors.surface_active))
           .child(styled(option, div().flex_1().min_w_0().truncate()).child(option.label.clone()))
           .when(Some(index) == selected, |row| {
             row.child(icon(ICON_CHECK, colors.text, IconSize::Small))

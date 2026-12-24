@@ -2,6 +2,7 @@
 
 use gpui::Corners;
 
+use super::keys_view::action_label;
 use super::*;
 
 pub(super) fn path_id(prefix: &str, path: &[Branch]) -> SharedString {
@@ -37,46 +38,25 @@ pub(super) fn header_left(top_left: bool, hidden: f32) -> f32 {
 }
 
 /// What the empty state says. The + is in the sidebar, so it is only named while that is open.
-fn empty_message(sidebar_open: bool, keys: Option<Vec<String>>) -> impl IntoElement {
-  let start = match (sidebar_open, keys.is_some()) {
-    (true, true) => "Press + or",
-    (true, false) => "Press +",
-    (false, true) => "Press",
-    (false, false) => "Open the sidebar and press +",
-  };
-  div()
-    .flex()
-    .items_center()
-    .gap_1()
-    .child(format!("No terminal open. {start}"))
-    .children(keys.map(Kbd::new))
-    .child("to start a shell.")
+fn empty_message(sidebar_open: bool) -> &'static str {
+  if sidebar_open {
+    "No terminal open. Press + to start a shell."
+  } else {
+    "No terminal open. Open the sidebar and press + to start a shell."
+  }
 }
 
 impl Workspace {
   /// What shows when no terminal is open. Its header is part of the title bar.
   pub(super) fn render_empty(&self, cx: &App) -> AnyElement {
     let colors = Colors::active(cx);
-    let header = div()
-      .h(px(PANE_HEADER_HEIGHT))
-      .flex_none()
-      .on_mouse_down(MouseButton::Left, on_titlebar_mouse_down);
+    let header =
+      pane_header(HEADER_PADDING).on_mouse_down(MouseButton::Left, on_titlebar_mouse_down);
     pane_frame(colors.border)
       .flex()
       .flex_col()
-      .text_color(colors.text_muted)
       .child(header)
-      .child(
-        div()
-          .flex_1()
-          .flex()
-          .items_center()
-          .justify_center()
-          .child(empty_message(
-            self.sidebar_open,
-            self.shortcut(Action::NewTab),
-          )),
-      )
+      .child(empty_state(empty_message(self.sidebar_open), colors))
       .into_any_element()
   }
 
@@ -120,9 +100,26 @@ impl Workspace {
           store.borrow_mut().insert(measured, bounds);
         });
         let dragged = path.clone();
+        let colors = Colors::active(cx);
+        let held = self
+          .dragging
+          .as_ref()
+          .is_some_and(|(held, _)| *held == path)
+          .then_some(colors.border_focused);
+        let id = path_id("divider", &path);
+        let way = if horizontal {
+          gpui::Axis::Horizontal
+        } else {
+          gpui::Axis::Vertical
+        };
         let divider = div()
-          .id(path_id("divider", &path))
+          .id(id.clone())
+          .group(id.clone())
           .flex_none()
+          .flex()
+          .items_center()
+          .justify_center()
+          .child(resize_line(id, way, held, colors))
           .when(horizontal, |divider| {
             divider.w(px(divider_width)).h_full().cursor_col_resize()
           })
@@ -176,6 +173,7 @@ impl Workspace {
     let id = SharedString::from(format!("{action:?}-{address}"));
     icon_button(id, colors)
       .child(icon)
+      .tooltip(tooltip(action_label(action)))
       .on_click(cx.listener(move |workspace, _, window, cx| {
         cx.stop_propagation();
         workspace.layout.focus(&target);
@@ -269,21 +267,9 @@ impl Workspace {
         cx,
       ));
     let focused = address.to_string();
-    let header = div()
+    let header = pane_header(header_left)
       .group("pane-header")
-      .h(px(PANE_HEADER_HEIGHT))
-      .flex_none()
-      .flex()
-      .items_center()
-      .gap_2()
-      .pl(px(header_left))
-      .pr_1()
-      .text_size(px(TEXT_SM))
-      .text_color(if is_focused {
-        hsla(palette.foreground)
-      } else {
-        dim
-      })
+      .text_color(if is_focused { colors.text } else { dim })
       .child(icon(ICON_TERMINAL, dim, IconSize::Small))
       .child(div().flex_1().min_w_0().truncate().child(title))
       .child(buttons)

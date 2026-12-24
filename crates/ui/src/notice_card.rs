@@ -54,12 +54,12 @@ pub fn notice_card(
         .truncate()
         .text_size(px(TEXT_XS))
         .text_color(colors.text_muted)
-        .tooltip(tooltip(card.details.clone(), None))
+        .tooltip(tooltip(card.details.clone()))
         .child(card.details),
     );
   let close = icon_button("dismiss", colors)
     .flex_none()
-    .tooltip(tooltip("Dismiss", None))
+    .tooltip(tooltip("Dismiss"))
     .child(icon(ICON_CLOSE, colors.text_muted, IconSize::Small))
     .on_click(move |event, window, cx| {
       cx.stop_propagation();

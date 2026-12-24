@@ -3,7 +3,6 @@
 use gpui::{AnyElement, Div, Hsla, SharedString, Stateful, div, prelude::*, px};
 
 use crate::colors::{Colors, glass};
-use crate::kbd::Kbd;
 use crate::tokens::{MENU_ITEM_HEIGHT, RADIUS_LG, RADIUS_MD, TEXT_BASE};
 
 /// Opacity of an item that can't be used now.
@@ -20,6 +19,8 @@ pub struct MenuColors {
   pub separator: Hsla,
   /// The background of an enabled item under the pointer.
   pub hover_background: Hsla,
+  /// The background of an enabled item while it is pressed.
+  pub pressed_background: Hsla,
 }
 
 /// Which side of its opener a menu shows on, so it comes from there.
@@ -89,25 +90,18 @@ fn menu_row(id: &str, enabled: bool, colors: MenuColors) -> Stateful<Div> {
       item
         .cursor_pointer()
         .hover(move |item| item.bg(colors.hover_background))
+        .active(move |item| item.bg(colors.pressed_background))
     })
     .when(!enabled, |item| item.opacity(DISABLED_OPACITY))
 }
 
-/// An item with a label and, at the end, the keys of its shortcut. A label too long for the menu
-/// ends in an ellipsis. The caller adds the click.
-pub fn menu_item(
-  id: &str,
-  label: &str,
-  shortcut: Option<Vec<String>>,
-  enabled: bool,
-  colors: MenuColors,
-) -> Stateful<Div> {
-  menu_row(id, enabled, colors)
-    .child(div().flex_1().min_w_0().truncate().child(label.to_string()))
-    .children(shortcut.map(Kbd::new))
+/// An item with a label, which ends in an ellipsis when it is too long for the menu. The caller adds
+/// the click.
+pub fn menu_item(id: &str, label: &str, enabled: bool, colors: MenuColors) -> Stateful<Div> {
+  menu_row(id, enabled, colors).child(div().flex_1().min_w_0().truncate().child(label.to_string()))
 }
 
-/// An item with a 16px icon before its label.
+/// A [`menu_item`] with an icon before its label.
 pub fn menu_item_icon(
   id: &str,
   icon: AnyElement,
@@ -117,18 +111,12 @@ pub fn menu_item_icon(
 ) -> Stateful<Div> {
   menu_row(id, enabled, colors).child(
     div()
+      .flex_1()
+      .min_w_0()
       .flex()
       .items_center()
       .gap_2()
-      .child(
-        div()
-          .size(px(16.0))
-          .flex_none()
-          .flex()
-          .items_center()
-          .justify_center()
-          .child(icon),
-      )
-      .child(label.to_string()),
+      .child(icon)
+      .child(div().min_w_0().truncate().child(label.to_string())),
   )
 }

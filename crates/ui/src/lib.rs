@@ -17,6 +17,7 @@ pub mod menu;
 pub mod motion;
 pub mod node_card;
 pub mod notice_card;
+pub mod resize_line;
 pub mod row;
 pub mod select;
 pub mod slider;

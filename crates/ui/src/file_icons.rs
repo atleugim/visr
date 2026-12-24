@@ -7,7 +7,9 @@
 //! `node scripts/build-icons.mjs [git ref]` makes them again. Node is only for whoever does; it
 //! is not needed to build Visr.
 
-use gpui::SharedString;
+use gpui::{Img, SharedString, img, prelude::*, px};
+
+use crate::icons::IconSize;
 
 mod table;
 
@@ -46,6 +48,11 @@ pub fn file(name: &str) -> SharedString {
 /// The asset path of a folder's icon.
 pub fn folder(name: &str) -> SharedString {
   path(find(FOLDER_NAMES, &name.to_ascii_lowercase()).unwrap_or(FOLDER))
+}
+
+/// Draws the icon at `path`, as `file` and `folder` return it, in its own colors.
+pub fn file_icon(path: SharedString) -> Img {
+  img(path).size(px(IconSize::Base.pixels())).flex_none()
 }
 
 fn path(icon: &str) -> SharedString {

@@ -8,16 +8,28 @@ use crate::tokens::TEXT_XS;
 /// The diameter of a dot.
 const DOT_SIZE: f32 = 6.0;
 
+/// What a badge says about what it counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BadgeTone {
+  Neutral,
+  /// The things counted wait for a person.
+  NeedsYou,
+}
+
 /// A short text, such as a count, on a pill.
-pub fn badge(text: impl Into<SharedString>, colors: Colors) -> Div {
+pub fn badge(text: impl Into<SharedString>, tone: BadgeTone, colors: Colors) -> Div {
+  let (background, color) = match tone {
+    BadgeTone::Neutral => (colors.surface_active, colors.text),
+    BadgeTone::NeedsYou => (colors.surface_error, colors.status_blocked),
+  };
   div()
     .flex_none()
     .px(px(6.0))
     .rounded_full()
-    .bg(colors.surface_active)
+    .bg(background)
     .text_size(px(TEXT_XS))
     .font_weight(FontWeight::MEDIUM)
-    .text_color(colors.text)
+    .text_color(color)
     .child(text.into())
 }
 

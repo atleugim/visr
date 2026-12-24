@@ -17,13 +17,13 @@ use ui::card::log_box;
 use ui::colors::Colors;
 use ui::link::Link;
 use ui::motion::{self, Tween};
-use ui::text::title as heading;
+use ui::text::{body, title as heading, warning};
 use ui::tokens::TEXT_BASE;
 
 use super::install::{self, Cancel, Event};
 use super::manifest::{self, MANUAL_URL, Manifest, Plan, Refusal};
 use crate::connection::Connection;
-use crate::startup::startup_message;
+use crate::startup::{MESSAGE_WIDTH, startup_message};
 use crate::workspace::Workspace;
 use crate::{install_theme, system_appearance};
 
@@ -543,13 +543,12 @@ impl Render for Setup {
       window.focus(&self.focus_handle, cx);
     }
     let colors = Colors::active(cx);
-    let dim = colors.text_secondary;
     let primary =
       |id: &'static str, label: &'static str| Button::new(id, label, ButtonVariant::Primary);
     let secondary =
       |id: &'static str, label: &'static str| Button::new(id, label, ButtonVariant::Secondary);
     let link = |id: &'static str, label: &str, url: String| Link::new(id, label.to_string(), url);
-    let paragraph = |text: &str| div().text_color(dim).child(text.to_string());
+    let paragraph = |text: &str| body(text.to_string(), colors);
     let manual = || link("manual", "Install it manually", MANUAL_URL.to_string());
     let log = |lines: &[String]| {
       let shown = &lines[lines.len().saturating_sub(LOG_LINES)..];
@@ -581,17 +580,12 @@ impl Render for Setup {
           column()
             .child(heading(title))
             .child(paragraph(intro))
-            .children(override_warning(&releases).map(|warning| {
-              div()
-                .text_size(px(TEXT_BASE))
-                .text_color(colors.text_warning)
-                .child(warning)
-            }))
+            .children(override_warning(&releases).map(|text| warning(text, colors)))
             .child(
               div().flex().flex_col().gap_1().children(
                 details(&plan, cfg!(windows), &releases)
                   .into_iter()
-                  .map(|line| div().text_size(px(TEXT_BASE)).child(line)),
+                  .map(|line| div().child(line)),
               ),
             )
             .child(
@@ -670,7 +664,7 @@ impl Render for Setup {
       .text_size(px(TEXT_BASE))
       .child(
         div()
-          .w(px(540.0))
+          .w(px(MESSAGE_WIDTH))
           .relative()
           .top(px(10.0 * (1.0 - coming)))
           .opacity(coming * (1.0 - leaving))

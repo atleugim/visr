@@ -25,16 +25,16 @@ use gpui::{
   AnyElement, App, Bounds, Context, DragMoveEvent, ElementId, Entity, FocusHandle, Hsla,
   KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels,
   Point, RenderImage, ScrollEvent, ScrollHandle, SharedString, Subscription, Task, Window,
-  anchored, canvas, deferred, div, point, prelude::*, px, relative, rgb,
+  anchored, canvas, deferred, div, point, prelude::*, px, relative,
 };
 use hc_client::{Client, Notice};
 use hc_proto::types::{
   Change, RemoveResult, RunParams, Size, SubscribeResult, TemplateInfo, Terminal, TerminalParams,
   TerminalState,
 };
-use ui::badge::dot;
+use ui::badge::{BadgeTone, badge, dot};
 use ui::button::{ghost_button, icon_button};
-use ui::card::{banner, lifted_pane, pane_frame};
+use ui::card::{banner, lifted_pane, pane_frame, pane_header};
 use ui::colors::{Colors, chrome_opacity, dim_overlay, glass, layer_opacity};
 use ui::icons::{
   ICON_ADD, ICON_CLOSE, ICON_CODE, ICON_ELLIPSIS, ICON_EXPAND, ICON_FOLDER, ICON_FOLDER_OPENED,
@@ -46,16 +46,18 @@ use ui::menu::{
   MenuColors, PopupSide, menu_item, menu_item_icon, menu_panel, menu_separator, popup,
 };
 use ui::motion::{self, Tween};
+use ui::resize_line::resize_line;
 use ui::row::{RowSize, dragged_row, list_row, row_frame};
-use ui::text::{caption, group_label, note};
+use ui::text::{caption, empty_state, group_label, note};
 use ui::text_field::{FieldEvent, TextField, TextFieldColors};
 use ui::tokens::{
   DIVIDER_WIDTH, DROP_MARKER_HEIGHT, GLASS_ALPHA, HEADER_PADDING, ICON_BOX, LINE_GAP,
   MENU_MAX_WIDTH, MENU_MIN_WIDTH, MENU_WINDOW_MARGIN, PANE_CHROME_HEIGHT, PANE_CHROME_WIDTH,
   PANE_EDGE, PANE_HEADER_HEIGHT, PANE_INNER_RADIUS, PANE_PADDING_BOTTOM, PANE_PADDING_LEFT,
-  RADIUS_LG, RADIUS_SM, ROW_HEIGHT, ROW_INSET, TEXT_SM, TEXT_XS, TITLEBAR_BUTTON, TITLEBAR_HEIGHT,
+  RADIUS_LG, ROW_HEIGHT, ROW_INSET, TEXT_SM, TEXT_XS, TITLEBAR_BUTTON, TITLEBAR_HEIGHT,
   TITLEBAR_NUDGE, TOGGLE_GAP, TOGGLE_LEFT, TOGGLE_TOP, WINDOW_GAP,
 };
+use ui::tooltip::tooltip;
 
 mod actions;
 mod appearance;
@@ -668,6 +670,7 @@ fn menu_colors(colors: Colors) -> MenuColors {
   MenuColors {
     separator: colors.border,
     hover_background: colors.surface_raised_hover,
+    pressed_background: colors.surface_active,
   }
 }
 

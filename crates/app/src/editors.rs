@@ -11,9 +11,8 @@ struct Candidate {
   mac_app: &'static str,
   /// Its executable under the Windows program folders.
   windows_exe: &'static str,
-  /// Its logo in `assets/icons/editors`, when it has one, and its color.
+  /// Its logo in `assets/icons/editors`, when it has one.
   logo: Option<&'static str>,
-  color: u32,
 }
 
 const CANDIDATES: &[Candidate] = &[
@@ -23,7 +22,6 @@ const CANDIDATES: &[Candidate] = &[
     mac_app: "Zed.app",
     windows_exe: "Zed/Zed.exe",
     logo: Some("zed"),
-    color: 0x3b82f6,
   },
   Candidate {
     name: "VS Code",
@@ -31,7 +29,6 @@ const CANDIDATES: &[Candidate] = &[
     mac_app: "Visual Studio Code.app",
     windows_exe: "Microsoft VS Code/Code.exe",
     logo: None,
-    color: 0x23a9f2,
   },
   Candidate {
     name: "Cursor",
@@ -39,7 +36,6 @@ const CANDIDATES: &[Candidate] = &[
     mac_app: "Cursor.app",
     windows_exe: "cursor/Cursor.exe",
     logo: Some("cursor"),
-    color: 0xe6e6e6,
   },
   Candidate {
     name: "Windsurf",
@@ -47,7 +43,6 @@ const CANDIDATES: &[Candidate] = &[
     mac_app: "Windsurf.app",
     windows_exe: "Windsurf/Windsurf.exe",
     logo: Some("windsurf"),
-    color: 0x2ed1b9,
   },
   Candidate {
     name: "VSCodium",
@@ -55,7 +50,6 @@ const CANDIDATES: &[Candidate] = &[
     mac_app: "VSCodium.app",
     windows_exe: "VSCodium/VSCodium.exe",
     logo: Some("vscodium"),
-    color: 0x2f80ed,
   },
   Candidate {
     name: "Sublime Text",
@@ -63,7 +57,6 @@ const CANDIDATES: &[Candidate] = &[
     mac_app: "Sublime Text.app",
     windows_exe: "Sublime Text/sublime_text.exe",
     logo: Some("sublime"),
-    color: 0xff9800,
   },
 ];
 
@@ -123,7 +116,6 @@ pub(crate) struct Editor {
   pub(crate) name: &'static str,
   /// Its logo's path among the window's assets, if it has one.
   pub(crate) logo: Option<String>,
-  pub(crate) color: u32,
   launch: Launch,
 }
 
@@ -175,7 +167,6 @@ fn find(search: &Search, exists: impl Fn(&Path) -> bool) -> Vec<Editor> {
         logo: candidate
           .logo
           .map(|logo| format!("icons/editors/{logo}.svg")),
-        color: candidate.color,
         launch,
       })
     })

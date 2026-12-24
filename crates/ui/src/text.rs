@@ -21,6 +21,14 @@ pub fn heading(text: impl Into<SharedString>) -> Div {
     .child(text.into())
 }
 
+/// A paragraph that explains a screen, under its heading.
+pub fn body(text: impl Into<SharedString>, colors: Colors) -> Div {
+  div()
+    .text_size(px(TEXT_BASE))
+    .text_color(colors.text_secondary)
+    .child(text.into())
+}
+
 /// The name over a list, as the sidebar's and the panels'.
 pub fn group_label(text: impl Into<SharedString>, colors: Colors) -> Div {
   div()
@@ -36,6 +44,23 @@ pub fn note(text: impl Into<SharedString>, colors: Colors) -> Div {
     .text_size(px(TEXT_SM))
     .text_color(colors.text_muted)
     .child(text.into())
+}
+
+/// A [`note`] about something the person should look at before going on.
+pub fn warning(text: impl Into<SharedString>, colors: Colors) -> Div {
+  note(text, colors).text_color(colors.text_warning)
+}
+
+/// What fills a place with nothing in it, centered: a sentence that says so and what to do next.
+pub fn empty_state(message: impl IntoElement, colors: Colors) -> Div {
+  div()
+    .flex_1()
+    .flex()
+    .items_center()
+    .justify_center()
+    .text_size(px(TEXT_SM))
+    .text_color(colors.text_muted)
+    .child(message)
 }
 
 /// A small detail beside something, such as a folder or a version.

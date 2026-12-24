@@ -320,10 +320,6 @@ impl Workspace {
       .retarget(target, Instant::now(), motion::duration());
   }
 
-  pub(super) fn shortcut(&self, action: Action) -> Option<Vec<String>> {
-    self.config.keys.binding(action).map(KeyPress::keys)
-  }
-
   /// Runs before the focused terminal sees the key, so shortcuts never reach the program.
   pub(super) fn on_key_down(
     &mut self,
@@ -371,6 +367,7 @@ impl Workspace {
     };
     if event.pressed_button != Some(MouseButton::Left) {
       self.dragging = None;
+      cx.notify();
       return;
     }
     let Some(bounds) = self.split_bounds.borrow().get(path).copied() else {
