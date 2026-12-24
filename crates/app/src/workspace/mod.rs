@@ -138,6 +138,9 @@ struct SidebarMenu {
   target: MenuTarget,
   /// How far open it is; heading for 0, it is closing.
   shown: Tween,
+  scroll: ScrollHandle,
+  /// One for each line of the menu, to know which one has the keyboard and scroll to it.
+  lines: RefCell<Vec<FocusHandle>>,
 }
 
 /// Sends a menu's `shown` toward closed. A menu already closing keeps its pace.
@@ -255,6 +258,8 @@ pub(crate) struct Workspace {
   /// Where the active tab's row was last drawn, for its menu to open there. Empty while the row is
   /// out of sight.
   active_row_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
+  /// The active tab's menu was asked for, and opens once its row is drawn.
+  tab_menu_wanted: bool,
   /// The panel on the right: which is open, the one drawn (it stays while the panel slides
   /// shut), and how open it is drawn, 0 to 1.
   panel: Option<Panel>,
@@ -486,6 +491,7 @@ impl Workspace {
       toolbar_menu: None,
       more_bounds: Rc::default(),
       active_row_bounds: Rc::default(),
+      tab_menu_wanted: false,
       panel: None,
       shown_panel: Panel::Changes,
       panel_motion: Tween::settled(0.0),

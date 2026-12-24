@@ -517,7 +517,9 @@ impl Setup {
       "tab" => window.focus_next(cx),
       // A held key repeats: someone holding Enter through a fast install must not land in the app.
       // A control with the keyboard answers these keys itself.
-      "enter" | "space" if !event.is_held && self.focus_handle.is_focused(window) => {
+      "enter" | "space"
+        if !event.is_held && !modifiers.modified() && self.focus_handle.is_focused(window) =>
+      {
         self.run_main(window, cx);
       }
       _ => {}

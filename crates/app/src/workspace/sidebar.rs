@@ -269,6 +269,8 @@ impl Workspace {
       position,
       target,
       shown: Tween::new(0.0, 1.0, Instant::now(), motion::duration()),
+      scroll: ScrollHandle::new(),
+      lines: RefCell::default(),
     });
     cx.notify();
   }
@@ -285,32 +287,68 @@ impl Workspace {
       cx.notify();
       return;
     }
-    let row = self.active_row().and_then(|row| self.find_row(&row));
-    let Some(first) = row.and_then(|row| row.terminals().first().map(|first| first.to_string()))
-    else {
+    if self.active_tab_key().is_none() {
       return;
-    };
+    }
     if !self.sidebar_open {
       self.toggle_sidebar();
     }
-    if let Some(folder) = self.active_folder()
-      && self
-        .layout
-        .folder(folder)
-        .is_some_and(|folder| folder.collapsed)
-    {
+    if let Some(folder) = self.active_folder().filter(|id| self.is_collapsed(*id)) {
       self.layout.toggle_folder(folder);
       self.save();
     }
-    // A row only now coming in sight has no place yet: its menu opens at the top of the sidebar.
-    let position = self
-      .active_row_bounds
-      .borrow()
-      .map_or(point(px(TOGGLE_LEFT), px(TITLEBAR_HEIGHT)), |row| {
-        point(row.left() + px(HEADER_PADDING), row.bottom())
-      });
-    let target = MenuTarget::Line(SidebarKey::Row(first));
-    self.open_menu(position, target, window, cx);
+    self.close_menus();
+    self.tab_menu_wanted = true;
+    // Keys pressed until the menu opens are for it, not for the terminal.
+    window.focus(&self.menu_focus, cx);
+    cx.notify();
+  }
+
+  /// Opens the menu that [`Self::toggle_tab_menu`] asked for, under its row and with the row in
+  /// view. Until the row is drawn where it will stay, it waits for the next frame.
+  pub(super) fn open_wanted_tab_menu(
+    &mut self,
+    now: Instant,
+    window: &mut Window,
+    cx: &mut Context<Self>,
+  ) {
+    if !self.tab_menu_wanted {
+      return;
+    }
+    let hidden = !self.sidebar_open
+      || self
+        .active_folder()
+        .is_some_and(|folder| self.is_collapsed(folder));
+    let Some(key) = self.active_tab_key().filter(|_| !hidden) else {
+      self.tab_menu_wanted = false;
+      return;
+    };
+    let moving = self.folder_motion.values().any(|tween| !tween.done(now));
+    let row = *self.active_row_bounds.borrow();
+    let Some(row) = row.filter(|_| !moving) else {
+      window.request_animation_frame();
+      return;
+    };
+    let view = self.sidebar_scroll.bounds();
+    let shift = shift_into_view((row.top(), row.bottom()), (view.top(), view.bottom()));
+    let offset = self.sidebar_scroll.offset();
+    self
+      .sidebar_scroll
+      .set_offset(point(offset.x, offset.y + shift));
+    let position = point(row.left() + px(HEADER_PADDING), row.bottom() + shift);
+    self.open_menu(position, MenuTarget::Line(key), window, cx);
+  }
+
+  /// The active tab's row, known as its line in the sidebar is.
+  fn active_tab_key(&self) -> Option<SidebarKey> {
+    row_key(&self.find_row(&self.active_row()?)?)
+  }
+
+  fn is_collapsed(&self, folder: FolderId) -> bool {
+    self
+      .layout
+      .folder(folder)
+      .is_some_and(|folder| folder.collapsed)
   }
 
   /// Draws the parts every sidebar line shares, with its menu and its name to edit. Only a row
@@ -881,6 +919,17 @@ impl Workspace {
   }
 }
 
+/// How far to move a row, from its top to its bottom, to have it whole inside `view`.
+fn shift_into_view(row: (Pixels, Pixels), view: (Pixels, Pixels)) -> Pixels {
+  if row.0 < view.0 {
+    view.0 - row.0
+  } else if row.1 > view.1 {
+    view.1 - row.1
+  } else {
+    px(0.0)
+  }
+}
+
 /// A sidebar row is known by its first terminal.
 fn row_key(entry: &Entry) -> Option<SidebarKey> {
   let first = entry.terminals().first()?.to_string();
@@ -904,5 +953,18 @@ fn shell_colors(colors: Colors) -> ShellColors {
   ShellColors {
     background: colors.surface_hover_strong,
     text: colors.text_muted,
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn a_row_out_of_view_moves_just_enough_to_be_seen() {
+    let shift = |top, bottom| shift_into_view((px(top), px(bottom)), (px(100.0), px(300.0)));
+    assert_eq!(shift(120.0, 150.0), px(0.0));
+    assert_eq!(shift(40.0, 70.0), px(60.0));
+    assert_eq!(shift(290.0, 320.0), px(-20.0));
   }
 }

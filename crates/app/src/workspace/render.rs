@@ -79,6 +79,7 @@ impl Render for Workspace {
         self.clear_model_looks();
       }
     }
+    self.open_wanted_tab_menu(now, window, cx);
     self.settle_focus(window, cx);
     self.active_row_bounds.take();
     let items = self.sidebar_items();

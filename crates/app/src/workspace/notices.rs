@@ -24,6 +24,12 @@ pub(super) struct NoticeCardState {
   _timer: Option<Task<()>>,
 }
 
+impl NoticeCardState {
+  fn has_focus(&self, window: &Window) -> bool {
+    self.focus.is_focused(window) || self.close_focus.is_focused(window)
+  }
+}
+
 impl Workspace {
   /// Tells the person that `address` needs them or is done, when that is news: its status was
   /// `before`, and it isn't in sight.
@@ -238,7 +244,15 @@ impl Workspace {
     self
       .notice_cards
       .values()
-      .any(|card| card.focus.is_focused(window) || card.close_focus.is_focused(window))
+      .any(|card| card.has_focus(window))
+  }
+
+  /// Whether the keyboard is on a card that is no longer drawn, as newer ones took its place.
+  pub(super) fn hidden_card_focused(&self, window: &Window) -> bool {
+    let shown = self.notices.cards();
+    self.notice_cards.iter().any(|(address, card)| {
+      card.has_focus(window) && !shown.iter().any(|notice| notice.address == *address)
+    })
   }
 
   fn remove_card(&mut self, address: &str) {

@@ -499,7 +499,7 @@ impl Workspace {
       let _ = this.update_in(cx, |workspace, window, cx| {
         if let Some(closing) = workspace.closing_pane.take() {
           workspace.layout.stop_showing(&closing.address);
-          workspace.changed(window, cx);
+          workspace.keep_overlay_focus(window, cx, Self::changed);
         }
       });
     });
