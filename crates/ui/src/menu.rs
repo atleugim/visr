@@ -89,6 +89,9 @@ fn menu_row(id: &str, enabled: bool, colors: MenuColors) -> Stateful<Div> {
     .when(enabled, |item| {
       item
         .cursor_pointer()
+        // The keyboard moves through the items that can be used, and Enter clicks one.
+        .tab_index(0)
+        .focus_visible(move |item| item.bg(colors.hover_background))
         .hover(move |item| item.bg(colors.hover_background))
         .active(move |item| item.bg(colors.pressed_background))
     })

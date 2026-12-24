@@ -101,7 +101,12 @@ pub(crate) struct Setup {
   /// copes with one that has gone stale or dropped meanwhile: it replays what it queued, asks for
   /// a fresh snapshot after a `missed`, and reconnects.
   connection: Option<Connection>,
+  /// The keyboard's place on a screen as it comes in, before Tab moves it to a control.
   focus_handle: FocusHandle,
+  /// The controls of the screen shown, in reading order. Every screen uses the same ones.
+  main_focus: FocusHandle,
+  other_focus: FocusHandle,
+  manual_focus: FocusHandle,
   /// The screen now shown coming in, and the kind of screen it is.
   entrance: Tween,
   shown: Option<std::mem::Discriminant<State>>,
@@ -277,6 +282,9 @@ impl Setup {
       installed: None,
       connection: None,
       focus_handle: cx.focus_handle(),
+      main_focus: cx.focus_handle().tab_stop(true),
+      other_focus: cx.focus_handle().tab_stop(true),
+      manual_focus: cx.focus_handle().tab_stop(true),
       entrance: Tween::settled(1.0),
       shown: None,
       leaving: None,
@@ -497,17 +505,26 @@ fn actions() -> gpui::Div {
 }
 
 impl Setup {
-  /// Enter or Space does what the screen's main button does, where there is one.
+  /// Tab moves through the screen's controls. Until it does, Enter or Space does what the main
+  /// button does, where there is one.
   fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-    // A held key repeats: someone holding Enter through a fast install must not land in the app.
     let modifiers = &event.keystroke.modifiers;
-    if event.is_held
-      || modifiers.control
-      || modifiers.platform
-      || !matches!(event.keystroke.key.as_str(), "enter" | "space")
-    {
+    if modifiers.control || modifiers.platform {
       return;
     }
+    match event.keystroke.key.as_str() {
+      "tab" if modifiers.shift => window.focus_prev(cx),
+      "tab" => window.focus_next(cx),
+      // A held key repeats: someone holding Enter through a fast install must not land in the app.
+      // A control with the keyboard answers these keys itself.
+      "enter" | "space" if !event.is_held && self.focus_handle.is_focused(window) => {
+        self.run_main(window, cx);
+      }
+      _ => {}
+    }
+  }
+
+  fn run_main(&mut self, window: &mut Window, cx: &mut Context<Self>) {
     match &self.state {
       State::Ready(plan) => {
         let plan = plan.clone();
@@ -527,6 +544,8 @@ impl Render for Setup {
     if self.shown != Some(kind) {
       self.shown = Some(kind);
       self.entrance = Tween::new(0.0, 1.0, now, motion::duration());
+      // The control that had the keyboard may be gone, and Enter must not land on another one.
+      window.focus(&self.focus_handle, cx);
     }
     let leaving = self
       .leaving
@@ -537,19 +556,16 @@ impl Render for Setup {
       window.request_animation_frame();
     }
     let coming = self.entrance.value(now);
-    // Where Enter has something to do, the window takes the keyboard.
-    if matches!(self.state, State::Ready(_) | State::Done) && !self.focus_handle.is_focused(window)
-    {
-      window.focus(&self.focus_handle, cx);
-    }
     let colors = Colors::active(cx);
-    let primary =
-      |id: &'static str, label: &'static str| Button::new(id, label, ButtonVariant::Primary);
-    let secondary =
-      |id: &'static str, label: &'static str| Button::new(id, label, ButtonVariant::Secondary);
-    let link = |id: &'static str, label: &str, url: String| Link::new(id, label.to_string(), url);
+    let primary = |id: &'static str, label: &'static str| {
+      Button::new(id, label, ButtonVariant::Primary).track_focus(&self.main_focus)
+    };
+    let secondary = |id: &'static str, label: &'static str| {
+      Button::new(id, label, ButtonVariant::Secondary).track_focus(&self.other_focus)
+    };
     let paragraph = |text: &str| body(text.to_string(), colors);
-    let manual = || link("manual", "Install it manually", MANUAL_URL.to_string());
+    let manual =
+      || Link::new("manual", "Install it manually", MANUAL_URL).track_focus(&self.manual_focus);
     let log = |lines: &[String]| {
       let shown = &lines[lines.len().saturating_sub(LOG_LINES)..];
       log_box(shown, colors)
@@ -593,7 +609,9 @@ impl Render for Setup {
                 .child(primary("install", action).on_click(
                   cx.listener(move |setup, _, window, cx| setup.install(plan.clone(), window, cx)),
                 ))
-                .child(link("script", "View the installer", script))
+                .child(
+                  Link::new("script", "View the installer", script).track_focus(&self.other_focus),
+                )
                 .child(manual()),
             )
             .into_any_element()

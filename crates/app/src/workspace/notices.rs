@@ -18,6 +18,8 @@ const DONE_NOTICE_TIME: Duration = Duration::from_secs(8);
 /// What a notice's card needs besides the notice.
 pub(super) struct NoticeCardState {
   pub(super) shown: Tween,
+  focus: FocusHandle,
+  close_focus: FocusHandle,
   /// Takes the notice away after a while, when it doesn't wait for the person.
   _timer: Option<Task<()>>,
 }
@@ -74,8 +76,11 @@ impl Workspace {
     });
     let card = NoticeCardState {
       shown: Tween::new(0.0, 1.0, Instant::now(), motion::duration()),
+      focus: cx.focus_handle(),
+      close_focus: cx.focus_handle(),
       _timer: timer,
     };
+    self.remove_card(address);
     self.notice_cards.insert(address.to_string(), card);
     self.play_sound(self.config.notifications.sound, cx);
     cx.notify();
@@ -145,6 +150,7 @@ impl Workspace {
   pub(super) fn render_notices(
     &self,
     now: Instant,
+    window: &Window,
     cx: &mut Context<Self>,
   ) -> Option<impl IntoElement + use<>> {
     let notices = self.notices.cards();
@@ -152,10 +158,13 @@ impl Workspace {
       return None;
     }
     let colors = Colors::active(cx);
+    // Tab stays inside an open menu.
+    let tab_stop = !self.menu_open();
     let cards: Vec<_> = notices
       .into_iter()
       .filter_map(|notice| {
         let terminal = self.terminals.get(&notice.address)?;
+        let state = self.notice_cards.get(&notice.address)?;
         let (title, details) = self.notice_text_of(terminal, notice.kind);
         let card = NoticeCard {
           mark: match notice.kind {
@@ -164,16 +173,15 @@ impl Workspace {
           },
           title: title.into(),
           details: details.into(),
+          focus: state.focus.clone().tab_stop(tab_stop),
+          close_focus: state.close_focus.clone().tab_stop(tab_stop),
         };
-        let shown = self
-          .notice_cards
-          .get(&notice.address)
-          .map_or(1.0, |card| card.shown.value(now));
+        let shown = state.shown.value(now);
         let (opened, closed) = (notice.address.clone(), notice.address.clone());
         let id = SharedString::from(format!("notice-{}", notice.address));
         let close = cx.listener(move |workspace, _, _, cx| workspace.dismiss_notice(&closed, cx));
         Some(
-          notice_card(id, card, colors, close)
+          notice_card(id, card, colors, window, close)
             .opacity(shown)
             .on_click(cx.listener(move |workspace, _, window, cx| {
               workspace.open_notice(&opened, window, cx);
@@ -189,6 +197,7 @@ impl Workspace {
         .flex()
         .flex_col()
         .gap_2()
+        .on_key_down(cx.listener(Self::on_overlay_key))
         .children(cards),
     )
   }
@@ -204,9 +213,43 @@ impl Workspace {
     }
   }
 
+  /// Moves the keyboard to the newest card, or back to the terminal when a card has it.
+  pub(super) fn toggle_notices_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    if self.notices_focused(window) {
+      self.focus_content(window, cx);
+    } else {
+      self.focus_first_notice(window, cx);
+    }
+  }
+
+  /// Moves the keyboard to the newest card, and says whether there was one.
+  pub(super) fn focus_first_notice(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    let notices = self.notices.cards();
+    let newest = notices
+      .first()
+      .and_then(|notice| self.notice_cards.get(&notice.address));
+    if let Some(card) = newest {
+      window.focus(&card.focus, cx);
+    }
+    newest.is_some()
+  }
+
+  pub(super) fn notices_focused(&self, window: &Window) -> bool {
+    self
+      .notice_cards
+      .values()
+      .any(|card| card.focus.is_focused(window) || card.close_focus.is_focused(window))
+  }
+
+  fn remove_card(&mut self, address: &str) {
+    if let Some(card) = self.notice_cards.remove(address) {
+      self.left_cards.extend([card.focus, card.close_focus]);
+    }
+  }
+
   /// Clears what a notice just taken off the list left on screen.
   fn forget_notice(&mut self, notice: &Notice, cx: &mut Context<Self>) {
-    self.notice_cards.remove(&notice.address);
+    self.remove_card(&notice.address);
     if notice.away {
       // The dismissal goes on without its task.
       drop(cx.dismiss_system_notification(&notice.address));

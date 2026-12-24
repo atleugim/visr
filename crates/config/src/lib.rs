@@ -727,8 +727,18 @@ pub enum Action {
   RemoveFromFolder,
   ToggleSidebar,
   ToggleGraph,
+  /// Shows the side panel with the terminal's files, or hides it.
+  ToggleFiles,
+  /// Shows the side panel with the terminal's git changes, or hides it.
+  ToggleChanges,
+  /// Opens the toolbar's menu.
+  OpenMoreMenu,
+  /// Opens the menu of the active tab's row in the sidebar.
+  OpenTabMenu,
   /// Opens the session of the latest notice.
   OpenNotification,
+  /// Moves the keyboard to the notices' cards, or back from them.
+  FocusNotifications,
   ZoomPane,
   Copy,
   Paste,
@@ -744,7 +754,7 @@ pub enum Action {
 
 /// Every action with its name under `[keys]`, grouped as the settings window lists them: tabs,
 /// panes, folders, then the rest.
-pub const ACTIONS: [(&str, Action); 34] = [
+pub const ACTIONS: [(&str, Action); 39] = [
   ("new_tab", Action::NewTab),
   ("close_tab", Action::CloseTab),
   ("move_tab_up", Action::MoveTabUp),
@@ -770,7 +780,12 @@ pub const ACTIONS: [(&str, Action); 34] = [
   ("remove_from_folder", Action::RemoveFromFolder),
   ("toggle_sidebar", Action::ToggleSidebar),
   ("toggle_graph", Action::ToggleGraph),
+  ("toggle_files", Action::ToggleFiles),
+  ("toggle_changes", Action::ToggleChanges),
+  ("open_more_menu", Action::OpenMoreMenu),
+  ("open_tab_menu", Action::OpenTabMenu),
   ("open_notification", Action::OpenNotification),
+  ("focus_notifications", Action::FocusNotifications),
   ("copy", Action::Copy),
   ("paste", Action::Paste),
   ("increase_font_size", Action::IncreaseFontSize),

@@ -109,8 +109,13 @@ pub(super) fn graph_effect(action: Action) -> GraphEffect {
     | Action::RemoveFromFolder
     | Action::ToggleSidebar
     | Action::ToggleGraph
+    | Action::ToggleFiles
+    | Action::ToggleChanges
+    | Action::OpenMoreMenu
+    | Action::OpenTabMenu
     // It closes the graph itself, and only when there is a session to open.
     | Action::OpenNotification
+    | Action::FocusNotifications
     | Action::OpenSettings
     | Action::ReloadTheme
     | Action::Quit => GraphEffect::Unaffected,
@@ -831,7 +836,12 @@ mod tests {
       Action::NewFolder,
       Action::ReloadTheme,
       Action::ToggleGraph,
+      Action::ToggleFiles,
+      Action::ToggleChanges,
+      Action::OpenMoreMenu,
+      Action::OpenTabMenu,
       Action::OpenNotification,
+      Action::FocusNotifications,
     ];
     for action in unaffected {
       assert_eq!(graph_effect(action), GraphEffect::Unaffected, "{action:?}");

@@ -48,6 +48,10 @@ impl Workspace {
       .max_w(px(MENU_MAX_WIDTH))
       .max_h(menu_max_height(window_height))
       .overflow_y_scroll()
+      .when(menu.shown.target() > 0.0, |panel| {
+        panel.track_focus(&self.menu_focus).tab_group()
+      })
+      .on_key_down(cx.listener(Self::on_overlay_key))
       .on_mouse_down_out(cx.listener(|workspace, _, _, cx| {
         workspace.close_menu();
         cx.notify();

@@ -73,6 +73,7 @@ mod keys_view;
 mod models;
 mod notices;
 mod notifications_view;
+mod overlay_focus;
 mod panel;
 mod panes;
 mod reload;
@@ -251,6 +252,9 @@ pub(crate) struct Workspace {
   toolbar_menu: Option<ToolbarMenu>,
   /// Where the toolbar's menu button was laid out, for the menu to open from.
   more_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
+  /// Where the active tab's row was last drawn, for its menu to open there. Empty while the row is
+  /// out of sight.
+  active_row_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
   /// The panel on the right: which is open, the one drawn (it stays while the panel slides
   /// shut), and how open it is drawn, 0 to 1.
   panel: Option<Panel>,
@@ -320,10 +324,14 @@ pub(crate) struct Workspace {
   notices: Notices,
   /// How far in each notice's card is and what takes it away, by address.
   notice_cards: HashMap<String, NoticeCardState>,
+  /// The focus handles of cards gone since the last frame, to notice when one had the keyboard.
+  left_cards: Vec<FocusHandle>,
   /// The notification sound playing.
   _sound: Option<Task<()>>,
   /// Keeps the shortcuts working while no pane has the keyboard (no terminal is open).
   focus_handle: FocusHandle,
+  /// The keyboard's place in the menu that is open.
+  menu_focus: FocusHandle,
   config_seen: ConfigSeen,
   /// The look at the config file in flight; a newer one replaces it.
   _config_check: Option<Task<()>>,
@@ -477,6 +485,7 @@ impl Workspace {
       menu: None,
       toolbar_menu: None,
       more_bounds: Rc::default(),
+      active_row_bounds: Rc::default(),
       panel: None,
       shown_panel: Panel::Changes,
       panel_motion: Tween::settled(0.0),
@@ -517,8 +526,10 @@ impl Workspace {
       panes_area: Rc::default(),
       notices: Notices::default(),
       notice_cards: HashMap::new(),
+      left_cards: Vec::new(),
       _sound: None,
       focus_handle: cx.focus_handle(),
+      menu_focus: cx.focus_handle(),
       entrance: Tween::settled(1.0),
       known_rows: None,
       row_motion: HashMap::new(),

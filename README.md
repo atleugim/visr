@@ -160,6 +160,11 @@ These are the ones to start with. The Keyboard section of Settings lists them al
 | Zoom the pane                   | `Cmd+Shift+Enter`       | `Ctrl+Shift+Enter`         |
 | Show or hide the graph          | `Cmd+G`                 | `Ctrl+Shift+G`             |
 | Open the latest notification    | `Cmd+J`                 | `Ctrl+Shift+J`             |
+| Go to the notifications         | `Cmd+Shift+J`           | `Ctrl+Shift+I`             |
+| Show or hide the files          | `Cmd+Shift+E`           | `Ctrl+Shift+L`             |
+| Show or hide the changes        | `Cmd+Shift+G`           | `Ctrl+Shift+S`             |
+| Open the More menu              | `Cmd+Shift+M`           | `Ctrl+Shift+M`             |
+| Open the tab's menu             | `Cmd+Shift+K`           | `Ctrl+Shift+K`             |
 | Show or hide the sidebar        | `Cmd+B`                 | `Ctrl+Shift+B`             |
 | Bigger, smaller or usual text   | `Cmd` with `+`, `-`, `0` | `Ctrl` with `+`, `-`, `0` |
 
