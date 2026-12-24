@@ -48,6 +48,7 @@ fn action_label(action: Action) -> String {
     Action::RemoveFromFolder => "Remove tab from folder",
     Action::ToggleSidebar => "Show or hide sidebar",
     Action::ToggleGraph => "Show or hide graph",
+    Action::OpenNotification => "Open latest notification",
     Action::Copy => "Copy",
     Action::Paste => "Paste",
     Action::IncreaseFontSize => "Increase font size",
@@ -80,6 +81,7 @@ fn group(action: Action) -> &'static str {
     | Action::RemoveFromFolder => "Folders",
     Action::ToggleSidebar
     | Action::ToggleGraph
+    | Action::OpenNotification
     | Action::Copy
     | Action::Paste
     | Action::IncreaseFontSize

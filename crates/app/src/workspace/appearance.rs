@@ -229,6 +229,14 @@ impl Workspace {
     self.graph_view_changed(window, cx);
   }
 
+  /// Picks which news of a session to tell the person about, and saves it right away.
+  pub(super) fn set_notifications(&mut self, on: config::Notifications, cx: &mut Context<Self>) {
+    self.config.notifications = on;
+    self.appearance_pending.notifications = Some(on);
+    self.schedule_appearance_write(Duration::ZERO, cx);
+    cx.notify();
+  }
+
   /// Starts new terminals in `folder`, or in the home folder for `None`, and saves it right away.
   pub(super) fn set_new_terminal_folder(
     &mut self,

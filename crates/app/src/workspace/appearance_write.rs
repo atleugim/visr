@@ -4,7 +4,7 @@
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
 
-use config::{Action, Config, FontConfig, KeySetting, Wallpaper, WindowLook};
+use config::{Action, Config, FontConfig, KeySetting, Notifications, Wallpaper, WindowLook};
 use theme::{Appearance, Theme};
 
 /// The one Custom of earlier versions, `themes/custom.toml`. It is still read, as the Custom of its
@@ -33,6 +33,8 @@ pub(super) struct Pending {
   pub(super) window: Option<WindowLook>,
   /// Whether the graph view should be on.
   pub(super) graph_view: Option<bool>,
+  /// What to tell the person about, as set in the Notifications section.
+  pub(super) notifications: Option<Notifications>,
   /// Where new terminals should start, `Some(None)` for the home folder.
   pub(super) new_terminal_folder: Option<Option<PathBuf>>,
   /// The terminal font as set in the Font section.
@@ -65,6 +67,9 @@ impl Pending {
     }
     if let Some(on) = self.graph_view {
       config.graph_view = on;
+    }
+    if let Some(on) = self.notifications {
+      config.notifications = on;
     }
     if let Some(folder) = &self.new_terminal_folder {
       config.new_terminal_folder = folder.clone();
@@ -117,6 +122,9 @@ impl Pending {
     }
     if self.graph_view.is_none() {
       self.graph_view = failed.graph_view;
+    }
+    if self.notifications.is_none() {
+      self.notifications = failed.notifications;
     }
     if self.new_terminal_folder.is_none() {
       self.new_terminal_folder = failed.new_terminal_folder;
@@ -193,6 +201,10 @@ pub(super) fn write(
   }
   if let Some(on) = pending.graph_view {
     text = config::set_graph_view(&text, on).map_err(|error| save_failure(config_path, error))?;
+  }
+  if let Some(on) = &pending.notifications {
+    text =
+      config::set_notifications(&text, on).map_err(|error| save_failure(config_path, error))?;
   }
   if let Some(folder) = &pending.new_terminal_folder {
     text = config::set_new_terminal_folder(&text, folder.as_deref())
@@ -320,6 +332,36 @@ mod tests {
     let file = std::fs::read_to_string(themes.join("custom_dark.toml")).expect("theme file");
     assert_eq!(theme::parse(&file).expect("parses").theme, edited_theme());
     assert!(!themes.join("custom_2.toml").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn notifications_are_written_and_survive_a_failed_write() {
+    let dir = temp_dir("write-notifications");
+    let (config, themes) = (dir.join("config.toml"), dir.join("themes"));
+    let quiet = Notifications {
+      done: false,
+      ..Notifications::default()
+    };
+    let failed = Pending {
+      notifications: Some(quiet),
+      ..Pending::default()
+    };
+    write(&failed, &config, &themes).expect("saves");
+    assert_eq!(Config::load(&config).expect("loads").notifications, quiet);
+    let mut loaded = Config::defaults();
+    failed.overlay_config(&mut loaded);
+    assert_eq!(loaded.notifications, quiet);
+
+    let mut pending = Pending::default();
+    pending.restore(failed.clone());
+    assert_eq!(pending.notifications, Some(quiet));
+    let mut newer = Pending {
+      notifications: Some(Notifications::default()),
+      ..Pending::default()
+    };
+    newer.restore(failed);
+    assert_eq!(newer.notifications, Some(Notifications::default()));
     let _ = std::fs::remove_dir_all(&dir);
   }
 

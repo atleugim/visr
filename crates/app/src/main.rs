@@ -16,6 +16,7 @@ mod git;
 mod input;
 mod menu;
 mod setup;
+mod sounds;
 mod startup;
 mod stay_above;
 mod terminal_view;
@@ -38,6 +39,10 @@ use terminal_view::TerminalColors;
 use theme::Appearance;
 use ui::tokens::{TRAFFIC_LIGHTS_LEFT, TRAFFIC_LIGHTS_TOP};
 use workspace::Workspace;
+
+/// How Windows knows Visr, for its notifications and its place in the taskbar. The installer's
+/// shortcut names the same one (`scripts/windows/visr.iss`), and it is also the macOS bundle's.
+const APP_ID: &str = "dev.visr.app";
 
 const SIDEBAR_WIDTH: f32 = 220.0;
 
@@ -63,6 +68,7 @@ fn main() {
   gpui_platform::application()
     .with_assets(assets::Assets)
     .run(move |cx: &mut App| {
+      cx.set_app_identity(APP_ID, "Visr");
       let fonts = FONTS.iter().map(|font| Cow::Borrowed(*font)).collect();
       cx.text_system()
         .add_fonts(fonts)

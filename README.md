@@ -134,6 +134,12 @@ size = 15
 opacity = 0.9
 blur = true
 
+# What Visr tells you about while you look at something else.
+[notifications]
+needs_you = true
+done = true
+sound = "chime" # or none, ping, pop, soft, fanfare
+
 [keys]
 toggle_sidebar = "ctrl-shift-b"
 ```
@@ -153,6 +159,7 @@ These are the ones to start with. The Keyboard section of Settings lists them al
 | Next or previous pane           | `Cmd+]`, `Cmd+[`        | `Ctrl+Shift+]`, `Ctrl+Shift+[` |
 | Zoom the pane                   | `Cmd+Shift+Enter`       | `Ctrl+Shift+Enter`         |
 | Show or hide the graph          | `Cmd+G`                 | `Ctrl+Shift+G`             |
+| Open the latest notification    | `Cmd+J`                 | `Ctrl+Shift+J`             |
 | Show or hide the sidebar        | `Cmd+B`                 | `Ctrl+Shift+B`             |
 | Bigger, smaller or usual text   | `Cmd` with `+`, `-`, `0` | `Ctrl` with `+`, `-`, `0` |
 

@@ -86,6 +86,19 @@ impl Agent {
       .map(|(_, agent)| *agent)
   }
 
+  /// What the agent is called in a sentence.
+  pub(crate) fn name(self) -> &'static str {
+    match self {
+      Self::Claude => "Claude",
+      Self::Codex => "Codex",
+      Self::Copilot => "Copilot",
+      Self::Cursor => "Cursor",
+      Self::Gemini => "Gemini",
+      Self::OpenCode => "OpenCode",
+      Self::Pi => "Pi",
+    }
+  }
+
   pub(crate) fn logo(self) -> Logo {
     match self {
       Self::Claude => Logo::Claude,
@@ -355,7 +368,8 @@ fn agent_dir(variable: &str, default: &str) -> Option<PathBuf> {
   path.is_absolute().then_some(path)
 }
 
-fn cwd_of(terminal: &Terminal) -> &str {
+/// The folder a terminal is in: its program's, else the one it started in.
+pub(crate) fn cwd_of(terminal: &Terminal) -> &str {
   terminal
     .foreground
     .as_ref()

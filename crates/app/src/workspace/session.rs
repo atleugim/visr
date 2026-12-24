@@ -15,7 +15,7 @@ impl Workspace {
   ) {
     crate::about::set_core_version(&client.hello().version, cx);
     self.client = client;
-    self.terminals.reset(snapshot);
+    let changed = self.terminals.reset(snapshot);
     self.reconnecting = false;
     self.panes.clear();
     for address in panes_to_close(&self.layout, &self.terminals) {
@@ -23,6 +23,7 @@ impl Workspace {
     }
     self.remove_clean_exits();
     self.reset_model_looks(cx);
+    self.raise_missed_notices(&changed, window, cx);
     self.changed(window, cx);
   }
 
@@ -159,6 +160,7 @@ impl Workspace {
           )
         };
         let before_status = model_status(&self.terminals);
+        let before_dot = self.terminals.get(&event.terminal).map(indicator);
         self.terminals.apply(&event);
         match event.change {
           Change::Restarted => self.forget_model(&event.terminal),
@@ -170,6 +172,9 @@ impl Workspace {
             self.sync_model_looks(Some(&event.terminal), cx);
           }
           Change::Status { .. } => {
+            if let Some(before) = before_dot {
+              self.raise_notice(&event.terminal, before, window, cx);
+            }
             let after_status = model_status(&self.terminals);
             if before_status.0 != after_status.0 {
               self.sync_model_looks(Some(&event.terminal), cx);
@@ -197,8 +202,9 @@ impl Workspace {
       }
       Notice::Missed(params) => {
         if let Some(snapshot) = missed_snapshot(params) {
-          self.terminals.reset(snapshot);
+          let changed = self.terminals.reset(snapshot);
           self.reset_model_looks(cx);
+          self.raise_missed_notices(&changed, window, cx);
         }
       }
       Notice::Heartbeat | Notice::Other { .. } => {}
@@ -232,6 +238,7 @@ impl Workspace {
       if reattach || (graph_was_open && !self.graph_open()) {
         self.sync_panes(window, cx);
       }
+      self.settle_notices(window, cx);
       cx.notify();
     }
   }

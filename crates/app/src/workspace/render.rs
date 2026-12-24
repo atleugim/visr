@@ -122,6 +122,7 @@ impl Render for Workspace {
         .graph
         .as_ref()
         .is_some_and(|graph| !graph.fade.done(now));
+    let fading = fading || self.notice_cards.values().any(|card| !card.shown.done(now));
     if resizing || fading {
       window.request_animation_frame();
     }
@@ -290,6 +291,7 @@ impl Render for Workspace {
       })
       .children(self.render_toolbar(cx))
       .children(self.render_toolbar_menu(now, cx))
+      .children(self.render_notices(now, cx))
       // The one sidebar toggle: fixed in the corner and over everything but the menus, which are
       // deferred, so it never moves with the sidebar nor shows twice.
       .child(

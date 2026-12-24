@@ -63,6 +63,10 @@ pub const PANE_BORDER_WIDTH: f32 = 1.0;
 pub const PANE_PADDING_LEFT: f32 = 8.0;
 /// The padding between a pane's terminal and its bottom border.
 pub const PANE_PADDING_BOTTOM: f32 = 4.0;
+/// Where the notices' top is: under a pane's header, so its buttons stay in reach.
+pub const NOTICE_TOP: f32 = PANE_EDGE + PANE_HEADER_HEIGHT + WINDOW_GAP;
+/// How far in from the window's right edge the notices are.
+pub const NOTICE_RIGHT: f32 = PANE_EDGE + WINDOW_GAP;
 /// What a pane's card takes around its terminal, from the measures above: a new pane's size is
 /// worked out with these, so the card must be styled from the same consts.
 pub const PANE_CHROME_WIDTH: f32 = 2.0 * PANE_BORDER_WIDTH + PANE_PADDING_LEFT;
