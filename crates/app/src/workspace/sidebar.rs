@@ -215,7 +215,8 @@ impl Workspace {
       selection: colors.selection,
       cursor: colors.text,
     };
-    let field = cx.new(|cx| TextField::new(&text, family, field_colors, window, cx));
+    let field = cx.new(|cx| TextField::new(&text, family, field_colors, cx));
+    field.update(cx, |field, cx| field.focus(window, cx));
     let events = cx.subscribe_in(&field, window, |workspace, _, event, window, cx| {
       let name = match event {
         FieldEvent::Submit(name) => Some(name.clone()),
@@ -255,13 +256,99 @@ impl Workspace {
   }
 
   /// Opens a sidebar menu at `position`, fading in.
-  fn open_menu(&mut self, position: Point<Pixels>, target: MenuTarget, cx: &mut Context<Self>) {
+  fn open_menu(
+    &mut self,
+    position: Point<Pixels>,
+    target: MenuTarget,
+    window: &mut Window,
+    cx: &mut Context<Self>,
+  ) {
+    self.close_menus();
+    window.focus(&self.menu_focus, cx);
     self.menu = Some(SidebarMenu {
       position,
       target,
       shown: Tween::new(0.0, 1.0, Instant::now(), motion::duration()),
+      scroll: ScrollHandle::new(),
+      lines: RefCell::default(),
     });
     cx.notify();
+  }
+
+  /// Opens the menu of the active tab's row, or closes it. The row is brought in sight first, as
+  /// its name is edited there.
+  pub(super) fn toggle_tab_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    let is_open = self
+      .menu
+      .as_ref()
+      .is_some_and(|menu| menu.shown.target() > 0.0);
+    if is_open {
+      self.close_menu();
+      cx.notify();
+      return;
+    }
+    if self.active_tab_key().is_none() {
+      return;
+    }
+    if !self.sidebar_open {
+      self.toggle_sidebar();
+    }
+    if let Some(folder) = self.active_folder().filter(|id| self.is_collapsed(*id)) {
+      self.layout.toggle_folder(folder);
+      self.save();
+    }
+    self.close_menus();
+    self.tab_menu_wanted = true;
+    // Keys pressed until the menu opens are for it, not for the terminal.
+    window.focus(&self.menu_focus, cx);
+    cx.notify();
+  }
+
+  /// Opens the menu that [`Self::toggle_tab_menu`] asked for, under its row and with the row in
+  /// view. Until the row is drawn where it will stay, it waits for the next frame.
+  pub(super) fn open_wanted_tab_menu(
+    &mut self,
+    now: Instant,
+    window: &mut Window,
+    cx: &mut Context<Self>,
+  ) {
+    if !self.tab_menu_wanted {
+      return;
+    }
+    let hidden = !self.sidebar_open
+      || self
+        .active_folder()
+        .is_some_and(|folder| self.is_collapsed(folder));
+    let Some(key) = self.active_tab_key().filter(|_| !hidden) else {
+      self.tab_menu_wanted = false;
+      return;
+    };
+    let moving = self.folder_motion.values().any(|tween| !tween.done(now));
+    let row = *self.active_row_bounds.borrow();
+    let Some(row) = row.filter(|_| !moving) else {
+      window.request_animation_frame();
+      return;
+    };
+    let view = self.sidebar_scroll.bounds();
+    let shift = shift_into_view((row.top(), row.bottom()), (view.top(), view.bottom()));
+    let offset = self.sidebar_scroll.offset();
+    self
+      .sidebar_scroll
+      .set_offset(point(offset.x, offset.y + shift));
+    let position = point(row.left() + px(HEADER_PADDING), row.bottom() + shift);
+    self.open_menu(position, MenuTarget::Line(key), window, cx);
+  }
+
+  /// The active tab's row, known as its line in the sidebar is.
+  fn active_tab_key(&self) -> Option<SidebarKey> {
+    row_key(&self.find_row(&self.active_row()?)?)
+  }
+
+  fn is_collapsed(&self, folder: FolderId) -> bool {
+    self
+      .layout
+      .folder(folder)
+      .is_some_and(|folder| folder.collapsed)
   }
 
   /// Draws the parts every sidebar line shares, with its menu and its name to edit. Only a row
@@ -366,6 +453,11 @@ impl Workspace {
         .justify_end()
         .children(blocked.map(|count| badge(count, BadgeTone::NeedsYou, colors)))
     });
+    let is_active_tab = is_active && matches!(key, SidebarKey::Row(_));
+    let measured = is_active_tab.then(|| {
+      let store = Rc::clone(&self.active_row_bounds);
+      panes::measure(move |bounds| *store.borrow_mut() = Some(bounds))
+    });
     list_row(SharedString::from(id), RowSize::Regular, is_active, colors)
       .mx_2()
       .group("row")
@@ -380,12 +472,13 @@ impl Workspace {
       ))
       .on_mouse_down(
         MouseButton::Right,
-        cx.listener(move |workspace, event: &MouseDownEvent, _, cx| {
+        cx.listener(move |workspace, event: &MouseDownEvent, window, cx| {
           // This line's menu only: the sidebar's own is for the space around the lines.
           cx.stop_propagation();
-          workspace.open_menu(event.position, MenuTarget::Line(key.clone()), cx);
+          workspace.open_menu(event.position, MenuTarget::Line(key.clone()), window, cx);
         }),
       )
+      .children(measured)
       .when(in_folder, |line| line.child(indent()))
       .child(icon)
       .child(label)
@@ -748,8 +841,10 @@ impl Workspace {
           // The heading and the space around the lines; a line opens its own menu instead.
           .on_mouse_down(
             MouseButton::Right,
-            cx.listener(|workspace, event: &MouseDownEvent, _, cx| {
-              workspace.open_menu(event.position, MenuTarget::Sidebar, cx);
+            cx.listener(|workspace, event: &MouseDownEvent, window, cx| {
+              // Or the window would take the keyboard from the menu with this same press.
+              window.prevent_default();
+              workspace.open_menu(event.position, MenuTarget::Sidebar, window, cx);
             }),
           )
           // Outside the sidebar a drag aims nowhere, so letting go there moves nothing.
@@ -824,6 +919,17 @@ impl Workspace {
   }
 }
 
+/// How far to move a row, from its top to its bottom, to have it whole inside `view`.
+fn shift_into_view(row: (Pixels, Pixels), view: (Pixels, Pixels)) -> Pixels {
+  if row.0 < view.0 {
+    view.0 - row.0
+  } else if row.1 > view.1 {
+    view.1 - row.1
+  } else {
+    px(0.0)
+  }
+}
+
 /// A sidebar row is known by its first terminal.
 fn row_key(entry: &Entry) -> Option<SidebarKey> {
   let first = entry.terminals().first()?.to_string();
@@ -847,5 +953,18 @@ fn shell_colors(colors: Colors) -> ShellColors {
   ShellColors {
     background: colors.surface_hover_strong,
     text: colors.text_muted,
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn a_row_out_of_view_moves_just_enough_to_be_seen() {
+    let shift = |top, bottom| shift_into_view((px(top), px(bottom)), (px(100.0), px(300.0)));
+    assert_eq!(shift(120.0, 150.0), px(0.0));
+    assert_eq!(shift(40.0, 70.0), px(60.0));
+    assert_eq!(shift(290.0, 320.0), px(-20.0));
   }
 }

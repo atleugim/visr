@@ -13,6 +13,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Open the latest notification with Cmd+J / Ctrl+Shift+J
 - Pick the sound of a notification, or none, in Settings → Notifications
 - Choose what Visr tells you about in Settings → Notifications or a `[notifications]` table in `config.toml`
+- Use the menus from the keyboard: the arrows or Tab move, Enter picks and Escape closes
+- Open the More menu, the active tab's menu, the files and the changes with a shortcut
+- Go to the notifications with Cmd+Shift+J / Ctrl+Shift+I, to open or dismiss any of them
+- Move through the buttons and links of the setup screen with Tab
 - Choose the folder new terminals open in, in Settings → Appearance or with `new_terminal_folder` in
   `config.toml`; it is your home folder until you do
 
@@ -27,6 +31,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A finished terminal is removed with the same close button as the others, and the number of
   sessions that need you in a closed folder stands out more
 - The window shown when herdr-core can't be reached looks like the rest of the app
+- The Keyboard section of Settings no longer moves the keyboard to its search when it opens
 
 ### Fixed
 

@@ -72,16 +72,15 @@ pub fn field_frame(
 }
 
 impl TextField {
+  /// A field holding `text`. It takes the keyboard only when [`TextField::focus`] is called.
   pub fn new(
     text: &str,
     family: SharedString,
     colors: TextFieldColors,
-    window: &mut Window,
     cx: &mut Context<Self>,
   ) -> Self {
     // A tab stop, so the keyboard can move into a field that a screen has laid out among others.
     let focus = cx.focus_handle().tab_stop(true);
-    window.focus(&focus, cx);
     Self {
       buffer: EditBuffer::new(text),
       focus,

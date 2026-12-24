@@ -660,7 +660,8 @@ impl Settings {
       cursor: colors.text,
     };
     let family = crate::ui_font_family(window, cx);
-    let field = cx.new(|cx| TextField::new(&text, family, field_colors, window, cx));
+    let field = cx.new(|cx| TextField::new(&text, family, field_colors, cx));
+    field.update(cx, |field, cx| field.focus(window, cx));
     let events = cx.subscribe_in(&field, window, move |settings, field, event, window, cx| {
       settings.on_hex_event(role, field, event, window, cx);
     });
@@ -754,7 +755,7 @@ impl Settings {
     self.recording = None;
     self.key_notice = None;
     match section {
-      Section::Keyboard => self.open_key_search(window, cx),
+      Section::Keyboard => self.make_key_search(window, cx),
       Section::Font => self.load_font_families(cx),
       _ => {}
     }

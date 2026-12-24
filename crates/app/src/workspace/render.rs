@@ -79,6 +79,9 @@ impl Render for Workspace {
         self.clear_model_looks();
       }
     }
+    self.open_wanted_tab_menu(now, window, cx);
+    self.settle_focus(window, cx);
+    self.active_row_bounds.take();
     let items = self.sidebar_items();
     self.track_motion(&items, now);
     let zooming = self.zoom.as_ref().is_some_and(|zoom| !zoom.tween.done(now));
@@ -155,12 +158,17 @@ impl Render for Workspace {
     if self.layout.active().is_none()
       && self.renaming.is_none()
       && !self.focus_handle.contains_focused(window, cx)
+      && !self.overlay_focused(window, cx)
     {
       window.focus(&self.focus_handle, cx);
     }
     // The graph hides the panes, so the window holds the keyboard and no key reaches a hidden
     // terminal. `is_focused`, since `contains_focused` is also true while a pane holds it.
-    if self.graph_open() && self.renaming.is_none() && !self.focus_handle.is_focused(window) {
+    if self.graph_open()
+      && self.renaming.is_none()
+      && !self.focus_handle.is_focused(window)
+      && !self.overlay_focused(window, cx)
+    {
       window.focus(&self.focus_handle, cx);
     }
     let config_error = self.config_error.as_ref().map(|error| {
@@ -291,7 +299,7 @@ impl Render for Workspace {
       })
       .children(self.render_toolbar(cx))
       .children(self.render_toolbar_menu(now, cx))
-      .children(self.render_notices(now, cx))
+      .children(self.render_notices(now, window, cx))
       // The one sidebar toggle: fixed in the corner and over everything but the menus, which are
       // deferred, so it never moves with the sidebar nor shows twice.
       .child(

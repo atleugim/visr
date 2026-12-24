@@ -1,14 +1,16 @@
 //! News of a session in a card over the window: its status, what happened and where.
 
 use gpui::{
-  App, ClickEvent, Div, ElementId, FontWeight, SharedString, Stateful, Window, div, prelude::*, px,
+  App, ClickEvent, Div, ElementId, FocusHandle, FontWeight, MouseButton, SharedString, Stateful,
+  Window, div, prelude::*, px,
 };
 
 use crate::button::icon_button;
 use crate::colors::Colors;
 use crate::icons::{ICON_CLOSE, IconSize, icon};
+use crate::states::{control_ring, focus_visible};
 use crate::status::{StatusMark, status_icon};
-use crate::tokens::{RADIUS_LG, TEXT_SM, TEXT_XS};
+use crate::tokens::{RADIUS_LG, RADIUS_MD, TEXT_SM, TEXT_XS};
 use crate::tooltip::tooltip;
 
 const WIDTH: f32 = 320.0;
@@ -22,6 +24,10 @@ pub struct NoticeCard {
   pub title: SharedString,
   /// Which session it is about, on a quieter second line.
   pub details: SharedString,
+  /// The keyboard's place on the card, where Enter opens the session.
+  pub focus: FocusHandle,
+  /// Its place on the close button.
+  pub close_focus: FocusHandle,
 }
 
 /// The card, with its close button. The caller places it and adds the click that opens the
@@ -30,6 +36,7 @@ pub fn notice_card(
   id: impl Into<ElementId>,
   card: NoticeCard,
   colors: Colors,
+  window: &Window,
   on_close: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
   let border = if card.mark == StatusMark::NeedsYou {
@@ -57,16 +64,35 @@ pub fn notice_card(
         .tooltip(tooltip(card.details.clone()))
         .child(card.details),
     );
+  let close_ring = control_ring(
+    focus_visible(&card.close_focus, window),
+    RADIUS_MD,
+    -2.0,
+    colors,
+  );
   let close = icon_button("dismiss", colors)
+    .track_focus(&card.close_focus)
     .flex_none()
+    .children(close_ring)
     .tooltip(tooltip("Dismiss"))
     .child(icon(ICON_CLOSE, colors.text_muted, IconSize::Small))
     .on_click(move |event, window, cx| {
       cx.stop_propagation();
       on_close(event, window, cx);
     });
+  // The ring sits on the border, which is outside the box it is placed in.
+  let ring = control_ring(
+    focus_visible(&card.focus, window),
+    RADIUS_LG - 1.0,
+    0.0,
+    colors,
+  );
   div()
     .id(id)
+    .track_focus(&card.focus)
+    // A click leaves the keyboard with the terminal.
+    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+    .relative()
     .w(px(WIDTH))
     .flex()
     .items_center()
@@ -87,4 +113,5 @@ pub fn notice_card(
     .child(status_icon(card.mark, STATUS_SIZE, colors))
     .child(text)
     .child(close)
+    .children(ring)
 }

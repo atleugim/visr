@@ -17,7 +17,7 @@ pub(super) fn path_id(prefix: &str, path: &[Branch]) -> SharedString {
 }
 
 /// An invisible layer that reports where the element it sits in was laid out.
-fn measure(on_bounds: impl FnOnce(Bounds<Pixels>) + 'static) -> impl IntoElement {
+pub(super) fn measure(on_bounds: impl FnOnce(Bounds<Pixels>) + 'static) -> impl IntoElement {
   canvas(move |bounds, _, _| on_bounds(bounds), |_, _, _, _| {})
     .absolute()
     .top_0()
@@ -499,7 +499,7 @@ impl Workspace {
       let _ = this.update_in(cx, |workspace, window, cx| {
         if let Some(closing) = workspace.closing_pane.take() {
           workspace.layout.stop_showing(&closing.address);
-          workspace.changed(window, cx);
+          workspace.keep_overlay_focus(window, cx, Self::changed);
         }
       });
     });

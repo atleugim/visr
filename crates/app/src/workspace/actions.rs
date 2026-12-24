@@ -105,7 +105,7 @@ impl Workspace {
     Some((cols.max(1.0) as u16, rows.max(1.0) as u16))
   }
 
-  fn focused_view(&self) -> Option<Entity<TerminalView>> {
+  pub(super) fn focused_view(&self) -> Option<Entity<TerminalView>> {
     let focused = self.layout.focused()?;
     self.panes.get(focused).map(|pane| pane.view.clone())
   }
@@ -155,6 +155,26 @@ impl Workspace {
       }
       Action::ReloadTheme => {
         self.reload_theme(window, cx);
+        return;
+      }
+      Action::ToggleFiles => {
+        self.toggle_panel(Panel::Files, cx);
+        return;
+      }
+      Action::ToggleChanges => {
+        self.toggle_panel(Panel::Changes, cx);
+        return;
+      }
+      Action::OpenMoreMenu => {
+        self.toggle_toolbar_menu(window, cx);
+        return;
+      }
+      Action::OpenTabMenu => {
+        self.toggle_tab_menu(window, cx);
+        return;
+      }
+      Action::FocusNotifications => {
+        self.toggle_notices_focus(window, cx);
         return;
       }
       Action::OpenNotification => {
@@ -339,6 +359,11 @@ impl Workspace {
       .filter(|action| *action != Action::ToggleGraph || self.config.graph_view);
     if let Some(action) = action {
       cx.stop_propagation();
+      // These two close a menu themselves, or a second press would open it again.
+      if !matches!(action, Action::OpenMoreMenu | Action::OpenTabMenu) {
+        self.close_menus();
+        cx.notify();
+      }
       self.run_action(action, window, cx);
       return;
     }
@@ -348,7 +373,11 @@ impl Workspace {
       shift: false,
       ..keystroke.modifiers
     };
-    if self.graph_open() && !modifiers.modified() && self.graph_key(&keystroke.key, window, cx) {
+    if self.graph_open()
+      && !self.overlay_focused(window, cx)
+      && !modifiers.modified()
+      && self.graph_key(&keystroke.key, window, cx)
+    {
       cx.stop_propagation();
     }
   }

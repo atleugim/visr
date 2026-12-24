@@ -49,15 +49,18 @@ impl Workspace {
   }
 
   /// Starts closing the toolbar's menu, if it is open.
-  fn close_toolbar_menu(&mut self) {
+  pub(super) fn close_toolbar_menu(&mut self) {
     if let Some(menu) = &mut self.toolbar_menu {
       close(&mut menu.shown);
     }
   }
 
-  /// Opens the menu upward from the button, its right edge on the button's.
-  /// The button opens the menu, and closes it when it is already open.
-  fn toggle_toolbar_menu(&mut self, cx: &mut Context<Self>) {
+  /// Opens the menu upward from the button, its right edge on the button's, or closes it when it is
+  /// already open. Without a terminal there is no button, and so no menu.
+  pub(super) fn toggle_toolbar_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    if self.layout.focused().is_none() {
+      return;
+    }
     let is_open = self
       .toolbar_menu
       .as_ref()
@@ -72,6 +75,7 @@ impl Workspace {
     };
     let position = point(button.right(), button.top() - px(8.0));
     self.close_menu();
+    window.focus(&self.menu_focus, cx);
     self.toolbar_menu = Some(ToolbarMenu {
       position,
       folder: self.working_dir(),
@@ -104,8 +108,8 @@ impl Workspace {
       .when(self.core_update().is_some(), |button| {
         button.child(update_dot(colors).absolute().top_0p5().right_0p5())
       })
-      .on_click(cx.listener(|workspace, _, _, cx| {
-        workspace.toggle_toolbar_menu(cx);
+      .on_click(cx.listener(|workspace, _, window, cx| {
+        workspace.toggle_toolbar_menu(window, cx);
       }));
     let panel_button = |id: &'static str,
                         panel: Panel,
@@ -172,6 +176,10 @@ impl Workspace {
     let menu_colors = menu_colors(colors);
     let panel = menu_panel(self.menu_opacity(), colors)
       .w(px(MENU_MIN_WIDTH))
+      .when(menu.shown.target() > 0.0, |panel| {
+        panel.track_focus(&self.menu_focus).tab_group()
+      })
+      .on_key_down(cx.listener(Self::on_overlay_key))
       // A press on the button itself is the button's: it closes the menu with its own click.
       .on_mouse_down_out(cx.listener(|workspace, event: &MouseDownEvent, _, cx| {
         let on_button = workspace

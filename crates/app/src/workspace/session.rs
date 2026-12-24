@@ -24,7 +24,7 @@ impl Workspace {
     self.remove_clean_exits();
     self.reset_model_looks(cx);
     self.raise_missed_notices(&changed, window, cx);
-    self.changed(window, cx);
+    self.keep_overlay_focus(window, cx, Self::changed);
   }
 
   pub(super) fn remove_clean_exits(&self) {
@@ -231,12 +231,12 @@ impl Workspace {
     // Saving only on a real change: a save is itself a `doc` event, so saving on every notice
     // would never stop.
     if self.layout != before {
-      self.changed(window, cx);
+      self.keep_overlay_focus(window, cx, Self::changed);
     } else {
       let graph_was_open = self.graph_open();
       self.refresh_graph(window, cx);
       if reattach || (graph_was_open && !self.graph_open()) {
-        self.sync_panes(window, cx);
+        self.keep_overlay_focus(window, cx, Self::sync_panes);
       }
       self.settle_notices(window, cx);
       cx.notify();

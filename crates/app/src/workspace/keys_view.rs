@@ -48,7 +48,12 @@ pub(super) fn action_label(action: Action) -> String {
     Action::RemoveFromFolder => "Remove tab from folder",
     Action::ToggleSidebar => "Show or hide sidebar",
     Action::ToggleGraph => "Show or hide graph",
+    Action::ToggleFiles => "Show or hide files",
+    Action::ToggleChanges => "Show or hide changes",
+    Action::OpenMoreMenu => "Open the More menu",
+    Action::OpenTabMenu => "Open the tab's menu",
     Action::OpenNotification => "Open latest notification",
+    Action::FocusNotifications => "Go to notifications",
     Action::Copy => "Copy",
     Action::Paste => "Paste",
     Action::IncreaseFontSize => "Increase font size",
@@ -81,7 +86,12 @@ fn group(action: Action) -> &'static str {
     | Action::RemoveFromFolder => "Folders",
     Action::ToggleSidebar
     | Action::ToggleGraph
+    | Action::ToggleFiles
+    | Action::ToggleChanges
+    | Action::OpenMoreMenu
+    | Action::OpenTabMenu
     | Action::OpenNotification
+    | Action::FocusNotifications
     | Action::Copy
     | Action::Paste
     | Action::IncreaseFontSize
@@ -331,11 +341,9 @@ impl Settings {
     rows
   }
 
-  /// Makes the search field the first time the section opens, with the keyboard in it.
-  pub(super) fn open_key_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-    if let Some(search) = &self.key_search {
-      let field = search.field.clone();
-      field.update(cx, |field, cx| field.focus(window, cx));
+  /// Makes the search field the first time the section opens. The keyboard stays where it was.
+  pub(super) fn make_key_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    if self.key_search.is_some() {
       return;
     }
     let colors = Colors::active(cx);
@@ -345,7 +353,7 @@ impl Settings {
       cursor: colors.text,
     };
     let family = crate::ui_font_family(window, cx);
-    let field = cx.new(|cx| TextField::new("", family, field_colors, window, cx));
+    let field = cx.new(|cx| TextField::new("", family, field_colors, cx));
     let typed = cx.observe(&field, |_, _, cx| cx.notify());
     let events = cx.subscribe_in(&field, window, |_, field, event, window, cx| {
       // Escape empties the search first, then closes the window as it does everywhere else.
