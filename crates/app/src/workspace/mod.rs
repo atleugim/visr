@@ -10,6 +10,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use app_state::graph::Scope;
 use app_state::layout::{Axis, Branch, FolderId, Layout, Node, split_size};
+use app_state::notices::Notices;
 use app_state::sidebar::{
   Direction, DropSpot, Hover, SidebarFolder, SidebarItem, SidebarKey, Subagents, active_owner,
   drop_spot, dropped, find_row, folder_of, moved_folder, moved_row, moved_to_folder,
@@ -17,7 +18,7 @@ use app_state::sidebar::{
 };
 use app_state::{
   Entry, Indicator, Terminals, blocked_label, clean_exits, display_name, entry_label,
-  has_blocked_subagent, has_subagents, most_urgent, panes_to_close, row_indicator,
+  has_blocked_subagent, has_subagents, indicator, most_urgent, panes_to_close, row_indicator,
 };
 use config::{Action, Config, KeyPress, LoadedTheme, ThemeChoice};
 use gpui::{
@@ -70,6 +71,8 @@ mod font_view;
 mod graph;
 mod keys_view;
 mod models;
+mod notices;
+mod notifications_view;
 mod panel;
 mod panes;
 mod reload;
@@ -87,6 +90,7 @@ use changes::GitView;
 use config_watch::ConfigWatch;
 use drag::{DraggedLine, DropEdge, drag_preview, drop_marker, drop_outline};
 use graph::{GraphEffect, graph_effect};
+use notices::NoticeCardState;
 use panel::{OutputLook, PANEL_WIDTH, Panel, PanelSwitch, TreeState};
 use resize::{Edge, EdgeDrag};
 pub(crate) use settings::open_settings;
@@ -312,6 +316,12 @@ pub(crate) struct Workspace {
   row_motion: HashMap<SidebarKey, Tween>,
   /// Each folder's expansion, kept while it closes and retargeted if it is reopened.
   folder_motion: HashMap<FolderId, Tween>,
+  /// News of sessions the person has not seen yet.
+  notices: Notices,
+  /// How far in each notice's card is and what takes it away, by address.
+  notice_cards: HashMap<String, NoticeCardState>,
+  /// The notification sound playing.
+  _sound: Option<Task<()>>,
   /// Keeps the shortcuts working while no pane has the keyboard (no terminal is open).
   focus_handle: FocusHandle,
   config_seen: ConfigSeen,
@@ -406,8 +416,10 @@ impl Workspace {
       if window.is_window_active() {
         workspace.check_config(window, cx);
         workspace.refresh_panel(cx);
+        workspace.settle_notices(window, cx);
       }
     });
+    Self::open_from_system_notices(window_handle, cx);
 
     let appearance = cx.observe_window_appearance(window, |workspace, window, cx| {
       workspace.reload_theme(window, cx);
@@ -503,6 +515,9 @@ impl Workspace {
       model_revision: 0,
       pane_bounds: Rc::default(),
       panes_area: Rc::default(),
+      notices: Notices::default(),
+      notice_cards: HashMap::new(),
+      _sound: None,
       focus_handle: cx.focus_handle(),
       entrance: Tween::settled(1.0),
       known_rows: None,
@@ -645,6 +660,7 @@ impl Workspace {
     self.sync_panes(window, cx);
     self.save();
     self.note_focus(cx);
+    self.settle_notices(window, cx);
     cx.notify();
   }
 }

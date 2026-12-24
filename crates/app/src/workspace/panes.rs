@@ -460,6 +460,7 @@ impl Workspace {
       });
       self.layout.focus(address);
     }
+    self.settle_notices(window, cx);
     cx.notify();
   }
 

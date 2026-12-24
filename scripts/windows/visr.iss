@@ -40,7 +40,9 @@ Source: "{#SourceExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\target\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"
+; The same ID as APP_ID in crates/app/src/main.rs, or a pinned Visr and the running one would be
+; two buttons in the taskbar.
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"; AppUserModelID: "dev.visr.app"
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "Launch Visr"; Flags: nowait postinstall skipifsilent

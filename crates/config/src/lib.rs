@@ -13,8 +13,8 @@ use toml::{Table, Value};
 mod edit;
 
 pub use edit::{
-  set_font, set_graph_view, set_keys, set_new_terminal_folder, set_theme_choices, set_ui_font,
-  set_wallpaper, set_window,
+  set_font, set_graph_view, set_keys, set_new_terminal_folder, set_notifications,
+  set_theme_choices, set_ui_font, set_wallpaper, set_window,
 };
 
 const COMMON_DEFAULTS: &str = include_str!("../defaults/common.toml");
@@ -53,6 +53,8 @@ pub struct Config {
   /// Whether sessions and their subagents can be seen as a graph, from `graph_view`. Without it
   /// subagents are listed in the sidebar.
   pub graph_view: bool,
+  /// What Visr tells the person about, from the `[notifications]` table.
+  pub notifications: Notifications,
   /// Where a terminal starts when nothing else says so, from `new_terminal_folder`. `None` is the
   /// home folder.
   pub new_terminal_folder: Option<PathBuf>,
@@ -221,6 +223,74 @@ impl WindowLook {
   }
 }
 
+/// The sound a notification makes. Each stands for one that comes with macOS and one that comes
+/// with Windows, so a config file works on both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sound {
+  None,
+  #[default]
+  Chime,
+  Ping,
+  Pop,
+  Soft,
+  Fanfare,
+}
+
+impl Sound {
+  /// Every choice, in the order the settings window lists them.
+  pub const ALL: [Sound; 6] = [
+    Sound::None,
+    Sound::Chime,
+    Sound::Ping,
+    Sound::Pop,
+    Sound::Soft,
+    Sound::Fanfare,
+  ];
+
+  /// The sound's name in the config file.
+  pub fn name(self) -> &'static str {
+    match self {
+      Sound::None => "none",
+      Sound::Chime => "chime",
+      Sound::Ping => "ping",
+      Sound::Pop => "pop",
+      Sound::Soft => "soft",
+      Sound::Fanfare => "fanfare",
+    }
+  }
+}
+
+/// Which news of a session Visr tells the person about, and how it sounds. All of it is on by
+/// default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Notifications {
+  /// It is blocked or in error.
+  pub needs_you: bool,
+  /// It finished its turn.
+  pub done: bool,
+  pub sound: Sound,
+}
+
+impl Default for Notifications {
+  fn default() -> Self {
+    Self {
+      needs_you: true,
+      done: true,
+      sound: Sound::default(),
+    }
+  }
+}
+
+/// The `[notifications]` table as written; a missing key is on.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawNotifications {
+  needs_you: Option<bool>,
+  done: Option<bool>,
+  sound: Option<Sound>,
+}
+
 /// The `[window]` table as written.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -256,6 +326,7 @@ struct RawConfig {
   wallpaper: Option<RawWallpaper>,
   window: Option<RawWindow>,
   graph_view: Option<bool>,
+  notifications: Option<RawNotifications>,
   new_terminal_folder: Option<PathBuf>,
 }
 
@@ -326,6 +397,13 @@ impl Config {
         blur: raw.blur.unwrap_or(false),
       }
     });
+    let notifications = raw
+      .notifications
+      .map_or_else(Notifications::default, |raw| Notifications {
+        needs_you: raw.needs_you.unwrap_or(true),
+        done: raw.done.unwrap_or(true),
+        sound: raw.sound.unwrap_or_default(),
+      });
     let mut theme = ThemeChoice::default();
     if let Some(raw) = raw.theme {
       theme.dark = raw.dark.unwrap_or(theme.dark);
@@ -340,6 +418,7 @@ impl Config {
       wallpaper,
       window,
       graph_view: raw.graph_view.unwrap_or(true),
+      notifications,
       new_terminal_folder: raw
         .new_terminal_folder
         .filter(|folder| !folder.as_os_str().is_empty()),
@@ -648,6 +727,8 @@ pub enum Action {
   RemoveFromFolder,
   ToggleSidebar,
   ToggleGraph,
+  /// Opens the session of the latest notice.
+  OpenNotification,
   ZoomPane,
   Copy,
   Paste,
@@ -663,7 +744,7 @@ pub enum Action {
 
 /// Every action with its name under `[keys]`, grouped as the settings window lists them: tabs,
 /// panes, folders, then the rest.
-pub const ACTIONS: [(&str, Action); 33] = [
+pub const ACTIONS: [(&str, Action); 34] = [
   ("new_tab", Action::NewTab),
   ("close_tab", Action::CloseTab),
   ("move_tab_up", Action::MoveTabUp),
@@ -689,6 +770,7 @@ pub const ACTIONS: [(&str, Action); 33] = [
   ("remove_from_folder", Action::RemoveFromFolder),
   ("toggle_sidebar", Action::ToggleSidebar),
   ("toggle_graph", Action::ToggleGraph),
+  ("open_notification", Action::OpenNotification),
   ("copy", Action::Copy),
   ("paste", Action::Paste),
   ("increase_font_size", Action::IncreaseFontSize),
@@ -1075,6 +1157,28 @@ mod tests {
     assert_eq!(
       Config::parse("").expect("valid").window,
       WindowLook::default()
+    );
+  }
+
+  #[test]
+  fn notifications_are_on_until_the_file_turns_one_off() {
+    let read = |text| Config::parse(text).expect("valid").notifications;
+    let both = Notifications {
+      needs_you: true,
+      done: true,
+      sound: Sound::Chime,
+    };
+    assert_eq!(read(""), both);
+    assert_eq!(
+      read("[notifications]\nsound = \"none\"\n").sound,
+      Sound::None
+    );
+    assert_eq!(
+      read("[notifications]\ndone = false\n"),
+      Notifications {
+        done: false,
+        ..both
+      }
     );
   }
 

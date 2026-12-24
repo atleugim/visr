@@ -109,6 +109,8 @@ pub(super) fn graph_effect(action: Action) -> GraphEffect {
     | Action::RemoveFromFolder
     | Action::ToggleSidebar
     | Action::ToggleGraph
+    // It closes the graph itself, and only when there is a session to open.
+    | Action::OpenNotification
     | Action::OpenSettings
     | Action::ReloadTheme
     | Action::Quit => GraphEffect::Unaffected,
@@ -325,11 +327,24 @@ impl Workspace {
     window: &mut Window,
     cx: &mut Context<Self>,
   ) {
+    if self.graph_open() {
+      self.open_session(address, window, cx);
+    }
+  }
+
+  /// Shows `address` in its pane, out from behind the graph or a zoomed pane. Does nothing when it
+  /// ended.
+  pub(super) fn open_session(
+    &mut self,
+    address: &str,
+    window: &mut Window,
+    cx: &mut Context<Self>,
+  ) {
     let live = self
       .terminals
       .get(address)
       .is_some_and(|terminal| terminal.state == TerminalState::Live);
-    if !self.graph_open() || !live {
+    if !live {
       return;
     }
     let is_open = self.layout.shown().contains(&address);
@@ -338,6 +353,9 @@ impl Workspace {
     } else {
       // Never in place of a pane: the subagent goes away when it ends or is left.
       self.layout.new_tab(address);
+    }
+    if self.zoomed().is_some_and(|zoom| zoom.address != address) {
+      self.zoom = None;
     }
     self.close_graph();
     self.changed(window, cx);
@@ -813,6 +831,7 @@ mod tests {
       Action::NewFolder,
       Action::ReloadTheme,
       Action::ToggleGraph,
+      Action::OpenNotification,
     ];
     for action in unaffected {
       assert_eq!(graph_effect(action), GraphEffect::Unaffected, "{action:?}");

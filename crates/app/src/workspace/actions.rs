@@ -157,6 +157,10 @@ impl Workspace {
         self.reload_theme(window, cx);
         return;
       }
+      Action::OpenNotification => {
+        self.open_latest_notice(window, cx);
+        return;
+      }
       Action::OpenSettings => {
         // Deferred: a window can't be opened or brought forward while this one is being updated.
         cx.defer(open_settings);

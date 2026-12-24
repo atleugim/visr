@@ -5,7 +5,8 @@ use std::path::Path;
 use toml_edit::{Decor, DocumentMut, Item, Table, Value, value};
 
 use crate::{
-  Action, Config, ConfigError, FontConfig, KeySetting, ThemeChoice, Wallpaper, WindowLook,
+  Action, Config, ConfigError, FontConfig, KeySetting, Notifications, ThemeChoice, Wallpaper,
+  WindowLook,
 };
 
 /// Writes the `[theme]` table, or removes it when both themes are the defaults. The single `theme`
@@ -65,6 +66,26 @@ pub fn set_graph_view(text: &str, on: bool) -> Result<String, ConfigError> {
   } else {
     set_value(doc.as_table_mut(), "graph_view", false.into());
   }
+  Ok(doc.to_string())
+}
+
+/// Writes the `[notifications]` table, or removes it for the default. Other keys,
+/// comments and layout stay as they were.
+pub fn set_notifications(text: &str, on: &Notifications) -> Result<String, ConfigError> {
+  let mut doc = parse(text)?;
+  if *on == Notifications::default() {
+    remove_keeping_comment(&mut doc, "notifications");
+    return Ok(doc.to_string());
+  }
+  if !doc.get("notifications").is_some_and(Item::is_table) {
+    doc.insert("notifications", Item::Table(Table::new()));
+  }
+  let table = doc["notifications"]
+    .as_table_mut()
+    .expect("the notifications item was just made a table");
+  set_value(table, "needs_you", on.needs_you.into());
+  set_value(table, "done", on.done.into());
+  set_value(table, "sound", on.sound.name().into());
   Ok(doc.to_string())
 }
 
@@ -249,6 +270,7 @@ fn rounded(value: f32) -> f64 {
 #[cfg(test)]
 mod tests {
   use super::*;
+  use crate::Sound;
   use crate::{Config, KeyPress, Keymap, parse_binding};
 
   const HAND_WRITTEN: &str =
@@ -492,6 +514,24 @@ mod tests {
     let off = set_graph_view(HAND_WRITTEN, false).expect("valid");
     assert!(!Config::parse(&off).expect("valid").graph_view);
     assert_eq!(set_graph_view(&off, true).expect("valid"), HAND_WRITTEN);
+  }
+
+  #[test]
+  fn set_notifications_writes_and_removes_the_table() {
+    let quiet = Notifications {
+      done: false,
+      ..Notifications::default()
+    };
+    let out = set_notifications(HAND_WRITTEN, &quiet).expect("valid");
+    assert_eq!(Config::parse(&out).expect("valid").notifications, quiet);
+    assert!(out.contains("# my settings"));
+    for sound in Sound::ALL {
+      let on = Notifications { sound, ..quiet };
+      let out = set_notifications(HAND_WRITTEN, &on).expect("valid");
+      assert_eq!(Config::parse(&out).expect("valid").notifications, on);
+    }
+    let back = set_notifications(&out, &Notifications::default()).expect("valid");
+    assert_eq!(back, HAND_WRITTEN);
   }
 
   #[test]

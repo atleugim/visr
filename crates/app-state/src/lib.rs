@@ -2,6 +2,7 @@
 
 pub mod graph;
 pub mod layout;
+pub mod notices;
 pub mod sidebar;
 
 use hc_proto::types::{Change, Event, StatusState, SubscribeResult, Terminal, TerminalState};
@@ -26,11 +27,22 @@ impl Terminals {
     }
   }
 
-  /// After a `missed` notice: the fresh snapshot replaces everything.
-  pub fn reset(&mut self, snapshot: SubscribeResult) {
+  /// After a `missed` notice or a lost connection: the fresh snapshot replaces everything. Returns
+  /// the terminals whose indicator changed unseen meanwhile, with the one each had.
+  pub fn reset(&mut self, snapshot: SubscribeResult) -> Vec<(String, Indicator)> {
     self.seq = snapshot.seq;
-    self.terminals = snapshot.terminals;
+    let before = std::mem::replace(&mut self.terminals, snapshot.terminals);
     self.closing.clear();
+    before
+      .into_iter()
+      .map(|terminal| (indicator(&terminal), terminal.address))
+      .filter(|(before, address)| {
+        self
+          .get(address)
+          .is_some_and(|now| indicator(now) != *before)
+      })
+      .map(|(before, address)| (address, before))
+      .collect()
   }
 
   /// Marks a terminal as closed by the user: the sidebar stops listing it on its own, and
@@ -328,6 +340,41 @@ mod tests {
       Indicator::Finished
     );
     assert_eq!(urgent(&[]), Indicator::Quiet);
+  }
+
+  #[test]
+  fn a_fresh_snapshot_says_what_the_changed_terminals_were() {
+    use hc_proto::types::Status;
+    let dotted = |states: &[(&str, StatusState)]| {
+      let addresses: Vec<&str> = states.iter().map(|(address, _)| *address).collect();
+      let mut terminals = crate::layout::testing::core(&addresses);
+      for (terminal, (_, state)) in terminals.terminals.iter_mut().zip(states) {
+        terminal.status = Some(Status {
+          state: *state,
+          app: String::new(),
+          title: String::new(),
+          msg: String::new(),
+          progress: None,
+        });
+      }
+      terminals
+    };
+    let mut terminals = dotted(&[
+      ("t1", StatusState::Working),
+      ("t2", StatusState::Working),
+      ("gone", StatusState::Working),
+    ]);
+    let after = dotted(&[
+      ("t1", StatusState::Blocked),
+      ("t2", StatusState::Working),
+      ("new", StatusState::Blocked),
+    ]);
+    let changed = terminals.reset(SubscribeResult {
+      seq: 9,
+      channel: None,
+      terminals: after.terminals,
+    });
+    assert_eq!(changed, vec![("t1".to_string(), Indicator::Working)]);
   }
 
   #[test]

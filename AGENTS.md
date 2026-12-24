@@ -223,6 +223,7 @@ What there is, and when to use it:
 | A count, or a state shown by color         | `badge::badge`, `badge::dot`                     |
 | A session's status as an icon              | `status::status_icon`                            |
 | A node of a graph                          | `node_card::node_card`                           |
+| News of a session, over the window         | `notice_card::notice_card`                       |
 | Text outside a control                     | `text::{title, heading, body, group_label, note, warning, caption}` |
 | A place with nothing in it                 | `text::empty_state`                              |
 | Where a size can be dragged                | `resize_line::resize_line`                       |

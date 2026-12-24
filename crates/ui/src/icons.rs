@@ -41,6 +41,7 @@ solar_icons! {
   ICON_GRAPH => "workflow",
   ICON_IDLE => "pause-circle",
   ICON_KEYBOARD => "keyboard",
+  ICON_NOTIFICATIONS => "bell",
   ICON_REMOVE => "minus",
   ICON_RESTORE => "quit-full-screen",
   ICON_SELECT => "chevrons-up-down",
