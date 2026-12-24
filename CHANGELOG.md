@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-24
+
 ### Added
 
 - Visr tells you when a session needs you or is done, with a card in the window or a system notification when you are in another app; click it to open that session
@@ -157,7 +159,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Reload the theme with a shortcut, so edits to its file show without a restart
 - Your own themes in the `themes` folder next to `config.toml`
 
-[Unreleased]: https://github.com/atleugim/visr/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/atleugim/visr/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/atleugim/visr/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/atleugim/visr/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/atleugim/visr/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/atleugim/visr/compare/v0.1.1...v0.2.0
