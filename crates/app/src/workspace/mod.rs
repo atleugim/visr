@@ -103,6 +103,7 @@ use crate::connection::{Connection, LAYOUT_DOC, missed_snapshot, subscribe};
 use crate::editors::{self, Editor};
 use crate::input;
 use crate::notice;
+use crate::opening::Opening;
 use crate::system_appearance;
 use crate::terminal_view::{FilesDropped, Output, PaneFocused, TerminalColors, TerminalView, hsla};
 use crate::wallpaper;
@@ -354,7 +355,7 @@ pub(crate) struct Workspace {
 impl Workspace {
   pub(crate) fn new(
     connection: Connection,
-    initial: Option<String>,
+    opening: Opening,
     config: Config,
     config_error: Option<String>,
     theme_notice: Option<SharedString>,
@@ -433,6 +434,7 @@ impl Workspace {
       }
     });
     Self::open_from_system_notices(window_handle, cx);
+    let folders = Self::open_folders(opening.folders, window, cx);
 
     let appearance = cx.observe_window_appearance(window, |workspace, window, cx| {
       workspace.reload_theme(window, cx);
@@ -451,7 +453,7 @@ impl Workspace {
     {
       layout.new_tab(first);
     }
-    if let Some(address) = &initial {
+    if let Some(address) = &opening.terminal {
       layout.show(address);
     }
 
@@ -540,7 +542,7 @@ impl Workspace {
       known_rows: None,
       row_motion: HashMap::new(),
       folder_motion: HashMap::new(),
-      _tasks: vec![events],
+      _tasks: vec![events, folders],
     };
     workspace.remove_clean_exits();
     workspace.changed(window, cx);

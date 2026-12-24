@@ -7,6 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Drop a folder on the app icon to open a terminal in it; on macOS, also with Open With in Finder
+
 ## [0.4.1] - 2026-12-24
 
 ### Added

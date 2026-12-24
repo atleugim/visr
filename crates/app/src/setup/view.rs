@@ -23,6 +23,7 @@ use ui::tokens::TEXT_BASE;
 use super::install::{self, Cancel, Event};
 use super::manifest::{self, MANUAL_URL, Manifest, Plan, Refusal};
 use crate::connection::Connection;
+use crate::opening::Opening;
 use crate::startup::{MESSAGE_WIDTH, startup_message};
 use crate::workspace::Workspace;
 use crate::{install_theme, system_appearance};
@@ -55,7 +56,7 @@ pub(crate) fn reason(error: &Error) -> Option<Reason> {
 
 /// What the workspace needs once it opens, kept until then.
 pub(crate) struct Launch {
-  pub(crate) initial: Option<String>,
+  pub(crate) opening: Opening,
   pub(crate) config: Config,
   pub(crate) config_error: Option<String>,
   pub(crate) theme_notice: Option<SharedString>,
@@ -474,7 +475,7 @@ impl Setup {
     window.replace_root(cx, |window, cx| {
       let mut workspace = Workspace::new(
         connection,
-        launch.initial,
+        launch.opening,
         launch.config,
         launch.config_error,
         launch.theme_notice,
