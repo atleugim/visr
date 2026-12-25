@@ -1,7 +1,8 @@
 //! Solar Linear icons for Visr's controls, bundled as SVGs so drawing never needs disk I/O.
 
 use gpui::{
-  AnyElement, Axis, Div, Hsla, IntoElement, SharedString, Svg, div, img, prelude::*, px, svg,
+  AnyElement, Axis, Div, Hsla, IntoElement, SharedString, Svg, Transformation, div, img,
+  prelude::*, px, size, svg,
 };
 
 use crate::colors::Colors;
@@ -83,13 +84,16 @@ impl IconSize {
 
 /// Draws a Solar icon in the shared icon box, tinted for the control's state.
 pub fn icon(path: impl Into<SharedString>, color: Hsla, size: IconSize) -> Div {
+  icon_box().child(small_icon(path, color, size))
+}
+
+fn icon_box() -> Div {
   div()
     .size(px(ICON_BOX))
     .flex_none()
     .flex()
     .items_center()
     .justify_center()
-    .child(small_icon(path, color, size))
 }
 
 /// Draws a Solar icon in a smaller spot, such as a sidebar tile or a tree chevron.
@@ -126,6 +130,13 @@ pub fn split_icon(axis: Axis, color: Hsla) -> AnyElement {
     Axis::Vertical => ICON_SPLIT_VERTICAL,
   };
   icon(path, color, IconSize::Small).into_any_element()
+}
+
+/// The panel on the window's right: the sidebar's icon, mirrored.
+pub fn panel_icon(color: Hsla) -> AnyElement {
+  let mirrored = small_icon(ICON_SIDEBAR, color, IconSize::Small)
+    .with_transformation(Transformation::scale(size(-1.0, 1.0)));
+  icon_box().child(mirrored).into_any_element()
 }
 
 /// The colors of a shell's icon.

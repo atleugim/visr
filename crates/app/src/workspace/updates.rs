@@ -11,7 +11,7 @@ use ui::link::Link;
 use ui::row::setting_row;
 
 use super::appearance_view::{Row, section_title, setting_note, setting_warning, text_button};
-use super::settings::Settings;
+use super::settings::{Section, Settings, open_settings_on};
 use super::*;
 use crate::about::{REPOSITORY_URL, VERSION};
 use crate::setup::install::{self, Cancel, Event};
@@ -117,8 +117,22 @@ pub(super) fn update_dot(colors: Colors) -> Div {
 }
 
 impl Workspace {
+  /// Opens Settings for a click on it in this window: on Updates while one is waiting, which is what
+  /// the dot beside it is about.
+  pub(super) fn open_settings_for_dot(&self, cx: &mut App) {
+    let waiting = self.core_update().is_some();
+    // Deferred: a window can't be opened or brought forward while this one is being updated.
+    cx.defer(move |cx| {
+      if waiting {
+        open_settings_on(Section::Updates, cx);
+      } else {
+        open_settings(cx);
+      }
+    });
+  }
+
   /// Looks once, in the background, for a herdr-core newer than the one connected, so Settings
-  /// and the toolbar can say so. A failed look stays quiet: Settings can look again by hand.
+  /// and the sidebar can say so. A failed look stays quiet: Settings can look again by hand.
   pub(super) fn check_core_update(&mut self, cx: &mut Context<Self>) {
     self._core_check = Some(cx.spawn(async move |this, cx| {
       let plan = cx

@@ -31,7 +31,7 @@ workspace, edition 2024, resolver 3. Targets macOS and Windows; CI and releases 
 
 ```
 crates/
-  app/        binary `visr`: window, workspace (sidebar, panes, toolbar, panels), setup, startup
+  app/        binary `visr`: window, workspace (sidebar, panes, panels), setup, startup
   ui/         the design system: tokens, typography, icons, buttons, menus, text input, motion
   theme/      the theme file format: parsing, validation, fallback, and the built-in themes
   app-state/  what the app knows about the core's terminals, and the tabs-and-splits layout model

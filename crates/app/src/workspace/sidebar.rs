@@ -5,6 +5,7 @@ use ui::text_field::field_frame;
 use ui::tokens::{ControlSize, SIDEBAR_ACTION_SIZE};
 
 use super::keys_view::action_label;
+use super::updates::update_dot;
 use super::*;
 
 /// The name a folder starts with, until its rename ends.
@@ -862,6 +863,25 @@ impl Workspace {
           .children(lines)
           .child(tail),
       )
+      .child(self.settings_row(cx))
+  }
+
+  /// Opens Settings, from the foot of the sidebar. A dot says an update of herdr-core is waiting
+  /// there.
+  fn settings_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    let colors = self.colors(cx);
+    list_row("sidebar-settings", RowSize::Regular, false, colors)
+      .flex_none()
+      .mx_2()
+      // Ends where the panes do.
+      .my(px(WINDOW_GAP))
+      .text_color(colors.text_muted)
+      .child(icon(ICON_SETTINGS, colors.text_muted, IconSize::Small))
+      .child(div().flex_1().child("Settings"))
+      .when(self.core_update().is_some(), |row| {
+        row.child(update_dot(colors))
+      })
+      .on_click(cx.listener(|workspace, _, _, cx| workspace.open_settings_for_dot(cx)))
   }
 
   /// A tab's or a loose terminal's row and its animated height; `None` for a loose terminal

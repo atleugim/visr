@@ -50,8 +50,8 @@ files in `themes/`. After editing a theme file, press the `reload_theme` shortcu
 ### The Appearance settings
 
 The Appearance section of the Settings window (the `open_settings` shortcut, `cmd-,` on macOS and
-`ctrl-shift-,` elsewhere, also in the app menu on macOS and in the toolbar's menu) changes all of
-this without editing a file. Settings opens in a window of its own that stays above Visr's
+`ctrl-shift-,` elsewhere, also in the app menu on macOS and at the foot of the sidebar) changes all
+of this without editing a file. Settings opens in a window of its own that stays above Visr's
 window, and the terminals show each change while it stays open. It lists
 every theme it finds and a Custom for each appearance, and sets the wallpaper: it copies the image you
 choose into `wallpapers/` next to `config.toml`, with dim. On macOS a HEIC photo is copied as a
@@ -185,7 +185,7 @@ The image is drawn only behind the terminals, cropped to cover the whole area of
 split, each pane shows the part of the image behind it, so together they show one picture, with
 `dim` drawn over it. The gaps between panes keep the theme's colors. Each terminal's background is
 drawn over the image at most 72% opaque, so the image shows through. In a see-through window it is
-drawn as opaque as `[window]`'s `opacity` instead. The sidebar, side panel, toolbar, menus and other
+drawn as opaque as `[window]`'s `opacity` instead. The sidebar, side panel, menus and other
 popups keep their theme colors, exactly as without a wallpaper. Text colors are not changed, so
 choose `dim` for the contrast you need.
 
@@ -217,7 +217,7 @@ blur = true
 - On macOS the blur has a fixed radius of 50 points and keeps the theme's colors, through a private
   macOS call that other terminals use too; a later macOS could stop honoring it. Windows uses the
   system's blur.
-- The toolbar's and the sidebar's menus are see-through too, a little less than the sidebar so they
+- The panes' and the sidebar's menus are see-through too, a little less than the sidebar so they
   stay readable over text. The Settings and About windows stay opaque.
 - A zoomed pane is as see-through as the others: the panes under it fade out while it is zoomed.
 - The Window section of Appearance in Settings sets both, as the Opacity slider and the Blur

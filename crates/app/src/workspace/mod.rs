@@ -71,6 +71,7 @@ mod font_view;
 mod graph;
 mod keys_view;
 mod models;
+mod more_menu;
 mod notices;
 mod notifications_view;
 mod overlay_focus;
@@ -83,7 +84,6 @@ mod session;
 mod settings;
 mod sidebar;
 mod sidebar_menu;
-mod toolbar;
 mod updates;
 
 use appearance_write::Pending;
@@ -91,12 +91,12 @@ use changes::GitView;
 use config_watch::ConfigWatch;
 use drag::{DraggedLine, DropEdge, drag_preview, drop_marker, drop_outline};
 use graph::{GraphEffect, graph_effect};
+use more_menu::MoreMenu;
 use notices::NoticeCardState;
 use panel::{OutputLook, PANEL_WIDTH, Panel, PanelSwitch, TreeState};
 use resize::{Edge, EdgeDrag};
 pub(crate) use settings::open_settings;
 use sidebar::sidebar_keys;
-use toolbar::{TOOLBAR_HEIGHT, ToolbarMenu};
 
 use crate::SIDEBAR_WIDTH;
 use crate::connection::{Connection, LAYOUT_DOC, missed_snapshot, subscribe};
@@ -193,7 +193,7 @@ struct Pane {
   _output: Subscription,
 }
 
-/// The window's content: sidebar, tabs and panes, toolbar and side panel.
+/// The window's content: sidebar, tabs and panes, and side panel.
 pub(crate) struct Workspace {
   client: Arc<Client>,
   terminals: Terminals,
@@ -253,9 +253,9 @@ pub(crate) struct Workspace {
   latest_core: Option<crate::setup::manifest::Plan>,
   _core_check: Option<Task<()>>,
   menu: Option<SidebarMenu>,
-  toolbar_menu: Option<ToolbarMenu>,
-  /// Where the toolbar's menu button was laid out, for the menu to open from.
-  more_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
+  more_menu: Option<MoreMenu>,
+  /// Where the More button of each pane's header was last drawn, for its menu to open from.
+  more_bounds: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
   /// Where the active tab's row was last drawn, for its menu to open there. Empty while the row is
   /// out of sight.
   active_row_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
@@ -273,7 +273,7 @@ pub(crate) struct Workspace {
   sidebar_drawn: f32,
   panel_drawn: f32,
   edge_drag: Option<EdgeDrag>,
-  /// Views of the panel trading places, when the toolbar picks the other one.
+  /// Views of the panel trading places, when a tab picks the other one.
   panel_switch: Option<PanelSwitch>,
   git: Option<GitView>,
   files: TreeState,
@@ -490,12 +490,12 @@ impl Workspace {
       latest_core: None,
       _core_check: None,
       menu: None,
-      toolbar_menu: None,
+      more_menu: None,
       more_bounds: Rc::default(),
       active_row_bounds: Rc::default(),
       tab_menu_wanted: false,
       panel: None,
-      shown_panel: Panel::Changes,
+      shown_panel: Panel::Files,
       panel_motion: Tween::settled(0.0),
       sidebar_width: SIDEBAR_WIDTH,
       panel_width: PANEL_WIDTH,

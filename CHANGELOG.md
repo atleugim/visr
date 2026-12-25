@@ -15,6 +15,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - In a see-through window, the sidebar's color goes around the terminals too, so they look like cards
   over a single surface
+- The terminals reach down to the same margin on every side: the bar under them is gone. Settings is
+  at the foot of the sidebar, Files and Changes are tabs of the side panel, and each pane's header has
+  the button that shows the panel and the three dots menu
 
 ### Fixed
 

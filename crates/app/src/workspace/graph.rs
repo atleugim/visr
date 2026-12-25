@@ -94,6 +94,8 @@ pub(super) fn graph_effect(action: Action) -> GraphEffect {
     | Action::SplitRight
     | Action::SplitDown
     | Action::ZoomPane
+    // Its button is in the header of a pane.
+    | Action::OpenMoreMenu
     | Action::FocusNext
     | Action::FocusPrev
     | Action::SelectTab(_)
@@ -111,7 +113,6 @@ pub(super) fn graph_effect(action: Action) -> GraphEffect {
     | Action::ToggleGraph
     | Action::ToggleFiles
     | Action::ToggleChanges
-    | Action::OpenMoreMenu
     | Action::OpenTabMenu
     // It closes the graph itself, and only when there is a session to open.
     | Action::OpenNotification
@@ -602,6 +603,14 @@ impl Workspace {
             workspace.changed(window, cx);
           }))
       });
+    let panel = self
+      .panel_toggle("graph-panel", open, cx)
+      .when(open, |button| {
+        button.on_click(cx.listener(|workspace, _, _, cx| {
+          cx.stop_propagation();
+          workspace.toggle_panel(workspace.shown_panel, cx);
+        }))
+      });
     let zoom_button = |id: &'static str, icon_path, hint, factor: Option<f32>| {
       icon_button_with_style(id, button_style, colors)
         .child(icon(icon_path, colors.text_muted, IconSize::Small))
@@ -652,6 +661,7 @@ impl Workspace {
       })
       .child(div().flex_1().min_w_0().truncate().child(title))
       .children(zoom_controls)
+      .child(panel)
       .child(close);
     let body = match &view.shown {
       None => empty_state("Open a terminal to see its graph.", colors).into_any_element(),
@@ -812,6 +822,7 @@ mod tests {
       Action::SplitRight,
       Action::SplitDown,
       Action::ZoomPane,
+      Action::OpenMoreMenu,
       Action::FocusNext,
       Action::FocusPrev,
       Action::SelectTab(0),
@@ -838,7 +849,6 @@ mod tests {
       Action::ToggleGraph,
       Action::ToggleFiles,
       Action::ToggleChanges,
-      Action::OpenMoreMenu,
       Action::OpenTabMenu,
       Action::OpenNotification,
       Action::FocusNotifications,

@@ -5,7 +5,7 @@ use std::path::Path;
 use config::FontConfig;
 use hc_client::chan::Receiver;
 
-use super::toolbar::terminal_dir;
+use super::more_menu::terminal_dir;
 use super::*;
 
 impl Workspace {
@@ -17,7 +17,7 @@ impl Workspace {
     cx: &mut Context<Self>,
   ) {
     if self.open_tab(Vec::new(), cwd, cx) {
-      // The toolbar's new tab comes this way: it would open hidden behind the graph.
+      // The More menu's new tab comes this way: it would open hidden behind the graph.
       self.close_graph();
       self.changed(window, cx);
     }
@@ -207,7 +207,7 @@ impl Workspace {
         return;
       }
       Action::OpenMoreMenu => {
-        self.toggle_toolbar_menu(window, cx);
+        self.toggle_more_menu(window, cx);
         return;
       }
       Action::OpenTabMenu => {

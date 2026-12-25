@@ -182,6 +182,29 @@ impl Workspace {
       .into_any_element()
   }
 
+  /// Makes the pane showing `address` the active one.
+  pub(super) fn focus_pane(&mut self, address: &str, window: &mut Window, cx: &mut Context<Self>) {
+    self.layout.focus(address);
+    self.changed(window, cx);
+  }
+
+  /// Shows or hides the side panel for the terminal at `address`. From another pane than the active
+  /// one, an open panel stays and turns to that pane's terminal.
+  fn panel_button(&self, address: &str, cx: &mut Context<Self>) -> AnyElement {
+    let target = address.to_string();
+    self
+      .panel_toggle(SharedString::from(format!("panel-{address}")), true, cx)
+      .on_click(cx.listener(move |workspace, _, window, cx| {
+        cx.stop_propagation();
+        let was_active = workspace.layout.focused() == Some(target.as_str());
+        workspace.focus_pane(&target, window, cx);
+        if was_active || workspace.panel.is_none() {
+          workspace.toggle_panel(workspace.shown_panel, cx);
+        }
+      }))
+      .into_any_element()
+  }
+
   /// Measures where a pane sits, for a zoom to grow from it.
   pub(super) fn measure_pane(&self, address: &str) -> impl IntoElement {
     let store = Rc::clone(&self.pane_bounds);
@@ -238,10 +261,16 @@ impl Workspace {
         cx,
       )
     });
-    // The focused pane shows its buttons; the others show them on hover.
+    // The focused pane shows its buttons; the others show them on hover. They are laid out from the
+    // right, and in a pane too narrow for all, the ones that split it wrap out of sight first.
     let buttons = div()
+      .h(px(TITLEBAR_BUTTON))
+      .min_w_0()
       .flex()
+      .flex_row_reverse()
+      .flex_wrap()
       .gap_1()
+      .overflow_hidden()
       .when(!is_focused, |buttons| {
         buttons
           .opacity(0.0)
@@ -249,21 +278,23 @@ impl Workspace {
       })
       .child(self.pane_button(
         address,
-        Action::SplitRight,
-        split_icon(gpui::Axis::Horizontal, dim),
+        Action::ClosePane,
+        icon(ICON_CLOSE, dim, IconSize::Small).into_any_element(),
         cx,
       ))
+      .children(zoom_button)
+      .child(self.more_button(address, cx))
+      .child(self.panel_button(address, cx))
       .child(self.pane_button(
         address,
         Action::SplitDown,
         split_icon(gpui::Axis::Vertical, dim),
         cx,
       ))
-      .children(zoom_button)
       .child(self.pane_button(
         address,
-        Action::ClosePane,
-        icon(ICON_CLOSE, dim, IconSize::Small).into_any_element(),
+        Action::SplitRight,
+        split_icon(gpui::Axis::Horizontal, dim),
         cx,
       ));
     let focused = address.to_string();
@@ -280,8 +311,7 @@ impl Workspace {
           if top {
             on_titlebar_mouse_down(event, window, cx);
           }
-          workspace.layout.focus(&focused);
-          workspace.changed(window, cx);
+          workspace.focus_pane(&focused, window, cx);
         }),
       );
     let background = hsla(palette.background);

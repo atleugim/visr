@@ -106,11 +106,11 @@ impl Render for Workspace {
       self.menu = None;
     }
     if self
-      .toolbar_menu
+      .more_menu
       .as_ref()
       .is_some_and(|menu| is_closed(&menu.shown, now))
     {
-      self.toolbar_menu = None;
+      self.more_menu = None;
     }
     let fading = !self.entrance.done(now)
       || self.panel_switch.is_some()
@@ -118,7 +118,7 @@ impl Render for Workspace {
       || self.folder_motion.values().any(|tween| !tween.done(now))
       || self.menu.as_ref().is_some_and(|menu| !menu.shown.done(now))
       || self
-        .toolbar_menu
+        .more_menu
         .as_ref()
         .is_some_and(|menu| !menu.shown.done(now))
       || self
@@ -241,11 +241,7 @@ impl Render for Workspace {
       .children(theme_notice)
       .children(wallpaper_notice)
       .children(appearance_notice)
-      .children(drop_notice)
-      // The toolbar is drawn over the window's corner; this keeps its room.
-      .when(self.layout.focused().is_some(), |main| {
-        main.child(div().h(px(TOOLBAR_HEIGHT)).flex_none())
-      });
+      .children(drop_notice);
     div()
       .when_some(crate::ui_font(cx), |root, family| root.font_family(family))
       .track_focus(&self.focus_handle)
@@ -298,8 +294,7 @@ impl Render for Workspace {
             .right(px(self.panel_drawn * panel_shown + 2.0)),
         )
       })
-      .children(self.render_toolbar(cx))
-      .children(self.render_toolbar_menu(now, cx))
+      .children(self.render_more_menu(now, cx))
       .children(self.render_notices(now, window, cx))
       // The one sidebar toggle: fixed in the corner and over everything but the menus, which are
       // deferred, so it never moves with the sidebar nor shows twice.
