@@ -11,6 +11,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Drop a folder on the app icon to open a terminal in it; on macOS, also with Open With in Finder
 
+### Changed
+
+- In a see-through window, the sidebar's color goes around the terminals too, so they look like cards
+  over a single surface
+
 ### Fixed
 
 - Files and folders dropped on a terminal are no longer ignored when you were just typing

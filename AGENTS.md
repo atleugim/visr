@@ -231,6 +231,7 @@ What there is, and when to use it:
 | A setting with its control                 | `row::setting_row`                               |
 | A group of settings on a page              | `card::card_row`, one for each row               |
 | A pane's frame and the bar along its top   | `card::pane_frame`, `pane_header`, `lifted_pane` |
+| What surrounds the panes in a see-through window | `card::window_frame`                  |
 | An error, or a program's output            | `card::banner`, `card::log_box`                  |
 | A menu                                     | `menu::menu_panel` with `menu_item`, in a `popup` |
 

@@ -34,7 +34,7 @@ use hc_proto::types::{
 };
 use ui::badge::{BadgeTone, badge, dot};
 use ui::button::{ghost_button, icon_button};
-use ui::card::{banner, lifted_pane, pane_frame, pane_header};
+use ui::card::{banner, lifted_pane, pane_frame, pane_header, window_frame};
 use ui::colors::{Colors, chrome_opacity, dim_overlay, glass, layer_opacity};
 use ui::icons::{
   ICON_ADD, ICON_CLOSE, ICON_CODE, ICON_ELLIPSIS, ICON_EXPAND, ICON_FOLDER, ICON_FOLDER_OPENED,
@@ -52,10 +52,10 @@ use ui::text::{caption, empty_state, group_label, note};
 use ui::text_field::{FieldEvent, TextField, TextFieldColors};
 use ui::tokens::{
   DIVIDER_WIDTH, DROP_MARKER_HEIGHT, GLASS_ALPHA, HEADER_PADDING, ICON_BOX, LINE_GAP,
-  MENU_MAX_WIDTH, MENU_MIN_WIDTH, MENU_WINDOW_MARGIN, PANE_CHROME_HEIGHT, PANE_CHROME_WIDTH,
-  PANE_EDGE, PANE_HEADER_HEIGHT, PANE_INNER_RADIUS, PANE_PADDING_BOTTOM, PANE_PADDING_LEFT,
-  RADIUS_LG, ROW_HEIGHT, ROW_INSET, TEXT_SM, TEXT_XS, TITLEBAR_BUTTON, TITLEBAR_HEIGHT,
-  TITLEBAR_NUDGE, TOGGLE_GAP, TOGGLE_LEFT, TOGGLE_TOP, WINDOW_GAP,
+  MENU_MAX_WIDTH, MENU_MIN_WIDTH, MENU_WINDOW_MARGIN, PANE_BORDER_WIDTH, PANE_CHROME_HEIGHT,
+  PANE_CHROME_WIDTH, PANE_EDGE, PANE_HEADER_HEIGHT, PANE_INNER_RADIUS, PANE_PADDING_BOTTOM,
+  PANE_PADDING_LEFT, RADIUS_LG, ROW_HEIGHT, ROW_INSET, TEXT_SM, TEXT_XS, TITLEBAR_BUTTON,
+  TITLEBAR_HEIGHT, TITLEBAR_NUDGE, TOGGLE_GAP, TOGGLE_LEFT, TOGGLE_TOP, WINDOW_GAP,
 };
 use ui::tooltip::tooltip;
 
