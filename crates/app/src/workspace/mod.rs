@@ -254,7 +254,8 @@ pub(crate) struct Workspace {
   _core_check: Option<Task<()>>,
   menu: Option<SidebarMenu>,
   more_menu: Option<MoreMenu>,
-  /// Where the More button of each pane's header was last drawn, for its menu to open from.
+  /// Where the More button of each pane's header was last drawn, for its menu to open from. Empty
+  /// while the graph covers the panes.
   more_bounds: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
   /// Where the active tab's row was last drawn, for its menu to open there. Empty while the row is
   /// out of sight.

@@ -9,11 +9,12 @@ use super::*;
 /// The gap between the button and its menu.
 const MENU_GAP: f32 = 8.0;
 
-/// The menu, open at `position` for the folder the terminal was in when it opened.
+/// The menu, for the folder the terminal was in when it opened.
 pub(super) struct MoreMenu {
   /// The terminal whose header it opened from.
   address: String,
-  position: Point<Pixels>,
+  /// Where it hangs from: its button's bottom right. `None` until the button is drawn.
+  position: Option<Point<Pixels>>,
   folder: Option<String>,
   /// How far open it is; heading for 0, it is closing.
   pub(super) shown: Tween,
@@ -55,6 +56,18 @@ impl Workspace {
     }
   }
 
+  /// Starts closing the menu when the pane it opened from is no longer the active one, as when its
+  /// terminal ends: what it offers is for that terminal's folder.
+  pub(super) fn retire_more_menu(&mut self) {
+    let retired = self
+      .more_menu
+      .as_ref()
+      .is_some_and(|menu| self.layout.focused() != Some(menu.address.as_str()));
+    if retired {
+      self.close_more_menu();
+    }
+  }
+
   /// Opens the active terminal's menu under its button, their right edges in line, or closes it
   /// when it is already open. Without a terminal there is no button, and so no menu.
   pub(super) fn toggle_more_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -70,19 +83,39 @@ impl Workspace {
       cx.notify();
       return;
     }
-    let Some(button) = self.more_bounds.borrow().get(&address).copied() else {
-      return;
-    };
-    let position = point(button.right(), button.bottom() + px(MENU_GAP));
     self.close_menu();
     window.focus(&self.menu_focus, cx);
     self.more_menu = Some(MoreMenu {
       address,
-      position,
+      position: None,
       folder: self.working_dir(),
       shown: Tween::new(0.0, 1.0, Instant::now(), motion::duration()),
     });
     cx.notify();
+  }
+
+  /// Puts a menu that was just asked for under its button. When the graph covered the panes, the
+  /// button is not drawn yet, or is still moving to its place: then it waits for the next frame.
+  pub(super) fn place_more_menu(&mut self, now: Instant, window: &Window) {
+    // Opened over a menu still waiting, the graph would keep its button from ever being drawn.
+    if self.graph_open() {
+      self.close_more_menu();
+    }
+    let Some(menu) = self
+      .more_menu
+      .as_mut()
+      .filter(|menu| menu.position.is_none() && menu.shown.target() > 0.0)
+    else {
+      return;
+    };
+    let moving = !self.panel_motion.done(now) || !self.sidebar.done(now);
+    let button = self.more_bounds.borrow().get(&menu.address).copied();
+    let Some(button) = button.filter(|_| !moving) else {
+      window.request_animation_frame();
+      return;
+    };
+    menu.position = Some(point(button.right(), button.bottom() + px(MENU_GAP)));
+    menu.shown = Tween::new(0.0, 1.0, now, motion::duration());
   }
 
   /// The button in a pane's header that opens the menu for its terminal.
@@ -111,7 +144,8 @@ impl Workspace {
     cx: &mut Context<Self>,
   ) -> Option<impl IntoElement> {
     let menu = self.more_menu.as_ref()?;
-    let button = self.more_bounds.borrow().get(&menu.address).copied();
+    let position = menu.position?;
+    let address = menu.address.clone();
     let folder = menu.folder.clone();
     let has_folder = folder.is_some();
     let editor = self.editors.first().cloned();
@@ -129,7 +163,11 @@ impl Workspace {
       // A press on the button itself is the button's: it closes the menu with its own click.
       .on_mouse_down_out(
         cx.listener(move |workspace, event: &MouseDownEvent, _, cx| {
-          let on_button = button.is_some_and(|button| button.contains(&event.position));
+          let on_button = workspace
+            .more_bounds
+            .borrow()
+            .get(&address)
+            .is_some_and(|button| button.contains(&event.position));
           if !on_button {
             workspace.close_more_menu();
             cx.notify();
@@ -209,7 +247,7 @@ impl Workspace {
       });
     Some(deferred(
       anchored()
-        .position(menu.position)
+        .position(position)
         .anchor(Anchor::TopRight)
         .snap_to_window()
         .child(popup(

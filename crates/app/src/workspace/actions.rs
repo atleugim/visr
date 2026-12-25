@@ -162,7 +162,9 @@ impl Workspace {
         }
         GraphEffect::CloseGraphFirst => {
           self.close_graph();
-          // Not every action below ends in `changed`, and the terminal takes the keyboard back.
+          // Not every action below ends in `changed`: the window redraws without the graph, and the
+          // terminal takes the keyboard back.
+          cx.notify();
           self.sync_panes(window, cx);
         }
         GraphEffect::Ignored => return,

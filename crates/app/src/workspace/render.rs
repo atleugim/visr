@@ -80,8 +80,10 @@ impl Render for Workspace {
       }
     }
     self.open_wanted_tab_menu(now, window, cx);
+    self.place_more_menu(now, window);
     self.settle_focus(window, cx);
     self.active_row_bounds.take();
+    self.more_bounds.borrow_mut().clear();
     let items = self.sidebar_items();
     self.track_motion(&items, now);
     let zooming = self.zoom.as_ref().is_some_and(|zoom| !zoom.tween.done(now));
