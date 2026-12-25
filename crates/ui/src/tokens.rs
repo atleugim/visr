@@ -6,13 +6,13 @@ pub const TITLEBAR_HEIGHT: f32 = 40.0;
 pub const ROW_HEIGHT: f32 = 34.0;
 /// The height of a row in the side panel.
 pub const COMPACT_ROW_HEIGHT: f32 = 24.0;
-/// The box a sidebar row's or the toolbar's icon is centered in.
+/// The box a sidebar row's or a header button's icon is centered in.
 pub const ICON_BOX: f32 = 18.0;
 /// The drawn size of a sidebar row's action button.
 pub const SIDEBAR_ACTION_SIZE: f32 = 20.0;
 /// Room the macOS traffic lights take at the window's top left.
 const TRAFFIC_LIGHTS_WIDTH: f32 = 72.0;
-/// The buttons of the title bar, a pane's header and the toolbar are this tall.
+/// The buttons of the title bar and of a pane's header are this tall.
 pub const TITLEBAR_BUTTON: f32 = CONTROL_HEIGHT_SMALL;
 /// The gap between the window's edges and the panes, the same on every side and in every state.
 pub const WINDOW_GAP: f32 = 8.0;

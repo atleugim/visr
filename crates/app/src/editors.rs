@@ -1,9 +1,9 @@
-//! Code editors found on this machine, and what opens a folder: the toolbar's "Open with".
+//! Code editors found on this machine, and what opens a folder: the More menu's "Open with".
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// What to look for, in the order the toolbar prefers: the first one found is offered.
+/// What to look for, in the order the menu prefers: the first one found is offered.
 struct Candidate {
   name: &'static str,
   /// The commands it may install on the PATH: Zed is `zeditor` on some Linux distributions.

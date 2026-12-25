@@ -8,7 +8,7 @@ use ui::icons::{ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT};
 
 use crate::tree;
 
-use super::panel::{panel_frame, panel_note};
+use super::panel::{PanelView, panel_note};
 use super::*;
 
 const INDENT: f32 = 14.0;
@@ -110,7 +110,7 @@ impl Workspace {
       .into_any_element()
   }
 
-  pub(super) fn render_files(&self, cx: &mut Context<Self>) -> impl IntoElement {
+  pub(super) fn render_files(&self, cx: &mut Context<Self>) -> PanelView {
     let colors = Colors::active(cx);
     let folder = self
       .files
@@ -146,6 +146,10 @@ impl Workspace {
       // Nothing to show until the first listing comes back.
       div().into_any_element()
     };
-    panel_frame("Files", None, folder, body, colors)
+    PanelView {
+      count: None,
+      about: folder,
+      body,
+    }
   }
 }

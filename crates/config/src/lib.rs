@@ -731,7 +731,7 @@ pub enum Action {
   ToggleFiles,
   /// Shows the side panel with the terminal's git changes, or hides it.
   ToggleChanges,
-  /// Opens the toolbar's menu.
+  /// Opens the menu in the header of the active pane.
   OpenMoreMenu,
   /// Opens the menu of the active tab's row in the sidebar.
   OpenTabMenu,

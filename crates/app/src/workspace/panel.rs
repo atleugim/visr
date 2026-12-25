@@ -1,5 +1,5 @@
 //! The panel on the window's right: the files of where the active terminal is, or what git sees
-//! changed there. One at a time; the toolbar picks. It is looked up when something may have
+//! changed there. One at a time, picked by the tabs along its top. It is looked up when something may have
 //! changed, not on a timer: see `refresh_panel`. What the active terminal prints is one of the
 //! signs, thinned out by `note_output`.
 
@@ -9,8 +9,10 @@ use std::path::PathBuf;
 use crate::git;
 use crate::tree;
 use ui::badge::badge;
+use ui::button::{IconButtonStyle, icon_button_with_style};
+use ui::icons::panel_icon;
 
-use super::toolbar::{TOOLBAR_HEIGHT, terminal_dir};
+use super::more_menu::terminal_dir;
 use super::*;
 
 pub(super) const PANEL_WIDTH: f32 = 280.0;
@@ -39,13 +41,22 @@ pub(super) enum Panel {
 }
 
 impl Panel {
-  /// Where the toolbar lists it, left to right: switching slides toward the new one's side.
+  /// Where its tab is, left to right: switching slides toward the new one's side.
   fn order(self) -> u8 {
     match self {
       Panel::Files => 0,
       Panel::Changes => 1,
     }
   }
+}
+
+/// One of the panel's views.
+pub(super) struct PanelView {
+  /// How many things it lists, for its tab.
+  pub(super) count: Option<usize>,
+  /// What it is about, at the right of the tabs.
+  pub(super) about: Option<AnyElement>,
+  pub(super) body: AnyElement,
 }
 
 /// One view of the panel sliding out and another in.
@@ -203,33 +214,73 @@ impl Workspace {
     }
   }
 
-  fn render_view(&self, panel: Panel, cx: &mut Context<Self>) -> AnyElement {
+  /// The button that shows or hides the panel, as the sidebar's own does. The caller adds the click.
+  pub(super) fn panel_toggle(
+    &self,
+    id: impl Into<gpui::ElementId>,
+    interactive: bool,
+    cx: &App,
+  ) -> gpui::Stateful<gpui::Div> {
+    let colors = self.colors(cx);
+    let (color, hint) = if self.panel.is_some() {
+      (colors.text, "Hide panel")
+    } else {
+      (colors.text_muted, "Show panel")
+    };
+    icon_button_with_style(id, IconButtonStyle::Titlebar { interactive }, colors)
+      .child(panel_icon(color))
+      .when(interactive, |button| button.tooltip(tooltip(hint)))
+  }
+
+  fn render_view(&self, panel: Panel, cx: &mut Context<Self>) -> PanelView {
     match panel {
-      Panel::Changes => self.render_changes(cx).into_any_element(),
-      Panel::Files => self.render_files(cx).into_any_element(),
+      Panel::Changes => self.render_changes(cx),
+      Panel::Files => self.render_files(cx),
     }
   }
 
+  fn panel_tab(
+    &self,
+    panel: Panel,
+    count: Option<usize>,
+    cx: &mut Context<Self>,
+  ) -> impl IntoElement + use<> {
+    let colors = self.colors(cx);
+    let (id, label) = match panel {
+      Panel::Files => ("panel-files", "Files"),
+      Panel::Changes => ("panel-changes", "Changes"),
+    };
+    ghost_button(id, self.shown_panel == panel, colors)
+      .px_2()
+      .child(label)
+      .children(count.map(|count| badge(count.to_string(), BadgeTone::Neutral, colors)))
+      .on_click(cx.listener(move |workspace, _, _, cx| {
+        if workspace.panel != Some(panel) {
+          workspace.toggle_panel(panel, cx);
+        }
+      }))
+  }
+
   pub(super) fn render_panel(&self, now: Instant, cx: &mut Context<Self>) -> AnyElement {
-    // Ends where the panes do: above the toolbar's room, when there is a toolbar.
-    let bottom = if self.layout.focused().is_some() {
-      TOOLBAR_HEIGHT + WINDOW_GAP
-    } else {
-      WINDOW_GAP
-    };
-    // Every view has the same frame, moving or still, so nothing shifts when a slide ends.
-    let framed = |view: AnyElement| {
-      div()
-        .size_full()
-        .pb(px(bottom))
-        // The window's padding on its right, as the panes have.
-        .pr_2()
-        .child(view)
-        .into_any_element()
-    };
-    match &self.panel_switch {
+    let shown = self.render_view(self.shown_panel, cx);
+    let count = |panel| shown.count.filter(|_| panel == self.shown_panel);
+    let tabs = [Panel::Files, Panel::Changes].map(|panel| self.panel_tab(panel, count(panel), cx));
+    // In line with the header of the pane beside it.
+    let header = div()
+      .h(px(PANE_HEADER_HEIGHT))
+      .flex_none()
+      .flex()
+      .items_center()
+      .justify_between()
+      .gap_2()
+      // With a tab's own padding, its label starts where the rows' content does.
+      .pl_1()
+      .pr(px(ROW_INSET))
+      .child(div().flex().flex_none().gap_1().children(tabs))
+      .children(shown.about);
+    let body = match &self.panel_switch {
       // Both views side by side, moving together: the old one leaves toward the side the new
-      // one's button is on, and the new one comes from there.
+      // one's tab is on, and the new one comes from there.
       Some(switch) if !switch.tween.done(now) => {
         let t = switch.tween.value(now);
         let toward = if switch.to.order() > switch.from.order() {
@@ -242,26 +293,34 @@ impl Workspace {
             .absolute()
             .top_0()
             .left(px(x))
-            .w(px(self.panel_drawn))
-            .h_full()
+            .size_full()
+            .flex()
+            .flex_col()
             .child(view)
         };
+        let leaving = self.render_view(switch.from, cx);
         div()
           .relative()
           .size_full()
           .overflow_hidden()
-          .child(at(
-            -toward * t * self.panel_drawn,
-            framed(self.render_view(switch.from, cx)),
-          ))
-          .child(at(
-            toward * (1.0 - t) * self.panel_drawn,
-            framed(self.render_view(switch.to, cx)),
-          ))
+          .child(at(-toward * t * self.panel_drawn, leaving.body))
+          .child(at(toward * (1.0 - t) * self.panel_drawn, shown.body))
           .into_any_element()
       }
-      _ => framed(self.render_view(self.shown_panel, cx)),
-    }
+      _ => shown.body,
+    };
+    div()
+      .size_full()
+      .flex()
+      .flex_col()
+      .pt(px(PANE_EDGE))
+      // The window's padding on the edges it touches, as the panes have.
+      .pb(px(WINDOW_GAP))
+      .pr(px(WINDOW_GAP))
+      .text_size(px(TEXT_SM))
+      .child(header)
+      .child(div().flex_1().min_h_0().flex().flex_col().child(body))
+      .into_any_element()
   }
 }
 
@@ -351,43 +410,6 @@ fn list_open(root: &str, expanded: &HashSet<PathBuf>) -> HashMap<PathBuf, Vec<tr
     listings.insert(dir, entries);
   }
   listings
-}
-
-/// Both panels' frame, laid out like the sidebar: a small spacer, the label row (`side` dimmed at
-/// its right), then the body.
-pub(super) fn panel_frame(
-  title: &str,
-  count: Option<usize>,
-  side: Option<AnyElement>,
-  body: AnyElement,
-  colors: Colors,
-) -> impl IntoElement {
-  let label = div()
-    .px(px(ROW_INSET))
-    .pt_1()
-    .pb_1()
-    .flex()
-    .items_center()
-    .justify_between()
-    .gap_2()
-    .child(
-      div()
-        .flex()
-        .items_center()
-        .gap_2()
-        .child(group_label(title.to_string(), colors))
-        .children(count.map(|count| badge(count.to_string(), BadgeTone::Neutral, colors))),
-    )
-    .children(side);
-  div()
-    .size_full()
-    .flex()
-    .flex_col()
-    .text_size(px(TEXT_SM))
-    // Level with the panes' top edge, where the first pane's header starts.
-    .child(div().h(px(WINDOW_GAP)).flex_none())
-    .child(label)
-    .child(body)
 }
 
 /// What a panel says when it has nothing to list.

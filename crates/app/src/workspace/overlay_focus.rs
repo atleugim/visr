@@ -7,16 +7,16 @@ impl Workspace {
   pub(super) fn close_menus(&mut self) {
     self.tab_menu_wanted = false;
     self.close_menu();
-    self.close_toolbar_menu();
+    self.close_more_menu();
   }
 
   /// Whether a menu is open. One on its way out is not.
   pub(super) fn menu_open(&self) -> bool {
     let sidebar = self.menu.as_ref().map(|menu| &menu.shown);
-    let toolbar = self.toolbar_menu.as_ref().map(|menu| &menu.shown);
+    let more = self.more_menu.as_ref().map(|menu| &menu.shown);
     sidebar
       .into_iter()
-      .chain(toolbar)
+      .chain(more)
       .any(|shown| shown.target() > 0.0)
   }
 

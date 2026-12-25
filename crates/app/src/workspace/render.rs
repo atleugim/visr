@@ -80,8 +80,10 @@ impl Render for Workspace {
       }
     }
     self.open_wanted_tab_menu(now, window, cx);
+    self.place_more_menu(now, window);
     self.settle_focus(window, cx);
     self.active_row_bounds.take();
+    self.more_bounds.borrow_mut().clear();
     let items = self.sidebar_items();
     self.track_motion(&items, now);
     let zooming = self.zoom.as_ref().is_some_and(|zoom| !zoom.tween.done(now));
@@ -106,11 +108,11 @@ impl Render for Workspace {
       self.menu = None;
     }
     if self
-      .toolbar_menu
+      .more_menu
       .as_ref()
       .is_some_and(|menu| is_closed(&menu.shown, now))
     {
-      self.toolbar_menu = None;
+      self.more_menu = None;
     }
     let fading = !self.entrance.done(now)
       || self.panel_switch.is_some()
@@ -118,7 +120,7 @@ impl Render for Workspace {
       || self.folder_motion.values().any(|tween| !tween.done(now))
       || self.menu.as_ref().is_some_and(|menu| !menu.shown.done(now))
       || self
-        .toolbar_menu
+        .more_menu
         .as_ref()
         .is_some_and(|menu| !menu.shown.done(now))
       || self
@@ -198,17 +200,19 @@ impl Render for Workspace {
       .reconnecting
       .then(|| banner("Lost the connection to herdr-core. Reconnecting…", colors).mt_2());
     // A see-through window paints the terminals' background once, behind everything, so a pane
-    // shows at the terminals' opacity. The sidebar and side panel add a layer of the window's color
-    // over it, which makes them always more opaque than the panes.
+    // shows at the terminals' opacity. The frame around the panes, with the sidebar and the side
+    // panel in it, adds a layer of the window's color over it, which makes it always more opaque
+    // than the panes.
     let see_through = self.config.window.see_through();
     let base = see_through.map_or(colors.surface, |opacity| {
       glass(hsla(TerminalColors::palette(cx).background), opacity)
     });
-    let chrome = see_through.map(|opacity| {
-      glass(
+    let frame = see_through.map(|opacity| {
+      let color = glass(
         colors.surface,
         layer_opacity(opacity, chrome_opacity(opacity)),
-      )
+      );
+      window_frame(color, self.panes_in_sight())
     });
     let main = div()
       .flex_1()
@@ -239,11 +243,7 @@ impl Render for Workspace {
       .children(theme_notice)
       .children(wallpaper_notice)
       .children(appearance_notice)
-      .children(drop_notice)
-      // The toolbar is drawn over the window's corner; this keeps its room.
-      .when(self.layout.focused().is_some(), |main| {
-        main.child(div().h(px(TOOLBAR_HEIGHT)).flex_none())
-      });
+      .children(drop_notice);
     div()
       .when_some(crate::ui_font(cx), |root, family| root.font_family(family))
       .track_focus(&self.focus_handle)
@@ -254,6 +254,7 @@ impl Render for Workspace {
       .flex()
       .size_full()
       .bg(base)
+      .children(frame)
       .text_color(colors.text)
       .when(shown > 0.0, |root| {
         root.child(
@@ -262,7 +263,6 @@ impl Render for Workspace {
             .h_full()
             .flex_none()
             .overflow_hidden()
-            .when_some(chrome, |sidebar, chrome| sidebar.bg(chrome))
             .child(self.render_sidebar(&items, cx)),
         )
       })
@@ -274,7 +274,6 @@ impl Render for Workspace {
             .h_full()
             .flex_none()
             .overflow_hidden()
-            .when_some(chrome, |panel, chrome| panel.bg(chrome))
             .child(
               div()
                 .w(px(self.panel_drawn))
@@ -297,8 +296,7 @@ impl Render for Workspace {
             .right(px(self.panel_drawn * panel_shown + 2.0)),
         )
       })
-      .children(self.render_toolbar(cx))
-      .children(self.render_toolbar_menu(now, cx))
+      .children(self.render_more_menu(now, cx))
       .children(self.render_notices(now, window, cx))
       // The one sidebar toggle: fixed in the corner and over everything but the menus, which are
       // deferred, so it never moves with the sidebar nor shows twice.

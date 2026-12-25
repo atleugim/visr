@@ -75,6 +75,7 @@ impl Workspace {
         None => self.layout.stop_showing(address),
       }
     }
+    self.retire_more_menu();
     // A row or folder being renamed keeps the keyboard until it is done, and the graph keeps it
     // while it hides the panes.
     if self.renaming.is_none()

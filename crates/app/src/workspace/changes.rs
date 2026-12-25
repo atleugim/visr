@@ -5,7 +5,7 @@ use ui::file_icons;
 
 use crate::git::{self, Change, Status};
 
-use super::panel::{panel_frame, panel_note};
+use super::panel::{PanelView, panel_note};
 use super::*;
 
 /// A line of the list: a group's header, or one of the snapshot's changes by its index.
@@ -44,7 +44,7 @@ impl GitView {
         rows.extend((0..staged).map(ChangeRow::Item));
       }
       if unstaged > 0 {
-        // With nothing staged the panel's own title already says it.
+        // With nothing staged the panel's tab already says it.
         if staged > 0 {
           rows.push(ChangeRow::Header("Changes", unstaged));
         }
@@ -96,7 +96,7 @@ fn section_header(title: &str, count: usize, colors: Colors) -> AnyElement {
 }
 
 impl Workspace {
-  /// A change as a row: it opens its file in the editor the toolbar's menu offers, unless the
+  /// A change as a row: it opens its file in the editor the More menu offers, unless the
   /// file is gone.
   fn change_row(&self, change: &Change, root: Option<&str>, cx: &mut Context<Self>) -> AnyElement {
     let colors = self.colors(cx);
@@ -148,7 +148,7 @@ impl Workspace {
       .into_any_element()
   }
 
-  pub(super) fn render_changes(&self, cx: &mut Context<Self>) -> impl IntoElement {
+  pub(super) fn render_changes(&self, cx: &mut Context<Self>) -> PanelView {
     let colors = Colors::active(cx);
     let dim = |text: &'static str| panel_note(text, colors);
     let git = self.git.as_ref();
@@ -215,6 +215,10 @@ impl Workspace {
         .child(caption(branch, colors).truncate())
         .into_any_element()
     });
-    panel_frame("Changes", count, branch, body, colors)
+    PanelView {
+      count,
+      about: branch,
+      body,
+    }
   }
 }

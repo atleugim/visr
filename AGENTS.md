@@ -31,7 +31,7 @@ workspace, edition 2024, resolver 3. Targets macOS and Windows; CI and releases 
 
 ```
 crates/
-  app/        binary `visr`: window, workspace (sidebar, panes, toolbar, panels), setup, startup
+  app/        binary `visr`: window, workspace (sidebar, panes, panels), setup, startup
   ui/         the design system: tokens, typography, icons, buttons, menus, text input, motion
   theme/      the theme file format: parsing, validation, fallback, and the built-in themes
   app-state/  what the app knows about the core's terminals, and the tabs-and-splits layout model
@@ -231,6 +231,7 @@ What there is, and when to use it:
 | A setting with its control                 | `row::setting_row`                               |
 | A group of settings on a page              | `card::card_row`, one for each row               |
 | A pane's frame and the bar along its top   | `card::pane_frame`, `pane_header`, `lifted_pane` |
+| What surrounds the panes in a see-through window | `card::window_frame`                  |
 | An error, or a program's output            | `card::banner`, `card::log_box`                  |
 | A menu                                     | `menu::menu_panel` with `menu_item`, in a `popup` |
 

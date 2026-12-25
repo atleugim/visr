@@ -5,7 +5,7 @@ use std::path::Path;
 use config::FontConfig;
 use hc_client::chan::Receiver;
 
-use super::toolbar::terminal_dir;
+use super::more_menu::terminal_dir;
 use super::*;
 
 impl Workspace {
@@ -17,7 +17,7 @@ impl Workspace {
     cx: &mut Context<Self>,
   ) {
     if self.open_tab(Vec::new(), cwd, cx) {
-      // The toolbar's new tab comes this way: it would open hidden behind the graph.
+      // The More menu's new tab comes this way: it would open hidden behind the graph.
       self.close_graph();
       self.changed(window, cx);
     }
@@ -162,7 +162,9 @@ impl Workspace {
         }
         GraphEffect::CloseGraphFirst => {
           self.close_graph();
-          // Not every action below ends in `changed`, and the terminal takes the keyboard back.
+          // Not every action below ends in `changed`: the window redraws without the graph, and the
+          // terminal takes the keyboard back.
+          cx.notify();
           self.sync_panes(window, cx);
         }
         GraphEffect::Ignored => return,
@@ -207,7 +209,7 @@ impl Workspace {
         return;
       }
       Action::OpenMoreMenu => {
-        self.toggle_toolbar_menu(window, cx);
+        self.toggle_more_menu(window, cx);
         return;
       }
       Action::OpenTabMenu => {
