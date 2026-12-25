@@ -7,6 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Files and folders dropped on a terminal are no longer ignored when you were just typing
+
 ## [0.4.1] - 2026-12-24
 
 ### Added
