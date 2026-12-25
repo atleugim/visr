@@ -742,7 +742,10 @@ fn on_files_over(event: &DragMoveEvent<ExternalPaths>, window: &mut Window, cx: 
   if window.last_input_was_keyboard() {
     let moved = PlatformInput::MouseMove(event.event.clone());
     window.defer(cx, move |window, cx| {
-      window.dispatch_event(moved, cx);
+      // Every pane hears of the drag, and the first one's move is enough for all.
+      if window.last_input_was_keyboard() {
+        window.dispatch_event(moved, cx);
+      }
     });
   }
 }
