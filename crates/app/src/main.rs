@@ -15,6 +15,7 @@ mod editors;
 mod git;
 mod input;
 mod menu;
+mod opening;
 mod setup;
 mod sounds;
 mod startup;
@@ -33,6 +34,7 @@ use gpui::{
   WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowOptions, point, prelude::*, px,
   size,
 };
+use opening::{Opening, file_url_path};
 use setup::{Launch, Setup};
 use startup::{StartupError, startup_message};
 use terminal_view::TerminalColors;
@@ -59,95 +61,101 @@ const FONTS: [&[u8]; 4] = [
 fn main() {
   ui::motion::check_reduce_motion();
   let connection = Connection::open();
-  let initial = std::env::args().nth(1);
+  let (opening, folders) = Opening::from_args(std::env::args().skip(1));
   let (config, config_error) = match Config::load(&config::config_path()) {
     Ok(config) => (config, None),
     Err(error) => (Config::defaults(), Some(error.to_string())),
   };
 
-  gpui_platform::application()
-    .with_assets(assets::Assets)
-    .run(move |cx: &mut App| {
-      cx.set_app_identity(APP_ID, "Visr");
-      let fonts = FONTS.iter().map(|font| Cow::Borrowed(*font)).collect();
-      cx.text_system()
-        .add_fonts(fonts)
-        .expect("load the bundled fonts");
-      menu::install(&config.keys, cx);
-      set_ui_font(&config, cx);
-      #[cfg(target_os = "macos")]
-      dock::show_icon_outside_bundle();
-      cx.on_window_closed(|cx, _| {
-        if cx.windows().is_empty() {
-          cx.quit();
-        }
-      })
-      .detach();
-      // The theme is in place before any window exists, so the first frame already draws with it.
-      let loaded = LoadedTheme::load(
-        &config.theme,
-        system_appearance(cx.window_appearance()),
-        &config::themes_dir(),
-      );
-      install_theme(&loaded.theme, cx);
-      // Shown once, when the window opens.
-      let theme_notice = notice(&config.messages, &loaded.messages);
-      let bounds = Bounds::centered(None, size(px(1100.0), px(700.0)), cx);
-      let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(bounds)),
-        titlebar: Some(TitlebarOptions {
-          title: Some("Visr".into()),
-          // Windows keeps its native title bar: drawing our own needs the caption buttons too.
-          appears_transparent: cfg!(target_os = "macos"),
-          traffic_light_position: Some(point(px(TRAFFIC_LIGHTS_LEFT), px(TRAFFIC_LIGHTS_TOP))),
-        }),
-        window_background: window_background(&config.window),
-        ..Default::default()
-      };
-      match connection {
-        Ok(connection) => expect_opened(
-          cx.open_window(options, move |window, cx| {
-            cx.new(|cx| {
-              Workspace::new(
-                connection,
-                initial,
-                config,
-                config_error,
-                theme_notice,
-                window,
-                cx,
-              )
-            })
-          }),
-          cx,
-        ),
-        // Missing or out of date, herdr-core is something Visr can install.
-        Err(error) => match setup::reason(&error) {
-          Some(reason) => {
-            let launch = Launch {
-              initial,
+  let app = gpui_platform::application().with_assets(assets::Assets);
+  // macOS hands over the folders dropped on the icon, also the ones Visr was started with. Set
+  // before the app runs, as those come before its first window.
+  app.on_open_urls(move |urls| {
+    for path in urls.iter().filter_map(|url| file_url_path(url)) {
+      folders.send(path);
+    }
+  });
+  app.run(move |cx: &mut App| {
+    cx.set_app_identity(APP_ID, "Visr");
+    let fonts = FONTS.iter().map(|font| Cow::Borrowed(*font)).collect();
+    cx.text_system()
+      .add_fonts(fonts)
+      .expect("load the bundled fonts");
+    menu::install(&config.keys, cx);
+    set_ui_font(&config, cx);
+    #[cfg(target_os = "macos")]
+    dock::show_icon_outside_bundle();
+    cx.on_window_closed(|cx, _| {
+      if cx.windows().is_empty() {
+        cx.quit();
+      }
+    })
+    .detach();
+    // The theme is in place before any window exists, so the first frame already draws with it.
+    let loaded = LoadedTheme::load(
+      &config.theme,
+      system_appearance(cx.window_appearance()),
+      &config::themes_dir(),
+    );
+    install_theme(&loaded.theme, cx);
+    // Shown once, when the window opens.
+    let theme_notice = notice(&config.messages, &loaded.messages);
+    let bounds = Bounds::centered(None, size(px(1100.0), px(700.0)), cx);
+    let options = WindowOptions {
+      window_bounds: Some(WindowBounds::Windowed(bounds)),
+      titlebar: Some(TitlebarOptions {
+        title: Some("Visr".into()),
+        // Windows keeps its native title bar: drawing our own needs the caption buttons too.
+        appears_transparent: cfg!(target_os = "macos"),
+        traffic_light_position: Some(point(px(TRAFFIC_LIGHTS_LEFT), px(TRAFFIC_LIGHTS_TOP))),
+      }),
+      window_background: window_background(&config.window),
+      ..Default::default()
+    };
+    match connection {
+      Ok(connection) => expect_opened(
+        cx.open_window(options, move |window, cx| {
+          cx.new(|cx| {
+            Workspace::new(
+              connection,
+              opening,
               config,
               config_error,
               theme_notice,
-            };
-            expect_opened(
-              cx.open_window(options, move |window, cx| {
-                cx.new(|cx| Setup::new(reason, launch, window, cx))
-              }),
+              window,
               cx,
-            );
-          }
-          None => {
-            let message = startup_message(&error);
-            expect_opened(
-              cx.open_window(options, move |_, cx| cx.new(|_| StartupError { message })),
-              cx,
-            );
-          }
-        },
-      }
-      cx.activate(true);
-    });
+            )
+          })
+        }),
+        cx,
+      ),
+      // Missing or out of date, herdr-core is something Visr can install.
+      Err(error) => match setup::reason(&error) {
+        Some(reason) => {
+          let launch = Launch {
+            opening,
+            config,
+            config_error,
+            theme_notice,
+          };
+          expect_opened(
+            cx.open_window(options, move |window, cx| {
+              cx.new(|cx| Setup::new(reason, launch, window, cx))
+            }),
+            cx,
+          );
+        }
+        None => {
+          let message = startup_message(&error);
+          expect_opened(
+            cx.open_window(options, move |_, cx| cx.new(|_| StartupError { message })),
+            cx,
+          );
+        }
+      },
+    }
+    cx.activate(true);
+  });
 }
 
 /// Makes `theme` the one every window draws with.

@@ -1,6 +1,9 @@
 //! What the person can do: shortcuts, tabs, splits, the sidebar toggle and divider drags.
 
+use std::path::Path;
+
 use config::FontConfig;
+use hc_client::chan::Receiver;
 
 use super::toolbar::terminal_dir;
 use super::*;
@@ -20,6 +23,48 @@ impl Workspace {
     }
   }
 
+  /// Opens a new tab in each folder the system hands over, and brings the window to the front.
+  /// Anything that isn't a folder is left out.
+  pub(super) fn open_folders(
+    folders: Receiver<PathBuf>,
+    window: &Window,
+    cx: &mut Context<Self>,
+  ) -> Task<()> {
+    cx.spawn_in(window, async move |this, cx| {
+      while let Ok(folder) = folders.recv_async().await {
+        let opened = this.update_in(cx, |workspace, window, cx| {
+          cx.activate(true);
+          window.activate_window();
+          if folder.is_dir() {
+            workspace.open_folder(&folder, window, cx);
+          }
+        });
+        if opened.is_err() {
+          break;
+        }
+      }
+    })
+  }
+
+  /// Starts a shell in `folder`, in a new tab outside the sidebar's folders: what comes from the
+  /// system has nothing to do with the one that is active.
+  fn open_folder(&mut self, folder: &Path, window: &mut Window, cx: &mut Context<Self>) {
+    let cwd = folder.to_string_lossy().into_owned();
+    let size = self.new_tab_size(cx);
+    if let Some(address) = self.start(Vec::new(), size, Some(cwd)) {
+      self.layout.new_tab(&address);
+      self.close_graph();
+      self.changed(window, cx);
+    }
+  }
+
+  /// What a new tab's program should first think its pane is.
+  fn new_tab_size(&self, cx: &App) -> Option<(u16, u16)> {
+    self
+      .new_pane_cells(None, cx)
+      .or_else(|| self.focused_size(cx))
+  }
+
   /// Starts a shell in a new tab in the selected sidebar folder, where that folder's terminals are
   /// working. An empty folder has no such place, so it starts in the default one.
   pub(super) fn new_tab_in_folder(
@@ -35,9 +80,7 @@ impl Workspace {
       .layout
       .working_terminal(folder)
       .and_then(|address| terminal_dir(&self.client, address));
-    let size = self
-      .new_pane_cells(None, cx)
-      .or_else(|| self.focused_size(cx));
+    let size = self.new_tab_size(cx);
     if let Some(address) = self.start(Vec::new(), size, cwd) {
       self.layout.new_tab_in_folder(&address, folder);
       self.close_graph();
@@ -48,9 +91,7 @@ impl Workspace {
   /// A new tab running `argv` (the shell when empty) in `cwd` (the default one when `None`),
   /// sized from the layout. Says whether it started.
   pub(super) fn open_tab(&mut self, argv: Vec<String>, cwd: Option<String>, cx: &App) -> bool {
-    let size = self
-      .new_pane_cells(None, cx)
-      .or_else(|| self.focused_size(cx));
+    let size = self.new_tab_size(cx);
     let Some(address) = self.start(argv, size, cwd) else {
       return false;
     };

@@ -7,6 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Drop a folder on the app icon to open a terminal in it; on macOS, also with Open With in Finder
+
 ### Fixed
 
 - Files and folders dropped on a terminal are no longer ignored when you were just typing

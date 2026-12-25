@@ -4,7 +4,7 @@
 //! other channels feed attachments and event streams. Everything else uses std threads
 //! and channels, so the UI can drive it from any executor.
 
-mod chan;
+pub mod chan;
 
 use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
