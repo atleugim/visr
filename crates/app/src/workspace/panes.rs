@@ -282,8 +282,8 @@ impl Workspace {
         icon(ICON_CLOSE, dim, IconSize::Small).into_any_element(),
         cx,
       ))
-      .children(zoom_button)
       .child(self.more_button(address, cx))
+      .children(zoom_button)
       .child(self.panel_button(address, cx))
       .child(self.pane_button(
         address,

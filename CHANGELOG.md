@@ -52,6 +52,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Accents stored apart from their letter, as in some macOS file names, show in the terminals
 - The wallpaper's `image` in `config.toml` can start with `~`
 - Ctrl+/ undoes in programs such as Emacs and the shell instead of typing a slash
+- The three dots menu of a pane is always right before its close button, also in a split
 
 ## [0.4.1] - 2026-12-24
 
