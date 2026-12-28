@@ -111,6 +111,10 @@ pub fn default_name(appearance: Appearance) -> &'static str {
 /// The sizes the terminal font can be given from inside the app, in logical pixels.
 pub const FONT_SIZE_RANGE: RangeInclusive<f32> = 8.0..=32.0;
 
+/// The font size and line height `config.toml` can set, wider than what the app offers. Beyond it a
+/// terminal would have far too many cells, or hardly any.
+const FONT_FILE_RANGE: RangeInclusive<f32> = 4.0..=256.0;
+
 /// How opaque the terminals' background can be. Any lower and the text of the default themes gets
 /// too close to what is behind the window, such as a white page behind a dark theme.
 pub const OPACITY_RANGE: RangeInclusive<f32> = 0.6..=1.0;
@@ -380,6 +384,14 @@ impl Config {
       .map_err(|error| ConfigError(error.to_string()))?;
     let (keys, mut messages) =
       Keymap::from_names(&raw.keys, &user_keys, quit_ignored, platform_keys)?;
+    let mut font = raw.font;
+    font.size = drawable("size", font.size, |default| default.size, &mut messages);
+    font.line_height = drawable(
+      "line_height",
+      font.line_height,
+      |default| default.line_height,
+      &mut messages,
+    );
     let wallpaper = raw.wallpaper.map(|raw| {
       // NaN is valid TOML and survives `clamp`, so it is replaced first.
       let dim = raw.dim.filter(|dim| !dim.is_nan()).unwrap_or(0.0);
@@ -424,7 +436,7 @@ impl Config {
       theme.light = raw.light.unwrap_or(theme.light);
     }
     Ok(Self {
-      font: raw.font,
+      font,
       ui_font: raw.ui_font.filter(|family| !family.is_empty()),
       theme,
       unresolved_theme: None,
@@ -493,6 +505,28 @@ impl Config {
       self.messages.retain(|entry| entry != &message);
     }
   }
+}
+
+/// A `[font]` measure the terminals can be drawn with: `written`, or the closest one there is, with
+/// a message. NaN is valid TOML and survives `clamp`, so it gives way to the default.
+fn drawable(
+  key: &str,
+  written: f32,
+  default: fn(&FontConfig) -> f32,
+  messages: &mut Vec<String>,
+) -> f32 {
+  let (least, most) = FONT_FILE_RANGE.into_inner();
+  let using = if written.is_nan() {
+    default(&Config::defaults().font)
+  } else {
+    written.clamp(least, most)
+  };
+  if using != written {
+    messages.push(format!(
+      "font.{key} must be between {least} and {most}; using {using}"
+    ));
+  }
+  using
 }
 
 /// The theme of a file that names only one, as in `theme = "nord"`.
@@ -1166,6 +1200,40 @@ mod tests {
         dim: 0.0,
       })
     );
+  }
+
+  #[test]
+  fn font_measures_that_cant_be_drawn_are_replaced_and_reported() {
+    let default = Config::defaults().font;
+    let (least, most) = FONT_FILE_RANGE.into_inner();
+    for (written, size, line_height) in [
+      ("0", least, least),
+      ("-3", least, least),
+      ("1e9", most, most),
+      ("inf", most, most),
+      ("nan", default.size, default.line_height),
+    ] {
+      let text = format!("[font]\nsize = {written}\nline_height = {written}\n");
+      let config = Config::parse(&text).expect("valid");
+      assert_eq!(
+        (config.font.size, config.font.line_height),
+        (size, line_height),
+        "{written}"
+      );
+      for key in ["font.size", "font.line_height"] {
+        assert!(
+          config.messages.iter().any(|m| m.starts_with(key)),
+          "{written}: {key}"
+        );
+      }
+    }
+  }
+
+  #[test]
+  fn a_font_bigger_than_settings_offers_is_kept() {
+    let config = Config::parse("[font]\nsize = 40\nline_height = 80\n").expect("valid");
+    assert_eq!((config.font.size, config.font.line_height), (40.0, 80.0));
+    assert!(config.messages.is_empty());
   }
 
   #[test]
