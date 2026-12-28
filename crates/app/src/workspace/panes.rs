@@ -480,26 +480,24 @@ impl Workspace {
   /// the divider's width when the split is gone.
   pub(super) fn moving_split(&self, path: &[Branch]) -> Option<(f32, f32)> {
     let now = Instant::now();
-    let active = self.layout.active_tab;
+    let root = &self.layout.active()?.root;
     if let Some(closing) = &self.closing_pane
-      && closing.tab == active
       && closing.path == path
+      && root.contains(&closing.address)
     {
       let shown = 1.0 - closing.tween.eased(now);
       return Some((closing.tween.value(now), DIVIDER_WIDTH * shown));
     }
-    let (tab, moving, tween) = self.split_motion.as_ref()?;
-    (*tab == active && moving == path).then(|| (tween.value(now), DIVIDER_WIDTH * tween.eased(now)))
+    let (added, moving, tween) = self.split_motion.as_ref()?;
+    (moving == path && root.contains(added))
+      .then(|| (tween.value(now), DIVIDER_WIDTH * tween.eased(now)))
   }
 
   /// The pane zoomed in the active tab, while it still is.
   pub(super) fn zoomed(&self) -> Option<&Zoom> {
     let zoom = self.zoom.as_ref()?;
     let shown = self.layout.active()?.root.leaves();
-    (zoom.tab == self.layout.active_tab
-      && shown.len() > 1
-      && shown.contains(&zoom.address.as_str()))
-    .then_some(zoom)
+    (shown.len() > 1 && shown.contains(&zoom.address.as_str())).then_some(zoom)
   }
 
   /// Draws the pane over its tab, or puts it back where it was.
@@ -517,7 +515,6 @@ impl Workspace {
       }));
     } else {
       self.zoom = Some(Zoom {
-        tab: self.layout.active_tab,
         address: address.to_string(),
         tween: Tween::new(0.0, 1.0, now, motion::duration()),
         _done: None,
@@ -568,7 +565,6 @@ impl Workspace {
       });
     });
     self.closing_pane = Some(ClosingPane {
-      tab: self.layout.active_tab,
       path,
       address: address.to_string(),
       title,

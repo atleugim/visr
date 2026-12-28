@@ -106,6 +106,27 @@ fn stopping_showing_a_terminal_keeps_its_place_and_name() {
 }
 
 #[test]
+fn a_tab_that_goes_away_leaves_the_active_one_active() {
+  // The active tab, the terminal that goes away, and what has the focus after.
+  for (active, gone, focused) in [
+    ("t2", "t1", "t2"),
+    ("t2", "t3", "t2"),
+    ("t3", "t1", "t3"),
+    ("t2", "t2", "t3"),
+    ("t3", "t3", "t2"),
+  ] {
+    let mut layout = layout_with(&["t1", "t2", "t3"], Vec::new());
+    layout.show(active);
+    layout.stop_showing(gone);
+    assert_eq!(
+      layout.focused(),
+      Some(focused),
+      "{active} active, {gone} gone"
+    );
+  }
+}
+
+#[test]
 fn keeping_only_live_terminals_keeps_the_others_places() {
   let mut layout = layout_with(&["t1", "t2"], vec![top("t1"), top("t2")]);
   layout.keep_only(&["t2"]);
