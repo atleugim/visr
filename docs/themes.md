@@ -122,7 +122,7 @@ focused pane's title, the pane body, the startup screen) takes its colors from `
 | `surface_input`        | The background of a text field, a select and a shortcut's keys.                                                 |
 | `surface_error`        | The banner that reports an error, under text in `status_blocked`. A see-through tint of that color works in any theme. |
 | `border`               | The edge of a pane, the divider lines and the separators of a menu.                                             |
-| `border_input`         | The edge of a card, a menu, a field, a select, a secondary button and a shortcut's keys. A little stronger than `border`. |
+| `border_input`         | The edge of a card, a menu, a field, a select, a secondary button, a shortcut's keys and a tooltip. A little stronger than `border`. |
 | `border_focused`       | The edge of the focused pane, the back layer of the stack icon, a divider being hovered or dragged, and where a dragged sidebar line will land. |
 | `border_snapped`       | A panel's edge while its width is the default one.                                                              |
 | `text`                 | The main text of the chrome, the cursor of a text field, and the picked choice's mark.                          |

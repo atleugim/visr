@@ -18,6 +18,7 @@ use ui::tokens::{CONTROL_HEIGHT_SMALL, TRAFFIC_LIGHTS_LEFT, TRAFFIC_LIGHTS_TOP};
 use super::appearance::{DEBOUNCE, Role, theme_label};
 use super::appearance_view::{in_cards, text_button};
 use super::appearance_write::{EARLIER_CUSTOM, custom_name};
+use super::explained::Explained;
 use super::font_view::FontFamilies;
 use super::keys_view::{KeyNotice, KeySearch};
 use super::updates::{Updates, update_dot};
@@ -220,6 +221,8 @@ pub(super) struct Handles {
   pub(super) ui_font: FocusHandle,
   pub(super) font_size: FocusHandle,
   pub(super) line_height: FocusHandle,
+  /// One per explained setting, in the order of the enum.
+  pub(super) explained: [FocusHandle; Explained::COUNT],
   /// The Reset of the section shown.
   reset: FocusHandle,
 }
@@ -252,6 +255,7 @@ impl Handles {
       ui_font: tab_stop(cx),
       font_size: tab_stop(cx),
       line_height: tab_stop(cx),
+      explained: std::array::from_fn(|_| tab_stop(cx)),
       reset: tab_stop(cx),
     }
   }

@@ -84,7 +84,7 @@ pub fn dragged_row(colors: Colors) -> Div {
 }
 
 /// One setting on one line: its name on the left and its control on the right.
-pub fn setting_row(name: &'static str, control: impl IntoElement) -> Div {
+pub fn setting_row(name: impl IntoElement, control: impl IntoElement) -> Div {
   div()
     .flex()
     .items_center()

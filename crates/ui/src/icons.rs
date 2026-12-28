@@ -40,6 +40,7 @@ solar_icons! {
   ICON_FOLDER_OPENED => "folder-open",
   ICON_GRAPH => "workflow",
   ICON_IDLE => "pause-circle",
+  ICON_INFO => "info-circle",
   ICON_KEYBOARD => "keyboard",
   ICON_NOTIFICATIONS => "bell",
   ICON_REMOVE => "minus",

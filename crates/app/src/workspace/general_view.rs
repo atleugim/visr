@@ -5,6 +5,7 @@ use ui::select::{Select, SelectOption};
 use ui::switch::Switch;
 
 use super::appearance_view::{CHOSEN_NAME_WIDTH, Row, setting_note, text_button};
+use super::explained::Explained;
 use super::font_view::SELECT_WIDTH;
 use super::settings::Settings;
 use super::*;
@@ -29,9 +30,12 @@ impl Settings {
     vec![
       self.render_editor(workspace, colors, window, cx),
       self.render_new_terminal_folder(workspace, colors, window, cx),
-      Row::new(
-        setting_row("Graph view", graph_view),
+      self.explained_row(
+        "Graph view",
+        Explained::GraphView,
+        graph_view,
         handle.is_focused(window),
+        window,
       ),
     ]
   }
@@ -71,7 +75,7 @@ impl Settings {
     )
     .track_focus(handle);
     Row::new(
-      setting_row("Open folders and files with", select),
+      setting_row("Code editor", select),
       handle.is_focused(window),
     )
   }
@@ -122,7 +126,7 @@ impl Settings {
     });
     Row::new(
       setting_row(
-        "New terminals open in",
+        "Default terminal folder",
         div()
           .flex()
           .items_center()
