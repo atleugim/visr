@@ -332,7 +332,7 @@ impl Settings {
         .as_ref()
         .filter(|notice| notice.action == action);
       if let Some(notice) = notice {
-        rows.push(Row::plain(setting_warning(notice.text.clone(), colors)));
+        rows.push(Row::plain(setting_warning(notice.text.clone(), colors)).under_previous());
       }
     }
     if heading.is_none() {

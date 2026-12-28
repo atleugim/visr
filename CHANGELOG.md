@@ -25,6 +25,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   terminals
 - The fonts are in the Appearance section of Settings, next to the themes
 - Tooltips have slightly larger text and a clearer edge
+- Settings has a line between the options of each group, and Updates is a single group
 
 ### Fixed
 

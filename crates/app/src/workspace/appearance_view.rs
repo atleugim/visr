@@ -5,7 +5,7 @@ use config::WindowLook;
 use gpui::Div;
 use theme::Appearance;
 use ui::button::{Button, ButtonVariant};
-use ui::card::{CardEdges, card_row};
+use ui::card::{CardEdge, CardEdges, card_row};
 use ui::color_picker::{ColorPicker, swatch};
 use ui::row::{focusable_row, setting_row};
 use ui::select::{Select, SelectOption};
@@ -81,8 +81,18 @@ pub(super) fn setting_warning(text: impl Into<SharedString>, colors: Colors) -> 
 pub(super) struct Row {
   pub(super) element: AnyElement,
   pub(super) focused: bool,
-  /// Whether it is part of a card. The neighbors that are too share it.
-  in_card: bool,
+  place: Place,
+}
+
+/// Where a row is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Place {
+  /// In a card, which the neighbors in one too share, with a line between them.
+  Card,
+  /// In the card of the row above, as a part of it.
+  UnderPrevious,
+  /// On the page behind the cards.
+  Page,
 }
 
 impl Row {
@@ -90,13 +100,19 @@ impl Row {
     Self {
       element: element.into_any_element(),
       focused,
-      in_card: true,
+      place: Place::Card,
     }
   }
 
   /// Takes the row out of the cards, onto the page behind them.
   pub(super) fn on_page(mut self) -> Self {
-    self.in_card = false;
+    self.place = Place::Page;
+    self
+  }
+
+  /// Puts the row right under the one above, with no line between them: it is about that one.
+  pub(super) fn under_previous(mut self) -> Self {
+    self.place = Place::UnderPrevious;
     self
   }
 
@@ -105,19 +121,29 @@ impl Row {
   }
 }
 
+/// What is between two rows, one of which is in a card. `None` is past the ends of the list.
+fn edge_between(upper: Option<Place>, lower: Option<Place>) -> CardEdge {
+  match (upper, lower) {
+    (None | Some(Place::Page), _) | (_, None | Some(Place::Page)) => CardEdge::Outer,
+    (_, Some(Place::UnderPrevious)) => CardEdge::Joined,
+    (_, Some(Place::Card)) => CardEdge::Divider,
+  }
+}
+
 /// Draws each run of card rows as one card: its first row has the top edge and its last the bottom.
 pub(super) fn in_cards(rows: Vec<Row>, colors: Colors) -> Vec<AnyElement> {
-  let in_card: Vec<bool> = rows.iter().map(|row| row.in_card).collect();
+  let places: Vec<Place> = rows.iter().map(|row| row.place).collect();
   rows
     .into_iter()
     .enumerate()
     .map(|(index, row)| {
-      if !row.in_card {
+      if row.place == Place::Page {
         return row.element;
       }
+      let above = index.checked_sub(1).map(|above| places[above]);
       let edges = CardEdges {
-        top: index == 0 || !in_card[index - 1],
-        bottom: in_card.get(index + 1).is_none_or(|next| !next),
+        top: edge_between(above, Some(row.place)),
+        bottom: edge_between(Some(row.place), places.get(index + 1).copied()),
       };
       card_row(edges, colors)
         .child(row.element)
@@ -440,5 +466,27 @@ impl Settings {
       .into_iter()
       .chain(dim)
       .collect()
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn rows_of_a_card_have_a_line_between_them_unless_one_is_about_the_other() {
+    use Place::{Card, Page, UnderPrevious};
+    assert_eq!(edge_between(None, Some(Card)), CardEdge::Outer);
+    assert_eq!(edge_between(Some(Page), Some(Card)), CardEdge::Outer);
+    assert_eq!(edge_between(Some(Card), Some(Card)), CardEdge::Divider);
+    assert_eq!(
+      edge_between(Some(Card), Some(UnderPrevious)),
+      CardEdge::Joined
+    );
+    assert_eq!(
+      edge_between(Some(UnderPrevious), Some(Card)),
+      CardEdge::Divider
+    );
+    assert_eq!(edge_between(Some(UnderPrevious), None), CardEdge::Outer);
   }
 }

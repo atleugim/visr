@@ -10,29 +10,60 @@ use crate::tokens::{
   TEXT_SM, TEXT_XS,
 };
 
-/// Which edges of a card a row of it draws.
+/// What is above or below a row of a card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CardEdges {
-  pub top: bool,
-  pub bottom: bool,
+pub enum CardEdge {
+  /// Nothing more of the card: the row draws its rounded edge.
+  Outer,
+  /// Another row, with a line between the two.
+  Divider,
+  /// A row that belongs with this one, as a note under what it is about.
+  Joined,
 }
 
+/// The two edges of a row of a card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CardEdges {
+  pub top: CardEdge,
+  pub bottom: CardEdge,
+}
+
+/// The height of the line between two rows of a card.
+const DIVIDER: f32 = 1.0;
+/// The room between a row of a card and the line or the edge beside it, so every row sits in the
+/// middle of its part.
+const ROW_GAP: f32 = 4.0;
+
 /// One row's part of a card made of separate rows, for a list whose rows must stay direct children
-/// of what scrolls them.
+/// of what scrolls them. The line between two rows is drawn by the lower one.
 pub fn card_row(edges: CardEdges, colors: Colors) -> Div {
-  div()
+  let row = div()
     .flex_none()
+    .relative()
     .px_2()
     .border_l_1()
     .border_r_1()
     .border_color(colors.border_input)
-    .bg(colors.surface)
-    .when(edges.top, |row| {
-      row.pt_2().border_t_1().rounded_t(px(RADIUS_LG))
-    })
-    .when(edges.bottom, |row| {
-      row.pb_2().border_b_1().rounded_b(px(RADIUS_LG))
-    })
+    .bg(colors.surface);
+  let row = match edges.top {
+    CardEdge::Outer => row.pt(px(ROW_GAP)).border_t_1().rounded_t(px(RADIUS_LG)),
+    CardEdge::Divider => row.pt(px(ROW_GAP + DIVIDER)).child(
+      div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
+        .h(px(DIVIDER))
+        // The same as the card's edge, so the card reads as one grid.
+        .bg(colors.border_input),
+    ),
+    CardEdge::Joined => row,
+  };
+  match edges.bottom {
+    CardEdge::Outer => row.pb(px(ROW_GAP)).border_b_1().rounded_b(px(RADIUS_LG)),
+    CardEdge::Divider => row.pb(px(ROW_GAP)),
+    CardEdge::Joined => row,
+  }
 }
 
 /// The frame of a pane, with its edge in `border`.
