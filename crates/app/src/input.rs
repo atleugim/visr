@@ -264,11 +264,11 @@ impl PressedButtons {
   /// isn't taken for the held one's.
   pub(crate) fn press_elsewhere(&mut self, button: Button) {
     if !self.pressed.is_empty() {
-      let new = PressedButton {
+      // Beside the held one, even under the same name: ctrl and the left button is a right one too.
+      self.pressed.push(PressedButton {
         button,
         reported: false,
-      };
-      self.press(new, self.cell);
+      });
     }
   }
 
@@ -288,7 +288,7 @@ impl PressedButtons {
       self
         .pressed
         .iter()
-        .position(|pressed| pressed.button == button)
+        .rposition(|pressed| pressed.button == button)
     };
     // On macOS GPUI calls the left button right while ctrl is held, so a press can end under the
     // other name when ctrl went down or up in between.
@@ -405,6 +405,20 @@ mod tests {
       assert!(elsewhere.is_some_and(|press| !press.reported));
       assert_eq!(pressed.release_on(Button::Left, platform), Some(LEFT));
     }
+  }
+
+  #[test]
+  fn a_click_elsewhere_with_the_same_name_keeps_the_held_press() {
+    // Ctrl and left, held as right after ctrl goes up, and then a real right click elsewhere.
+    let mut pressed = PressedButtons::default();
+    pressed.press(RIGHT, (0, 0));
+    pressed.press_elsewhere(Button::Right);
+    let elsewhere = pressed.release_on(Button::Right, Platform::MacOs);
+    assert!(elsewhere.is_some_and(|press| !press.reported));
+    assert_eq!(
+      pressed.release_on(Button::Left, Platform::MacOs),
+      Some(RIGHT)
+    );
   }
 
   #[test]
