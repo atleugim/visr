@@ -2,6 +2,7 @@
 
 use gpui::Anchor;
 
+use super::keys_view::action_label;
 use super::panes::measure;
 use super::updates::update_dot;
 use super::*;
@@ -16,6 +17,8 @@ pub(super) struct MoreMenu {
   /// Where it hangs from: its button's bottom right. `None` until the button is drawn.
   position: Option<Point<Pixels>>,
   folder: Option<String>,
+  /// The icon of the pane's Zoom button, which the menu offers when the header has no room for it.
+  hidden_zoom: Option<&'static str>,
   /// How far open it is; heading for 0, it is closing.
   pub(super) shown: Tween,
 }
@@ -89,6 +92,7 @@ impl Workspace {
       address,
       position: None,
       folder: self.working_dir(),
+      hidden_zoom: None,
       shown: Tween::new(0.0, 1.0, Instant::now(), motion::duration()),
     });
     cx.notify();
@@ -101,6 +105,11 @@ impl Workspace {
     if self.graph_open() {
       self.close_more_menu();
     }
+    let zoom_icon = if self.zoomed().is_some() {
+      ICON_RESTORE
+    } else {
+      ICON_EXPAND
+    };
     let Some(menu) = self
       .more_menu
       .as_mut()
@@ -114,6 +123,13 @@ impl Workspace {
       window.request_animation_frame();
       return;
     };
+    // The buttons that don't fit wrap to a row below, out of sight.
+    menu.hidden_zoom = self
+      .zoom_bounds
+      .borrow()
+      .get(&menu.address)
+      .is_some_and(|zoom| zoom.top() > button.top())
+      .then_some(zoom_icon);
     menu.position = Some(point(button.right(), button.bottom() + px(MENU_GAP)));
     menu.shown = Tween::new(0.0, 1.0, now, motion::duration());
   }
@@ -174,6 +190,24 @@ impl Workspace {
           }
         }),
       )
+      .when_some(menu.hidden_zoom, |panel, zoom_icon| {
+        panel
+          .child(
+            menu_item_icon(
+              "zoom-pane",
+              icon(zoom_icon, colors.text_muted, IconSize::Small).into_any_element(),
+              &action_label(Action::ZoomPane),
+              true,
+              menu_colors,
+            )
+            .on_click(cx.listener(|workspace, _, window, cx| {
+              workspace.close_more_menu();
+              workspace.run_action(Action::ZoomPane, window, cx);
+              cx.notify();
+            })),
+          )
+          .child(menu_separator(menu_colors))
+      })
       .child(
         menu_item_icon(
           "open-folder",

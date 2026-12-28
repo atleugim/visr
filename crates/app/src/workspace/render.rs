@@ -84,6 +84,7 @@ impl Render for Workspace {
     self.settle_focus(window, cx);
     self.active_row_bounds.take();
     self.more_bounds.borrow_mut().clear();
+    self.zoom_bounds.borrow_mut().clear();
     let items = self.sidebar_items();
     self.track_motion(&items, now);
     let zooming = self.zoom.as_ref().is_some_and(|zoom| !zoom.tween.done(now));

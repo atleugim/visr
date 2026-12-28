@@ -258,6 +258,8 @@ pub(crate) struct Workspace {
   /// Where the More button of each pane's header was last drawn, for its menu to open from. Empty
   /// while the graph covers the panes.
   more_bounds: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
+  /// Where the Zoom button of each split pane's header was last laid out, even if it didn't fit.
+  zoom_bounds: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
   /// Where the active tab's row was last drawn, for its menu to open there. Empty while the row is
   /// out of sight.
   active_row_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
@@ -498,6 +500,7 @@ impl Workspace {
       menu: None,
       more_menu: None,
       more_bounds: Rc::default(),
+      zoom_bounds: Rc::default(),
       active_row_bounds: Rc::default(),
       tab_menu_wanted: false,
       panel: None,
