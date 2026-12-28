@@ -459,7 +459,7 @@ impl Config {
       Ok(text) => Self::parse(&text).map(|mut config| {
         if let (Some(wallpaper), Some(folder)) = (&mut config.wallpaper, path.parent()) {
           // A relative image path is read from the config's own folder, so the file moves with it.
-          wallpaper.image = folder.join(&wallpaper.image);
+          wallpaper.image = folder.join(expand_home(&wallpaper.image, std::env::home_dir()));
         }
         if let (Some(start), Some(folder)) = (&mut config.new_terminal_folder, path.parent()) {
           *start = folder.join(expand_home(start, std::env::home_dir()));
@@ -1354,6 +1354,17 @@ mod tests {
       config.wallpaper.expect("set").image,
       dir.join("wallpapers/x.png")
     );
+  }
+
+  #[test]
+  fn a_wallpaper_path_can_start_at_the_home_folder() {
+    let dir = std::env::temp_dir().join("visr-config-wallpaper-home");
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let path = dir.join("config.toml");
+    std::fs::write(&path, "[wallpaper]\nimage = \"~/x.png\"\n").expect("write");
+    let config = Config::load(&path).expect("valid");
+    let home = std::env::home_dir().expect("a home folder");
+    assert_eq!(config.wallpaper.expect("set").image, home.join("x.png"));
   }
 
   const DEFAULT_FILES: [(&str, &str); 2] = [
