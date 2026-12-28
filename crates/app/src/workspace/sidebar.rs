@@ -181,16 +181,6 @@ impl Workspace {
     )
   }
 
-  /// Ends every terminal in the row: a tab's panes, or the one loose terminal.
-  pub(super) fn close_row(&mut self, row: &str, cx: &mut Context<Self>) {
-    if let Some(entry) = self.find_row(row) {
-      for address in entry.terminals() {
-        self.close_address(address);
-      }
-    }
-    cx.notify();
-  }
-
   /// Puts a field over a row's or a folder's name, starting from that name. The field keeps the
   /// keyboard until the rename ends, through any `changed` in between.
   pub(super) fn start_rename(
@@ -438,9 +428,9 @@ impl Workspace {
         "Remove from the list"
       }))
       .child(small_icon(ICON_CLOSE, dim, IconSize::Small))
-      .on_click(cx.listener(move |workspace, _, _, cx| {
+      .on_click(cx.listener(move |workspace, _, window, cx| {
         cx.stop_propagation();
-        workspace.close_row(&closing, cx);
+        workspace.close_row(&closing, window, cx);
       }))
       .into_any_element(),
       None => graph_button.take().unwrap_or_else(|| {

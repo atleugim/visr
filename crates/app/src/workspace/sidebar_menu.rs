@@ -155,9 +155,9 @@ impl Workspace {
     menu.push(menu_separator(colors).into_any_element());
     menu.push(
       menu_item("close", &format!("Close {noun}"), true, colors)
-        .on_click(cx.listener(move |workspace, _, _, cx| {
+        .on_click(cx.listener(move |workspace, _, window, cx| {
           workspace.close_menu();
-          workspace.close_row(&close_row, cx);
+          workspace.close_row(&close_row, window, cx);
         }))
         .into_any_element(),
     );

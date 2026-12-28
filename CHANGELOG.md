@@ -26,6 +26,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   terminals
 - The fonts are in the Appearance section of Settings, next to the themes
 - Tooltips have slightly larger text and a clearer edge
+- Closing a pane, a tab or a session asks first when a program is still running in it
 - Settings has a line between the options of each group, and Updates is a single group
 - Settings has larger titles, and a line under its header, over the sidebar's Settings row and under
   the side panel's tabs parts them from what scrolls
