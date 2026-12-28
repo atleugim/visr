@@ -1,7 +1,7 @@
 //! Drawing the Appearance section of the settings window: the themes, the colors, the wallpaper and
 //! the window. The fonts are drawn by `font_view`.
 
-use config::WindowLook;
+use config::{DIM_RANGE, OPACITY_RANGE, WindowLook};
 use gpui::Div;
 use theme::Appearance;
 use ui::button::{Button, ButtonVariant};
@@ -16,8 +16,7 @@ use ui::theme_card::{ThemeCard, theme_card};
 use ui::tokens::ControlSize;
 
 use super::appearance::{
-  DEBOUNCE, DIM_RANGE, DIM_STEP, OPACITY_RANGE, OPACITY_STEP, Role, dim_label, opacity_label,
-  theme_label,
+  DEBOUNCE, DIM_STEP, OPACITY_STEP, Role, dim_label, opacity_label, theme_label,
 };
 use super::explained::Explained;
 use super::font_view::SELECT_WIDTH;

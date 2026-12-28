@@ -3,7 +3,6 @@
 //! A change shows at once, in memory, and is written to disk a moment later off the UI thread.
 //! The settings window draws the controls (see `appearance_view`).
 
-use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 
@@ -17,12 +16,8 @@ use super::*;
 /// How long an edit waits for a slider or a color to stop moving before it writes the file.
 pub(super) const DEBOUNCE: Duration = Duration::from_millis(250);
 
-/// The values the dim slider covers: from lighter to darker.
-pub(super) const DIM_RANGE: RangeInclusive<f32> = -1.0..=1.0;
 /// How far one step of the dim slider moves.
 pub(super) const DIM_STEP: f32 = 0.05;
-/// The values the terminals' opacity slider covers, from fully see-through to opaque.
-pub(super) const OPACITY_RANGE: RangeInclusive<f32> = 0.0..=1.0;
 /// How far one step of the opacity slider moves.
 pub(super) const OPACITY_STEP: f32 = 0.05;
 
