@@ -14,7 +14,8 @@ macro_rules! editors {
   };
 }
 
-const EDITORS: &[(&str, &[u8])] = editors!["cursor", "sublime", "vscodium", "windsurf", "zed"];
+const EDITORS: &[(&str, &[u8])] =
+  editors!["cursor", "sublime", "vscode", "vscodium", "windsurf", "zed"];
 
 /// Where the window finds Visr's own icon.
 pub(crate) const APP_ICON_PATH: &str = "icons/visr.png";
@@ -53,6 +54,7 @@ mod tests {
     for path in [
       "icons/solar/folder.svg",
       "icons/solar/settings.svg",
+      "icons/editors/vscode.svg",
       "icons/editors/zed.svg",
       ui::logos::Logo::Claude.path(),
       APP_ICON_PATH,

@@ -11,8 +11,8 @@ struct Candidate {
   mac_app: &'static str,
   /// Its executable under the Windows program folders.
   windows_exe: &'static str,
-  /// Its logo in `assets/icons/editors`, when it has one.
-  logo: Option<&'static str>,
+  /// Its logo in `assets/icons/editors`.
+  logo: &'static str,
 }
 
 const CANDIDATES: &[Candidate] = &[
@@ -21,42 +21,42 @@ const CANDIDATES: &[Candidate] = &[
     commands: &["zed", "zeditor"],
     mac_app: "Zed.app",
     windows_exe: "Zed/Zed.exe",
-    logo: Some("zed"),
+    logo: "zed",
   },
   Candidate {
     name: "VS Code",
     commands: &["code"],
     mac_app: "Visual Studio Code.app",
     windows_exe: "Microsoft VS Code/Code.exe",
-    logo: None,
+    logo: "vscode",
   },
   Candidate {
     name: "Cursor",
     commands: &["cursor"],
     mac_app: "Cursor.app",
     windows_exe: "cursor/Cursor.exe",
-    logo: Some("cursor"),
+    logo: "cursor",
   },
   Candidate {
     name: "Windsurf",
     commands: &["windsurf"],
     mac_app: "Windsurf.app",
     windows_exe: "Windsurf/Windsurf.exe",
-    logo: Some("windsurf"),
+    logo: "windsurf",
   },
   Candidate {
     name: "VSCodium",
     commands: &["codium"],
     mac_app: "VSCodium.app",
     windows_exe: "VSCodium/VSCodium.exe",
-    logo: Some("vscodium"),
+    logo: "vscodium",
   },
   Candidate {
     name: "Sublime Text",
     commands: &["subl"],
     mac_app: "Sublime Text.app",
     windows_exe: "Sublime Text/sublime_text.exe",
-    logo: Some("sublime"),
+    logo: "sublime",
   },
 ];
 
@@ -114,8 +114,8 @@ impl Search {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Editor {
   pub(crate) name: &'static str,
-  /// Its logo's path among the window's assets, if it has one.
-  pub(crate) logo: Option<String>,
+  /// Its logo's path among the window's assets.
+  pub(crate) logo: String,
   launch: Launch,
 }
 
@@ -164,9 +164,7 @@ fn find(search: &Search, exists: impl Fn(&Path) -> bool) -> Vec<Editor> {
         })?;
       Some(Editor {
         name: candidate.name,
-        logo: candidate
-          .logo
-          .map(|logo| format!("icons/editors/{logo}.svg")),
+        logo: format!("icons/editors/{}.svg", candidate.logo),
         launch,
       })
     })
@@ -251,7 +249,7 @@ mod tests {
   fn the_picked_editor_wins_and_a_missing_one_falls_back_to_the_first() {
     let editor = |name| Editor {
       name,
-      logo: None,
+      logo: String::new(),
       launch: Launch::Program(PathBuf::from(name)),
     };
     let editors = [editor("Zed"), editor("VS Code")];

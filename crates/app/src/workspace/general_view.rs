@@ -55,7 +55,11 @@ impl Settings {
       ));
     };
     let names: Vec<&'static str> = workspace.editors.iter().map(|editor| editor.name).collect();
-    let options = names.iter().map(|name| SelectOption::new(*name)).collect();
+    let options = workspace
+      .editors
+      .iter()
+      .map(|editor| SelectOption::new(editor.name).icon(editor.logo.clone()))
+      .collect();
     let selected = names.iter().position(|name| *name == current.name);
     let handle = &self.handles.editor;
     let this = cx.entity();

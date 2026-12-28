@@ -37,9 +37,9 @@ use ui::button::{ghost_button, icon_button};
 use ui::card::{banner, lifted_pane, pane_frame, pane_header, window_frame};
 use ui::colors::{Colors, chrome_opacity, dim_overlay, glass, layer_opacity};
 use ui::icons::{
-  ICON_ADD, ICON_CLOSE, ICON_CODE, ICON_ELLIPSIS, ICON_EXPAND, ICON_FOLDER, ICON_FOLDER_OPENED,
-  ICON_RESTORE, ICON_SETTINGS, ICON_SIDEBAR, ICON_SOURCE_CONTROL, ICON_TERMINAL, IconSize,
-  ShellColors, StackColors, icon, shell_icon, small_icon, split_icon, stack_icon,
+  ICON_ADD, ICON_CLOSE, ICON_ELLIPSIS, ICON_EXPAND, ICON_FOLDER, ICON_FOLDER_OPENED, ICON_RESTORE,
+  ICON_SETTINGS, ICON_SIDEBAR, ICON_SOURCE_CONTROL, ICON_TERMINAL, IconSize, ShellColors,
+  StackColors, icon, shell_icon, small_icon, split_icon, stack_icon,
 };
 use ui::kbd::Kbd;
 use ui::menu::{
