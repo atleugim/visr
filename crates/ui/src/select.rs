@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-  App, Bounds, ElementId, FocusHandle, FontWeight, IntoElement, KeyDownEvent, MouseDownEvent,
+  App, Bounds, Div, ElementId, FocusHandle, FontWeight, IntoElement, KeyDownEvent, MouseDownEvent,
   Pixels, RenderOnce, ScrollHandle, SharedString, Window, anchored, canvas, deferred, div,
   prelude::*, px,
 };
@@ -30,6 +30,8 @@ type ChangeHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 #[derive(Debug, Clone, PartialEq)]
 pub struct SelectOption {
   pub label: SharedString,
+  /// The path of an icon drawn before the label.
+  pub icon: Option<SharedString>,
   pub font_family: Option<SharedString>,
   pub font_weight: Option<FontWeight>,
 }
@@ -38,9 +40,16 @@ impl SelectOption {
   pub fn new(label: impl Into<SharedString>) -> Self {
     Self {
       label: label.into(),
+      icon: None,
       font_family: None,
       font_weight: None,
     }
+  }
+
+  /// Draws the icon at `path` before the label.
+  pub fn icon(mut self, path: impl Into<SharedString>) -> Self {
+    self.icon = Some(path.into());
+    self
   }
 
   /// Draws the choice in `family`.
@@ -114,15 +123,30 @@ impl Select {
   }
 }
 
-/// The choice's look: its own font when it has one.
-fn styled(option: &SelectOption, element: gpui::Div) -> gpui::Div {
-  element
+/// The choice's icon, when it has one, and its label in its own font. A long label truncates.
+fn choice(option: &SelectOption, colors: Colors) -> Div {
+  let label = div()
+    .min_w_0()
+    .truncate()
     .when_some(option.font_family.clone(), |element, family| {
       element.font_family(family)
     })
     .when_some(option.font_weight, |element, weight| {
       element.font_weight(weight)
     })
+    .child(option.label.clone());
+  let mark = option
+    .icon
+    .clone()
+    .map(|path| icon(path, colors.text_muted, IconSize::Base));
+  div()
+    .flex_1()
+    .min_w_0()
+    .flex()
+    .items_center()
+    .gap_2()
+    .children(mark)
+    .child(label)
 }
 
 impl RenderOnce for Select {
@@ -158,8 +182,11 @@ impl RenderOnce for Select {
     let shown = motion::animated((self.id.clone(), "shown"), target, window, cx);
 
     let label = match current {
-      Some(option) => styled(option, div()).child(option.label.clone()),
+      Some(option) => choice(option, colors),
       None => div()
+        .flex_1()
+        .min_w_0()
+        .truncate()
         .text_color(colors.text_muted)
         .child(self.placeholder.clone()),
     };
@@ -204,7 +231,7 @@ impl RenderOnce for Select {
           .hover(move |face| face.bg(colors.surface_hover)),
       )
       .children(field_ring(focused || open, RADIUS_LG, colors))
-      .child(div().flex_1().min_w_0().truncate().child(label))
+      .child(label)
       .child(icon(ICON_SELECT, colors.text_muted, IconSize::Small))
       .child(measure)
       .on_click({
@@ -259,7 +286,7 @@ impl RenderOnce for Select {
           .cursor_pointer()
           .hover(move |row| row.bg(colors.surface_raised_hover))
           .active(move |row| row.bg(colors.surface_active))
-          .child(styled(option, div().flex_1().min_w_0().truncate()).child(option.label.clone()))
+          .child(choice(option, colors))
           .when(Some(index) == selected, |row| {
             row.child(icon(ICON_CHECK, colors.text, IconSize::Small))
           })

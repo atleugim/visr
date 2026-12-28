@@ -12,6 +12,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Drop a folder on the app icon to open a terminal in it; on macOS, also with Open With in Finder
 - Pick the code editor that opens folders and files in Settings → General, or with `editor` in
   `config.toml`
+- Each code editor shows its logo in Settings and in the More menu, VS Code included
 - Settings whose name doesn't say it all have an (i) that explains them
 
 ### Changed

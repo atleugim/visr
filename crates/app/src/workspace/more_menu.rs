@@ -194,8 +194,7 @@ impl Workspace {
       )
       .children(editor.map(|editor| {
         let label = format!("Open with {}", editor.name);
-        let logo = editor.logo.clone().unwrap_or(ICON_CODE.into());
-        let logo = icon(logo, colors.text_muted, IconSize::Small).into_any_element();
+        let logo = icon(editor.logo.clone(), colors.text_muted, IconSize::Small).into_any_element();
         menu_item_icon("open-editor", logo, &label, has_folder, menu_colors).when(
           has_folder,
           |item| {

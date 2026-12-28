@@ -31,7 +31,6 @@ solar_icons! {
   ICON_CHEVRON_RIGHT => "alt-arrow-right",
   ICON_CHECK => "check",
   ICON_CLOSE => "close",
-  ICON_CODE => "code",
   ICON_DONE => "check-circle",
   ICON_ELLIPSIS => "menu-dots",
   ICON_ENDED => "stop-circle",
