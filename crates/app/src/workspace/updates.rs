@@ -10,7 +10,7 @@ use ui::card::log_box;
 use ui::link::Link;
 use ui::row::setting_row;
 
-use super::appearance_view::{Row, section_title, setting_note, setting_warning, text_button};
+use super::appearance_view::{Row, setting_note, setting_warning, text_button};
 use super::settings::{Section, Settings, open_settings_on};
 use super::*;
 use crate::about::{REPOSITORY_URL, VERSION};
@@ -342,7 +342,7 @@ impl Settings {
     let updates = &self.updates;
     let visr = Row::new(
       setting_row(
-        "Version",
+        "Visr",
         div()
           .flex()
           .items_center()
@@ -362,7 +362,8 @@ impl Settings {
     let visr_note = Row::plain(setting_note(
       "Visr doesn't update itself yet. Download new versions from GitHub.",
       colors,
-    ));
+    ))
+    .under_previous();
     let label = match &updates.state {
       State::Checking => "Checking…",
       State::Available(_) => "Update",
@@ -392,7 +393,7 @@ impl Settings {
       .on_click(cx.listener(|settings, _, _, cx| settings.update_action(cx)));
     let core = Row::new(
       setting_row(
-        "Version",
+        "herdr-core",
         div()
           .flex()
           .items_center()
@@ -406,17 +407,18 @@ impl Settings {
       setting_warning(status, colors)
     } else {
       setting_note(status, colors)
-    });
+    })
+    .under_previous();
     let releases = install::releases_url();
     let source = matches!(updates.state, State::Available(_))
       .then(|| override_warning(&releases))
       .flatten()
-      .map(|text| Row::plain(setting_warning(text, colors)));
+      .map(|text| Row::plain(setting_warning(text, colors)).under_previous());
     let shown_log = matches!(updates.state, State::Installing(_) | State::Failed { .. })
       && !updates.log.is_empty();
     let log = shown_log.then(|| {
       let lines = &updates.log[updates.log.len().saturating_sub(LOG_LINES)..];
-      Row::plain(log_box(lines, colors).mx_2())
+      Row::plain(log_box(lines, colors).mx_2()).under_previous()
     });
     let copy = (shown_log && matches!(updates.state, State::Failed { .. })).then(|| {
       let text = updates.log.join("\n");
@@ -426,19 +428,13 @@ impl Settings {
         div().flex().px_2().py_1().child(button),
         handles.copy.is_focused(window),
       )
+      .under_previous()
     });
-    [
-      section_title("Visr"),
-      visr,
-      visr_note,
-      section_title("herdr-core"),
-      core,
-      status,
-    ]
-    .into_iter()
-    .chain(source)
-    .chain(log)
-    .chain(copy)
-    .collect()
+    [visr, visr_note, core, status]
+      .into_iter()
+      .chain(source)
+      .chain(log)
+      .chain(copy)
+      .collect()
   }
 }
