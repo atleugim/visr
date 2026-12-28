@@ -46,7 +46,7 @@ impl Settings {
   ) -> Row {
     let Some(current) = workspace.editor() else {
       return Row::plain(setting_note(
-        "No code editor was found. Install one and open Visr again to pick it here.",
+        "No code editor was found. Install one and go back to Visr's window to pick it here.",
         colors,
       ));
     };

@@ -207,6 +207,23 @@ impl Workspace {
     }
   }
 
+  /// Looks for the code editors again, off the UI thread: one may have been installed or removed
+  /// while the person was in another app.
+  pub(super) fn refresh_editors(&mut self, cx: &mut Context<Self>) {
+    self._editors_look = Some(cx.spawn(async move |this, cx| {
+      let found = cx
+        .background_executor()
+        .spawn(async { editors::installed() })
+        .await;
+      let _ = this.update(cx, |workspace, cx| {
+        if workspace.editors != found {
+          workspace.editors = found;
+          cx.notify();
+        }
+      });
+    }));
+  }
+
   /// The editor folders and files open in: the one picked in Settings or, without it on this
   /// machine, the first one found.
   pub(super) fn editor(&self) -> Option<&Editor> {
