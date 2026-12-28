@@ -45,6 +45,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Putting a setting back to its default leaves the comment above it in `config.toml` where it was
 - A font size or line height of 0 in `config.toml` no longer freezes Visr: it uses the closest valid
   one and tells you
+- Holding Shift or another button while letting go of the mouse no longer leaves a program thinking
+  the button is still down
 
 ## [0.4.1] - 2026-12-24
 

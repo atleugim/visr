@@ -2,8 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui::Keystroke;
+use gpui::{Keystroke, MouseButton};
 use term::keys::{Key, Mods, encode};
+use term::mouse::Button;
 
 /// The systems whose keyboards and shells differ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -220,6 +221,51 @@ impl Wheel {
   }
 }
 
+/// The button a terminal program can hear about. `None` for the ones that go back and forward.
+pub(crate) fn button(button: MouseButton) -> Option<Button> {
+  match button {
+    MouseButton::Left => Some(Button::Left),
+    MouseButton::Middle => Some(Button::Middle),
+    MouseButton::Right => Some(Button::Right),
+    MouseButton::Navigate(_) => None,
+  }
+}
+
+/// The mouse buttons held down whose press the program was told about: it has to hear of each
+/// one's release, and of no other's.
+#[derive(Debug, Default)]
+pub(crate) struct ReportedButtons {
+  /// The last one pressed is at the end.
+  held: Vec<Button>,
+  /// The `(row, col)` the mouse was last over.
+  cell: (usize, usize),
+}
+
+impl ReportedButtons {
+  pub(crate) fn any(&self) -> bool {
+    !self.held.is_empty()
+  }
+
+  pub(crate) fn press(&mut self, button: Button, cell: (usize, usize)) {
+    self.held.retain(|held| *held != button);
+    self.held.push(button);
+    self.cell = cell;
+  }
+
+  /// The button to report as dragging, once the mouse is over another cell.
+  pub(crate) fn drag_to(&mut self, cell: (usize, usize)) -> Option<Button> {
+    let button = *self.held.last()?;
+    (std::mem::replace(&mut self.cell, cell) != cell).then_some(button)
+  }
+
+  /// Whether the program was told about `button`'s press, so it has to hear that it went up.
+  pub(crate) fn release(&mut self, button: Button) -> bool {
+    let held = self.held.len();
+    self.held.retain(|held| *held != button);
+    self.held.len() < held
+  }
+}
+
 fn named_key(key: &str) -> Option<Key> {
   let named = match key {
     "enter" => Key::Enter,
@@ -269,6 +315,30 @@ mod tests {
       );
     }
     assert_eq!(bytes("cmd-k", Platform::MacOs), None);
+  }
+
+  #[test]
+  fn each_reported_button_is_released_once() {
+    let mut reported = ReportedButtons::default();
+    reported.press(Button::Left, (0, 0));
+    // The right button went down with Shift held, so the program knows nothing of it.
+    assert!(!reported.release(Button::Right));
+    reported.press(Button::Right, (0, 0));
+    assert!(reported.release(Button::Right));
+    assert!(reported.any());
+    assert!(reported.release(Button::Left));
+    assert!(!reported.release(Button::Left));
+    assert!(!reported.any());
+  }
+
+  #[test]
+  fn a_drag_is_reported_once_for_each_cell() {
+    let mut reported = ReportedButtons::default();
+    assert_eq!(reported.drag_to((1, 1)), None);
+    reported.press(Button::Left, (0, 0));
+    assert_eq!(reported.drag_to((0, 0)), None);
+    assert_eq!(reported.drag_to((0, 1)), Some(Button::Left));
+    assert_eq!(reported.drag_to((0, 1)), None);
   }
 
   #[test]

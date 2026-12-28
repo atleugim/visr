@@ -15,7 +15,7 @@ use hc_client::{Attachment, Client};
 use hc_proto::types::AttachParams;
 
 use crate::SIDEBAR_WIDTH;
-use crate::input::{self, Wheel};
+use crate::input::{self, ReportedButtons, Wheel};
 use config::FontConfig;
 use term::keys::{Key, Mods, encode, paste};
 use term::mouse::{self, Button, Kind, MouseEvent};
@@ -92,8 +92,8 @@ pub(crate) struct TerminalView {
   focus_handle: FocusHandle,
   wheel: Wheel,
   selecting: bool,
-  /// A button held down that the program is being told about, and the cell it was last over.
-  reporting: Option<(Button, (usize, usize))>,
+  /// The buttons held down that the program was told about.
+  reported: ReportedButtons,
   blink_on: bool,
   /// IME composition in progress (a dead key's accent, a CJK candidate).
   marked_text: Option<String>,
@@ -216,7 +216,7 @@ impl TerminalView {
       focus_handle,
       wheel: Wheel::default(),
       selecting: false,
-      reporting: None,
+      reported: ReportedButtons::default(),
       blink_on: true,
       marked_text: None,
       resize_task: None,
@@ -377,15 +377,12 @@ impl TerminalView {
   fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
     self.focus_handle.focus(window, cx);
     cx.emit(PaneFocused);
-    let button = match event.button {
-      MouseButton::Left => Button::Left,
-      MouseButton::Middle => Button::Middle,
-      MouseButton::Right => Button::Right,
-      _ => return,
+    let Some(button) = input::button(event.button) else {
+      return;
     };
     let cell = self.cell_under(event.position);
     if self.report(button, Kind::Press, event.position, event.modifiers) {
-      self.reporting = Some((button, cell));
+      self.reported.press(button, cell);
       return;
     }
     if button == Button::Left {
@@ -401,12 +398,14 @@ impl TerminalView {
     _window: &mut Window,
     cx: &mut Context<Self>,
   ) {
-    if let Some((button, last)) = self.reporting {
+    if self.reported.any() {
       let cell = self.cell_under(event.position);
       let drags = self.screen.mouse().is_some_and(|mode| mode.drags);
-      if drags && event.pressed_button.is_some() && cell != last {
+      if drags
+        && event.pressed_button.is_some()
+        && let Some(button) = self.reported.drag_to(cell)
+      {
         self.report(button, Kind::Drag, event.position, event.modifiers);
-        self.reporting = Some((button, cell));
       }
       return;
     }
@@ -418,8 +417,19 @@ impl TerminalView {
   }
 
   fn on_mouse_up(&mut self, event: &MouseUpEvent, _window: &mut Window, cx: &mut Context<Self>) {
-    if let Some((button, _)) = self.reporting.take() {
-      self.report(button, Kind::Release, event.position, event.modifiers);
+    let Some(button) = input::button(event.button) else {
+      return;
+    };
+    if self.reported.release(button) {
+      // The program got the press, so it gets the release even if Shift went down since then.
+      let modifiers = Modifiers {
+        shift: false,
+        ..event.modifiers
+      };
+      self.report(button, Kind::Release, event.position, modifiers);
+      return;
+    }
+    if button != Button::Left || !self.selecting {
       return;
     }
     self.selecting = false;
