@@ -40,6 +40,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A folder's + in the sidebar lines up with the other rows' buttons when the folder has no graph
 - A setting changed while another one fails to save is saved too, instead of being lost
 - The tab you are in stays in front when the terminal of an earlier tab ends
+- Changing a shortcut in Settings keeps your other ones when `keys` is written on one line in
+  `config.toml`
+- Putting a setting back to its default leaves the comment above it in `config.toml` where it was
+- A font size or line height of 0 in `config.toml` no longer freezes Visr: it uses the closest valid
+  one and tells you
+- Holding Shift or another button while letting go of the mouse no longer leaves a program thinking
+  the button is still down
+- A drag or a text selection that ends outside its pane finishes there, instead of going on when the
+  mouse comes back
+- Accents stored apart from their letter, as in some macOS file names, show in the terminals
+- The wallpaper's `image` in `config.toml` can start with `~`
+- Ctrl+/ undoes in programs such as Emacs and the shell instead of typing a slash
+- The three dots menu of a pane is always right before its close button, also in a split,
+  and offers to zoom the pane when that button doesn't fit
 
 ## [0.4.1] - 2026-12-24
 

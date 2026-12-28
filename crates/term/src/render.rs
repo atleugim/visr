@@ -108,6 +108,25 @@ fn shade(c: char) -> Option<f32> {
   }
 }
 
+/// Whether a character that takes no column of its own is drawn on the one before it, as an accent
+/// is. The rest would move what comes after them: the ones that join emoji or make them wider, as
+/// the grid keeps the columns of each part, and the ones that change the direction of the text.
+fn is_mark(c: char) -> bool {
+  !matches!(
+    c,
+    '\u{ad}'
+      | '\u{61c}'
+      | '\u{180b}'..='\u{180f}'
+      | '\u{200b}'..='\u{200f}'
+      | '\u{2028}'..='\u{202e}'
+      | '\u{2060}'..='\u{206f}'
+      | '\u{20e3}'
+      | '\u{fe00}'..='\u{fe0f}'
+      | '\u{feff}'
+      | '\u{e0000}'..='\u{e0fff}'
+  )
+}
+
 fn mix(fg: Rgb, bg: Rgb, amount: f32) -> Rgb {
   let channel = |f: u8, b: u8| (b as f32 + (f as f32 - b as f32) * amount).round() as u8;
   Rgb {
@@ -183,20 +202,22 @@ pub fn row_runs(
       continue;
     }
     let (fg, bg) = style.colors(screen, row, col, palette);
-    let c = if block_rects(cell.c).is_some() || shade(cell.c).is_some() {
-      ' '
+    let start = text.len();
+    if block_rects(cell.c).is_some() || shade(cell.c).is_some() {
+      text.push(' ');
     } else {
-      cell.c
-    };
+      text.push(cell.c);
+      let marks = cell.zerowidth().unwrap_or_default();
+      text.extend(marks.iter().filter(|mark| is_mark(**mark)));
+    }
     let run = Run {
-      len: c.len_utf8(),
+      len: text.len() - start,
       fg,
       bg: (bg != palette.background).then_some(bg),
       bold: cell.flags.contains(Flags::BOLD),
       italic: cell.flags.contains(Flags::ITALIC),
       underline: cell.flags.intersects(Flags::ALL_UNDERLINES),
     };
-    text.push(c);
     match runs.last_mut() {
       Some(last) if last.same_style(&run) => last.len += run.len,
       _ => runs.push(run),
@@ -222,4 +243,47 @@ pub fn row_blocks(screen: &Screen, row: usize, palette: &Palette, show_cursor: b
       Some(Block { col, color, rects })
     })
     .collect()
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  fn drawn(output: &str) -> (String, Vec<Run>) {
+    let color = |level| Rgb {
+      r: level,
+      g: level,
+      b: level,
+    };
+    let palette = Palette {
+      ansi: [color(100); 16],
+      foreground: color(255),
+      background: color(0),
+      cursor: color(200),
+      selection: color(50),
+    };
+    let mut screen = Screen::new(8, 1);
+    screen.feed(output.as_bytes());
+    row_runs(&screen, 0, &palette, false)
+  }
+
+  #[test]
+  fn an_accent_stored_apart_is_drawn_on_its_letter() {
+    let (text, runs) = drawn("e\u{301}\x1b[31mn\u{303}\x1b[mo");
+    assert_eq!(text, "e\u{301}n\u{303}o     ");
+    let lengths: Vec<usize> = runs.iter().map(|run| run.len).collect();
+    assert_eq!(lengths, [3, 3, 6]);
+  }
+
+  #[test]
+  fn what_would_move_the_next_columns_is_left_out() {
+    // Two emoji joined in one, a heart asked to be an emoji, and text turned right to left.
+    for (output, text) in [
+      ("\u{1f469}\u{200d}\u{1f467}x", "\u{1f469}\u{1f467}x   "),
+      ("\u{2764}\u{fe0f}x", "\u{2764}x      "),
+      ("a\u{202e}bc", "abc     "),
+    ] {
+      assert_eq!(drawn(output).0, text);
+    }
+  }
 }

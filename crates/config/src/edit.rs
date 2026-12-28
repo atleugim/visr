@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use toml_edit::{Decor, DocumentMut, Item, Table, Value, value};
+use toml_edit::{DocumentMut, Item, Table, Value, value};
 
 use crate::{
   Action, Config, ConfigError, FontConfig, KeySetting, Notifications, ThemeChoice, Wallpaper,
@@ -192,11 +192,31 @@ pub fn set_font(text: &str, font: &FontConfig) -> Result<String, ConfigError> {
 
 /// Writes each action's line under `[keys]`: the key, an empty string for none, or no line for
 /// the default. The table goes away once it is empty. Other keys, comments and layout stay as they
-/// were.
+/// were, except that a table written on one line gets its own header.
 pub fn set_keys(text: &str, keys: &[(Action, KeySetting)]) -> Result<String, ConfigError> {
   let mut doc = parse(text)?;
   if !doc.get("keys").is_some_and(Item::is_table) {
-    doc.insert("keys", Item::Table(Table::new()));
+    // `keys = { … }` on one line holds shortcuts too: they move under the header, with the comments
+    // above and after the line. It keeps its place among the settings.
+    let above = comment_above(&doc, "keys").map(str::to_owned);
+    let inline = doc.get_mut("keys").map(std::mem::take);
+    let after = inline
+      .as_ref()
+      .and_then(|item| item.as_value()?.decor().suffix()?.as_str())
+      .map(str::to_owned);
+    let mut table = inline
+      .and_then(|item| item.into_table().ok())
+      .unwrap_or_default();
+    if let Some(above) = above {
+      table.decor_mut().set_prefix(above);
+    }
+    if let Some(after) = after {
+      table.decor_mut().set_suffix(after);
+    }
+    doc["keys"] = Item::Table(table);
+    if let Some(mut key) = doc.key_mut("keys") {
+      key.leaf_decor_mut().clear();
+    }
   }
   let table = doc["keys"]
     .as_table_mut()
@@ -242,34 +262,50 @@ fn set_value(table: &mut Table, key: &str, mut new: Value) {
 /// header comment isn't lost with the first key.
 fn remove_keeping_comment(doc: &mut DocumentMut, key: &str) {
   let root = doc.as_table_mut();
-  // The comment over a table's header is the table's, not its key's.
-  let decor = match root.get(key) {
-    Some(Item::Table(table)) => Some(table.decor()),
-    _ => root.key(key).map(|key| key.leaf_decor()),
-  };
-  let above = decor
-    .and_then(|decor| decor.prefix()?.as_str())
+  let above = comment_above(root, key).map(str::to_owned);
+  let next = root
+    .iter()
+    .map(|(name, _)| name)
+    .skip_while(|name| *name != key)
+    .nth(1)
     .map(str::to_owned);
   root.remove(key);
   let Some(above) = above.filter(|text| !text.trim().is_empty()) else {
     return;
   };
-  let Some(next) = root.iter().next().map(|(name, _)| name.to_owned()) else {
+  let Some(next) = next else {
     let trailing = format!("{above}{}", doc.trailing().as_str().unwrap_or_default());
     doc.set_trailing(trailing);
     return;
   };
-  let root = doc.as_table_mut();
-  if let Some(Item::Table(table)) = root.get_mut(&next) {
-    prepend_comment(table.decor_mut(), &above);
-  } else if let Some(mut key) = root.key_mut(&next) {
-    prepend_comment(key.leaf_decor_mut(), &above);
-  }
+  prepend_comment(doc.as_table_mut(), &next, &above);
 }
 
-fn prepend_comment(decor: &mut Decor, above: &str) {
-  let rest = decor.prefix().and_then(|p| p.as_str()).unwrap_or_default();
-  decor.set_prefix(format!("{above}{rest}"));
+/// What is written above `key`. A table's is over its header, and that of a dotted key such as
+/// `font.size` is on its last part.
+fn comment_above<'a>(table: &'a Table, key: &str) -> Option<&'a str> {
+  let decor = match table.get(key) {
+    Some(Item::Table(inner)) if inner.is_dotted() => {
+      return comment_above(inner, inner.iter().next()?.0);
+    }
+    Some(Item::Table(inner)) => inner.decor(),
+    _ => table.key(key)?.leaf_decor(),
+  };
+  decor.prefix()?.as_str()
+}
+
+/// Writes `above` before what [`comment_above`] reads for `key`.
+fn prepend_comment(table: &mut Table, key: &str, above: &str) {
+  let prefix = format!("{above}{}", comment_above(table, key).unwrap_or_default());
+  if let Some(Item::Table(inner)) = table.get_mut(key) {
+    let first = inner.iter().next().map(|(name, _)| name.to_owned());
+    match first.filter(|_| inner.is_dotted()) {
+      Some(first) => prepend_comment(inner, &first, above),
+      None => inner.decor_mut().set_prefix(prefix),
+    }
+  } else if let Some(mut key) = table.key_mut(key) {
+    key.leaf_decor_mut().set_prefix(prefix);
+  }
 }
 
 /// Two decimals, so `0.1 + 0.2` is written as `0.3` and not `0.30000000000000004`.
@@ -301,6 +337,43 @@ mod tests {
       assert!(!out.contains("theme"), "{out}");
       assert!(out.contains("# my settings") && out.contains("new_tab = \"cmd-t\""));
     }
+  }
+
+  #[test]
+  fn a_removed_settings_comment_goes_to_the_one_after_it() {
+    let before = "# header\neditor = \"zed\"\n";
+    let removed = "# about the font\nui_font = \"Inter\"\n";
+    let out = |after: &str| set_ui_font(&format!("{before}{removed}{after}"), None).expect("valid");
+    for after in [
+      "graph_view = false\n",
+      "[keys]\nnew_tab = \"cmd-t\"\n",
+      "font.size = 14\n",
+      // Nothing comes after it: the comment stays where it was.
+      "",
+    ] {
+      assert_eq!(out(after), format!("{before}# about the font\n{after}"));
+    }
+  }
+
+  #[test]
+  fn a_removed_dotted_settings_comment_is_kept() {
+    let text = "editor = \"zed\"\n# about the font\nfont.size = 14\ngraph_view = false\n";
+    let out = set_font(text, &Config::defaults().font).expect("valid");
+    assert_eq!(
+      out,
+      "editor = \"zed\"\n# about the font\ngraph_view = false\n"
+    );
+  }
+
+  #[test]
+  fn removing_the_last_shortcut_of_an_inline_table_keeps_its_comment_in_place() {
+    let text = "editor = \"zed\"\n# my keys\nkeys = { new_tab = \"ctrl-alt-y\" }\n\
+                [theme]\ndark = \"nord\"\n";
+    let out = set_keys(text, &[(Action::NewTab, KeySetting::Default)]).expect("valid");
+    assert_eq!(
+      out,
+      "editor = \"zed\"\n# my keys\n[theme]\ndark = \"nord\"\n"
+    );
   }
 
   #[test]
@@ -470,6 +543,22 @@ mod tests {
       assert_eq!(keys.binding(Action::NewTab), Some(&split));
       assert_eq!(keys.binding(Action::SplitRight), None);
     }
+  }
+
+  #[test]
+  fn changing_a_shortcut_keeps_the_others_of_an_inline_table() {
+    let text = "ui_font = \"Inter\"\n# my keys\n\
+                keys = { new_tab = \"ctrl-alt-y\", close_tab = \"\" } # mine\n\n[theme]\ndark = \"nord\"\n";
+    let split = parse_binding("ctrl-alt-u").expect("a key");
+    let changes = [(Action::SplitRight, KeySetting::Key(split.clone()))];
+    let out = set_keys(text, &changes).expect("valid");
+    let read = Config::parse(&out).expect("valid");
+    let new_tab = parse_binding("ctrl-alt-y").expect("a key");
+    assert_eq!(read.keys.binding(Action::NewTab), Some(&new_tab));
+    assert_eq!(read.keys.binding(Action::CloseTab), None);
+    assert_eq!(read.keys.binding(Action::SplitRight), Some(&split));
+    assert_eq!(read.theme.dark, "nord");
+    assert!(out.contains("# my keys\n[keys] # mine\n"), "{out}");
   }
 
   #[test]

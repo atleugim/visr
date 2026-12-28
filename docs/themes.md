@@ -176,6 +176,7 @@ dim = 0.3
 | `dim`   | `0.0`   | From `-0.6` (lighter) to `0.6` (darker), to keep text readable. |
 
 - A relative `image` path is read from the folder that holds `config.toml`.
+- A leading `~` in `image` is your home folder.
 - A `dim` outside `-0.6` to `0.6` is clamped, and Visr tells you once.
 - Unknown keys in the table are an error.
 

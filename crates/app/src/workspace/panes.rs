@@ -254,12 +254,20 @@ impl Workspace {
       .is_some_and(|tab| tab.root.leaves().len() > 1);
     let zoom_icon = if zoomed { ICON_RESTORE } else { ICON_EXPAND };
     let zoom_button = split.then(|| {
-      self.pane_button(
-        address,
-        Action::ZoomPane,
-        icon(zoom_icon, dim, IconSize::Small).into_any_element(),
-        cx,
-      )
+      let places = Rc::clone(&self.zoom_bounds);
+      let measured = address.to_string();
+      div()
+        .relative()
+        .flex_none()
+        .child(self.pane_button(
+          address,
+          Action::ZoomPane,
+          icon(zoom_icon, dim, IconSize::Small).into_any_element(),
+          cx,
+        ))
+        .child(measure(move |bounds| {
+          places.borrow_mut().insert(measured, bounds);
+        }))
     });
     // The focused pane shows its buttons; the others show them on hover. They are laid out from the
     // right, and in a pane too narrow for all, the ones that split it wrap out of sight first.
@@ -282,8 +290,8 @@ impl Workspace {
         icon(ICON_CLOSE, dim, IconSize::Small).into_any_element(),
         cx,
       ))
-      .children(zoom_button)
       .child(self.more_button(address, cx))
+      .children(zoom_button)
       .child(self.panel_button(address, cx))
       .child(self.pane_button(
         address,

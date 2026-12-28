@@ -107,6 +107,8 @@ fn encode_char(c: char, mods: Mods) -> Vec<u8> {
     (true, ' ' | '@' | '2') => bytes.push(0x00),
     (true, 'a'..='z' | 'A'..='Z') => bytes.push(c.to_ascii_lowercase() as u8 & 0x1f),
     (true, '[' | '\\' | ']' | '^' | '_') => bytes.push(c as u8 & 0x1f),
+    // The same byte as ctrl-_, which is what programs read as undo.
+    (true, '/') => bytes.push(0x1f),
     _ => bytes.extend(c.to_string().as_bytes()),
   }
   bytes
@@ -170,5 +172,20 @@ mod tests {
       ..Mods::default()
     };
     assert_eq!(encode(Key::Backspace, ctrl, false), [0x08]);
+  }
+
+  #[test]
+  fn ctrl_slash_is_the_undo_byte() {
+    let slash = |ctrl, alt| {
+      let mods = Mods {
+        ctrl,
+        alt,
+        ..Mods::default()
+      };
+      encode(Key::Char('/'), mods, false)
+    };
+    assert_eq!(slash(true, false), [0x1f]);
+    assert_eq!(slash(true, true), [0x1b, 0x1f]);
+    assert_eq!(slash(false, false), b"/");
   }
 }

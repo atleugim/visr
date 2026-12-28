@@ -2,8 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui::Keystroke;
+use gpui::{Keystroke, MouseButton};
 use term::keys::{Key, Mods, encode};
+use term::mouse::Button;
 
 /// The systems whose keyboards and shells differ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -220,6 +221,87 @@ impl Wheel {
   }
 }
 
+/// The button a terminal program can hear about. `None` for the ones that go back and forward.
+pub(crate) fn button(button: MouseButton) -> Option<Button> {
+  match button {
+    MouseButton::Left => Some(Button::Left),
+    MouseButton::Middle => Some(Button::Middle),
+    MouseButton::Right => Some(Button::Right),
+    MouseButton::Navigate(_) => None,
+  }
+}
+
+/// The mouse buttons pressed on a terminal and still down. A program has to hear of the release of
+/// each press it was told about, and of no other.
+#[derive(Debug, Default)]
+pub(crate) struct PressedButtons {
+  /// The last one pressed is at the end.
+  pressed: Vec<PressedButton>,
+  /// The `(row, col)` the mouse was last over.
+  cell: (usize, usize),
+}
+
+/// One button held down on a terminal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PressedButton {
+  pub(crate) button: Button,
+  /// Whether the program was told about the press.
+  pub(crate) reported: bool,
+}
+
+impl PressedButtons {
+  pub(crate) fn any_reported(&self) -> bool {
+    self.pressed.iter().any(|pressed| pressed.reported)
+  }
+
+  pub(crate) fn press(&mut self, new: PressedButton, cell: (usize, usize)) {
+    self.pressed.retain(|pressed| pressed.button != new.button);
+    self.pressed.push(new);
+    self.cell = cell;
+  }
+
+  /// Notes a button that went down outside the terminal while another is held on it, so its release
+  /// isn't taken for the held one's.
+  pub(crate) fn press_elsewhere(&mut self, button: Button) {
+    if !self.pressed.is_empty() {
+      // Beside the held one, even under the same name: ctrl and the left button is a right one too.
+      self.pressed.push(PressedButton {
+        button,
+        reported: false,
+      });
+    }
+  }
+
+  /// The button to report as dragging, once the mouse is over another cell.
+  pub(crate) fn drag_to(&mut self, cell: (usize, usize)) -> Option<Button> {
+    let dragging = self.pressed.iter().rfind(|pressed| pressed.reported)?;
+    (std::mem::replace(&mut self.cell, cell) != cell).then_some(dragging.button)
+  }
+
+  /// The press that `button` going up ends. `None` when it began somewhere else.
+  pub(crate) fn release(&mut self, button: Button) -> Option<PressedButton> {
+    self.release_on(button, Platform::CURRENT)
+  }
+
+  fn release_on(&mut self, button: Button, platform: Platform) -> Option<PressedButton> {
+    let find = |button| {
+      self
+        .pressed
+        .iter()
+        .rposition(|pressed| pressed.button == button)
+    };
+    // On macOS GPUI calls the left button right while ctrl is held, so a press can end under the
+    // other name when ctrl went down or up in between.
+    let other_name = match (platform, button) {
+      (Platform::MacOs, Button::Left) => Some(Button::Right),
+      (Platform::MacOs, Button::Right) => Some(Button::Left),
+      _ => None,
+    };
+    let index = find(button).or_else(|| find(other_name?))?;
+    Some(self.pressed.remove(index))
+  }
+}
+
 fn named_key(key: &str) -> Option<Key> {
   let named = match key {
     "enter" => Key::Enter,
@@ -269,6 +351,84 @@ mod tests {
       );
     }
     assert_eq!(bytes("cmd-k", Platform::MacOs), None);
+  }
+
+  const LEFT: PressedButton = PressedButton {
+    button: Button::Left,
+    reported: true,
+  };
+  const RIGHT: PressedButton = PressedButton {
+    button: Button::Right,
+    reported: true,
+  };
+
+  #[test]
+  fn each_button_ends_its_own_press_once() {
+    // Pressed with Shift held, so the program knows nothing of it.
+    let unreported = PressedButton {
+      reported: false,
+      ..RIGHT
+    };
+    for platform in [Platform::MacOs, Platform::Windows] {
+      for right in [RIGHT, unreported] {
+        let mut pressed = PressedButtons::default();
+        pressed.press(LEFT, (0, 0));
+        pressed.press(right, (0, 0));
+        assert_eq!(pressed.release_on(Button::Right, platform), Some(right));
+        assert!(pressed.any_reported());
+        assert_eq!(pressed.release_on(Button::Left, platform), Some(LEFT));
+        assert_eq!(pressed.release_on(Button::Left, platform), None);
+        assert!(!pressed.any_reported());
+      }
+    }
+  }
+
+  #[test]
+  fn on_macos_a_press_ends_under_the_name_ctrl_gives_its_button() {
+    for (press, release) in [(LEFT, Button::Right), (RIGHT, Button::Left)] {
+      let mut pressed = PressedButtons::default();
+      pressed.press(press, (0, 0));
+      assert_eq!(pressed.release_on(release, Platform::Windows), None);
+      assert_eq!(pressed.release_on(release, Platform::MacOs), Some(press));
+    }
+  }
+
+  #[test]
+  fn a_click_elsewhere_leaves_the_held_button_alone() {
+    for platform in [Platform::MacOs, Platform::Windows] {
+      let mut pressed = PressedButtons::default();
+      pressed.press_elsewhere(Button::Right);
+      assert_eq!(pressed.release_on(Button::Right, platform), None);
+      pressed.press(LEFT, (0, 0));
+      pressed.press_elsewhere(Button::Right);
+      let elsewhere = pressed.release_on(Button::Right, platform);
+      assert!(elsewhere.is_some_and(|press| !press.reported));
+      assert_eq!(pressed.release_on(Button::Left, platform), Some(LEFT));
+    }
+  }
+
+  #[test]
+  fn a_click_elsewhere_with_the_same_name_keeps_the_held_press() {
+    // Ctrl and left, held as right after ctrl goes up, and then a real right click elsewhere.
+    let mut pressed = PressedButtons::default();
+    pressed.press(RIGHT, (0, 0));
+    pressed.press_elsewhere(Button::Right);
+    let elsewhere = pressed.release_on(Button::Right, Platform::MacOs);
+    assert!(elsewhere.is_some_and(|press| !press.reported));
+    assert_eq!(
+      pressed.release_on(Button::Left, Platform::MacOs),
+      Some(RIGHT)
+    );
+  }
+
+  #[test]
+  fn a_drag_is_reported_once_for_each_cell() {
+    let mut pressed = PressedButtons::default();
+    assert_eq!(pressed.drag_to((1, 1)), None);
+    pressed.press(LEFT, (0, 0));
+    assert_eq!(pressed.drag_to((0, 0)), None);
+    assert_eq!(pressed.drag_to((0, 1)), Some(Button::Left));
+    assert_eq!(pressed.drag_to((0, 1)), None);
   }
 
   #[test]
