@@ -15,7 +15,7 @@ use hc_client::{Attachment, Client};
 use hc_proto::types::AttachParams;
 
 use crate::SIDEBAR_WIDTH;
-use crate::input::{self, ReportedButtons, Wheel};
+use crate::input::{self, PressedButton, PressedButtons, Wheel};
 use config::FontConfig;
 use term::keys::{Key, Mods, encode, paste};
 use term::mouse::{self, Button, Kind, MouseEvent};
@@ -92,8 +92,7 @@ pub(crate) struct TerminalView {
   focus_handle: FocusHandle,
   wheel: Wheel,
   selecting: bool,
-  /// The buttons held down that the program was told about.
-  reported: ReportedButtons,
+  pressed: PressedButtons,
   blink_on: bool,
   /// IME composition in progress (a dead key's accent, a CJK candidate).
   marked_text: Option<String>,
@@ -216,7 +215,7 @@ impl TerminalView {
       focus_handle,
       wheel: Wheel::default(),
       selecting: false,
-      reported: ReportedButtons::default(),
+      pressed: PressedButtons::default(),
       blink_on: true,
       marked_text: None,
       resize_task: None,
@@ -381,11 +380,9 @@ impl TerminalView {
       return;
     };
     let cell = self.cell_under(event.position);
-    if self.report(button, Kind::Press, event.position, event.modifiers) {
-      self.reported.press(button, cell);
-      return;
-    }
-    if button == Button::Left {
+    let reported = self.report(button, Kind::Press, event.position, event.modifiers);
+    self.pressed.press(PressedButton { button, reported }, cell);
+    if !reported && button == Button::Left {
       self.screen.select_start(cell.0, cell.1);
       self.selecting = true;
       cx.notify();
@@ -398,12 +395,12 @@ impl TerminalView {
     _window: &mut Window,
     cx: &mut Context<Self>,
   ) {
-    if self.reported.any() {
+    if self.pressed.any_reported() {
       let cell = self.cell_under(event.position);
       let drags = self.screen.mouse().is_some_and(|mode| mode.drags);
       if drags
         && event.pressed_button.is_some()
-        && let Some(button) = self.reported.drag_to(cell)
+        && let Some(button) = self.pressed.drag_to(cell)
       {
         self.report(button, Kind::Drag, event.position, event.modifiers);
       }
@@ -416,11 +413,14 @@ impl TerminalView {
     }
   }
 
+  /// Ends what a press on this terminal started. It also hears of presses that began elsewhere, and
+  /// leaves those alone.
   fn on_mouse_up(&mut self, event: &MouseUpEvent, _window: &mut Window, cx: &mut Context<Self>) {
-    let Some(button) = input::button(event.button) else {
+    let released = input::button(event.button).and_then(|button| self.pressed.release(button));
+    let Some(PressedButton { button, reported }) = released else {
       return;
     };
-    if self.reported.release(button) {
+    if reported {
       // The program got the press, so it gets the release even if Shift went down since then.
       let modifiers = Modifiers {
         shift: false,
@@ -429,7 +429,7 @@ impl TerminalView {
       self.report(button, Kind::Release, event.position, modifiers);
       return;
     }
-    if button != Button::Left || !self.selecting {
+    if button != Button::Left {
       return;
     }
     self.selecting = false;
@@ -727,6 +727,10 @@ impl Render for TerminalView {
       .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
       .on_mouse_up(MouseButton::Middle, cx.listener(Self::on_mouse_up))
       .on_mouse_up(MouseButton::Right, cx.listener(Self::on_mouse_up))
+      // A press here can end anywhere. GPUI also counts the pointer as out after a key press.
+      .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
+      .on_mouse_up_out(MouseButton::Middle, cx.listener(Self::on_mouse_up))
+      .on_mouse_up_out(MouseButton::Right, cx.listener(Self::on_mouse_up))
       .on_scroll(cx.listener(Self::on_scroll_wheel))
       .on_drag_move(on_files_over)
       .on_drop(cx.listener(Self::on_drop_files))

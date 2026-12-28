@@ -47,6 +47,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   one and tells you
 - Holding Shift or another button while letting go of the mouse no longer leaves a program thinking
   the button is still down
+- A drag or a text selection that ends outside its pane finishes there, instead of going on when the
+  mouse comes back
 
 ## [0.4.1] - 2026-12-24
 
