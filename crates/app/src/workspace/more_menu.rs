@@ -148,7 +148,7 @@ impl Workspace {
     let address = menu.address.clone();
     let folder = menu.folder.clone();
     let has_folder = folder.is_some();
-    let editor = self.editors.first().cloned();
+    let editor = self.editor().cloned();
     let open_folder = folder.clone();
     let open_editor = folder.clone();
     let new_terminal = folder;

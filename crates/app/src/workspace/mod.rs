@@ -68,6 +68,7 @@ mod config_watch;
 mod drag;
 mod files;
 mod font_view;
+mod general_view;
 mod graph;
 mod keys_view;
 mod models;

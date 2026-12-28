@@ -207,9 +207,14 @@ impl Workspace {
     }
   }
 
-  /// Where a new editor window or file opens: the best editor found, if any.
+  /// The editor folders and files open in: the one picked in Settings or, without it on this
+  /// machine, the first one found.
+  pub(super) fn editor(&self) -> Option<&Editor> {
+    editors::pick(&self.editors, self.config.editor.as_deref())
+  }
+
   pub(super) fn open_in_editor(&self, path: &std::path::Path) {
-    if let Some(editor) = self.editors.first() {
+    if let Some(editor) = self.editor() {
       editor.open(path);
     }
   }

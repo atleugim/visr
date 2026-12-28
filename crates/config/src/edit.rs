@@ -103,6 +103,16 @@ pub fn set_new_terminal_folder(text: &str, folder: Option<&Path>) -> Result<Stri
   Ok(doc.to_string())
 }
 
+/// Sets or removes the `editor` line. `None` removes it, for the first editor found.
+pub fn set_editor(text: &str, name: Option<&str>) -> Result<String, ConfigError> {
+  let mut doc = parse(text)?;
+  match name {
+    None => remove_keeping_comment(&mut doc, "editor"),
+    Some(name) => set_value(doc.as_table_mut(), "editor", name.into()),
+  }
+  Ok(doc.to_string())
+}
+
 /// Writes the `[wallpaper]` table, or removes it for `None`. Other keys, comments and layout stay
 /// as they were.
 pub fn set_wallpaper(text: &str, wallpaper: Option<&Wallpaper>) -> Result<String, ConfigError> {
@@ -546,6 +556,17 @@ mod tests {
     );
     let empty = Config::parse("new_terminal_folder = \"\"").expect("valid");
     assert_eq!(empty.new_terminal_folder, None);
+  }
+
+  #[test]
+  fn set_editor_writes_and_removes_the_line() {
+    let out = set_editor(HAND_WRITTEN, Some("VS Code")).expect("valid");
+    assert_eq!(
+      Config::parse(&out).expect("valid").editor.as_deref(),
+      Some("VS Code")
+    );
+    assert_eq!(set_editor(&out, None).expect("valid"), HAND_WRITTEN);
+    assert_eq!(Config::parse("editor = \"\"").expect("valid").editor, None);
   }
 
   #[test]

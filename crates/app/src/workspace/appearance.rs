@@ -251,6 +251,15 @@ impl Workspace {
     cx.notify();
   }
 
+  /// Opens folders and files in the editor called `name`, or in the first one found for `None`, and
+  /// saves it right away.
+  pub(super) fn set_editor(&mut self, name: Option<String>, cx: &mut Context<Self>) {
+    self.config.editor = name.clone();
+    self.appearance_pending.editor = Some(name);
+    self.schedule_appearance_write(Duration::ZERO, cx);
+    cx.notify();
+  }
+
   /// Asks for the folder new terminals start in.
   pub(super) fn choose_new_terminal_folder(&mut self, cx: &mut Context<Self>) {
     let picked = cx.prompt_for_paths(PathPromptOptions {

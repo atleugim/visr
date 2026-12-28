@@ -10,6 +10,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - Drop a folder on the app icon to open a terminal in it; on macOS, also with Open With in Finder
+- Pick the code editor that opens folders and files in Settings → General, or with `editor` in
+  `config.toml`
 
 ### Changed
 
@@ -18,6 +20,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The terminals reach down to the same margin on every side: the bar under them is gone. Settings is
   at the foot of the sidebar, Files and Changes are tabs of the side panel, and each pane's header has
   the button that shows the panel and the three dots menu
+- Settings has a General section, which has the graph view and the folder new terminals open in
 
 ### Fixed
 

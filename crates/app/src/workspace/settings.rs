@@ -44,6 +44,7 @@ impl Global for SettingsWindow {}
 /// A part of the settings, listed on the left of the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Section {
+  General,
   Appearance,
   Font,
   Keyboard,
@@ -53,7 +54,8 @@ pub(super) enum Section {
 
 impl Section {
   /// Every section, in the order the window lists them.
-  const ALL: [Section; 5] = [
+  const ALL: [Section; 6] = [
+    Section::General,
     Section::Appearance,
     Section::Font,
     Section::Keyboard,
@@ -63,6 +65,7 @@ impl Section {
 
   fn icon(self) -> &'static str {
     match self {
+      Section::General => ICON_SETTINGS,
       Section::Appearance => ui::icons::ICON_APPEARANCE,
       Section::Font => ui::icons::ICON_FONT,
       Section::Keyboard => ui::icons::ICON_KEYBOARD,
@@ -73,6 +76,7 @@ impl Section {
 
   fn label(self) -> &'static str {
     match self {
+      Section::General => "General",
       Section::Appearance => "Appearance",
       Section::Font => "Font",
       Section::Keyboard => "Keyboard",
@@ -206,6 +210,7 @@ pub(super) struct Handles {
   pub(super) notify_sound: FocusHandle,
   pub(super) choose_folder: FocusHandle,
   pub(super) use_home: FocusHandle,
+  pub(super) editor: FocusHandle,
   /// The link to Visr's releases.
   pub(super) releases: FocusHandle,
   /// The Updates section's button, whose label follows the update's state.
@@ -240,6 +245,7 @@ impl Handles {
       notify_sound: tab_stop(cx),
       choose_folder: tab_stop(cx),
       use_home: tab_stop(cx),
+      editor: tab_stop(cx),
       releases: tab_stop(cx),
       update: tab_stop(cx),
       copy: tab_stop(cx),
@@ -308,7 +314,7 @@ pub(super) fn open_settings_on(section: Section, cx: &mut App) {
   open(Some(section), cx);
 }
 
-/// Opens the window on `section`, Appearance by default; an open one keeps its own section
+/// Opens the window on `section`, General by default; an open one keeps its own section
 /// unless one is asked for.
 fn open(section: Option<Section>, cx: &mut App) {
   let open = cx.try_global::<SettingsWindow>().map(|settings| settings.0);
@@ -361,7 +367,7 @@ fn open(section: Option<Section>, cx: &mut App) {
       #[cfg(target_os = "macos")]
       fade_in(child, motion::duration());
     }
-    let section = section.unwrap_or(Section::Appearance);
+    let section = section.unwrap_or(Section::General);
     cx.new(|cx| Settings::new(workspace, &entity, section, window, cx))
   })
   .detach();
@@ -769,13 +775,14 @@ impl Settings {
     };
     let config = &workspace.config;
     match self.section {
+      Section::General => {
+        !config.graph_view || config.new_terminal_folder.is_some() || config.editor.is_some()
+      }
       Section::Appearance => {
         config.theme != ThemeChoice::default()
           || config.wallpaper.is_some()
           || config.window.see_through().is_some()
           || config.window.blur
-          || !config.graph_view
-          || config.new_terminal_folder.is_some()
       }
       Section::Font => config.font != self.default_font || config.ui_font.is_some(),
       Section::Keyboard => !key_resets(&config.keys, &self.default_keys).is_empty(),
@@ -789,10 +796,13 @@ impl Settings {
   fn ask_reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
     let section = self.section;
     let detail = match section {
+      Section::General => {
+        "Folders and files will open in the first code editor found, new terminals will open in \
+         your home folder, and the graph view will be on."
+      }
       Section::Appearance => {
-        "The themes will go back to Default and Default Light, the wallpaper, opacity and blur \
-         will be removed, the graph view will be on, and new terminals will open in your home \
-         folder. Your Custom colors are kept."
+        "The themes will go back to Default and Default Light, and the wallpaper, opacity and blur \
+         will be removed. Your Custom colors are kept."
       }
       Section::Font => "The terminal and interface fonts will go back to their defaults.",
       Section::Keyboard => "Every shortcut you changed will go back to its default.",
@@ -820,14 +830,17 @@ impl Settings {
 
   fn reset(&mut self, section: Section, cx: &mut Context<Self>) {
     match section {
+      Section::General => {
+        self.set_graph_view(true, cx);
+        self.edit_workspace(cx, |workspace, cx| {
+          workspace.set_new_terminal_folder(None, cx);
+          workspace.set_editor(None, cx);
+        });
+      }
       Section::Appearance => {
         self.pick_themes(ThemeChoice::default(), cx);
         self.edit_workspace(cx, |workspace, cx| workspace.remove_wallpaper(cx));
         self.set_window_look(config::WindowLook::default(), Duration::ZERO, cx);
-        self.set_graph_view(true, cx);
-        self.edit_workspace(cx, |workspace, cx| {
-          workspace.set_new_terminal_folder(None, cx);
-        });
       }
       Section::Font => {
         self.set_font(self.default_font.clone(), Duration::ZERO, cx);
@@ -918,6 +931,7 @@ impl Render for Settings {
     let colors = Colors::active(cx);
     let cx = &*cx;
     let rows = match (self.section, self.workspace.read(cx)) {
+      (Section::General, Ok(workspace)) => self.render_general(workspace, colors, window, cx),
       (Section::Appearance, Ok(workspace)) => self.render_appearance(workspace, colors, window, cx),
       (Section::Font, Ok(workspace)) => self.render_font(workspace, colors, window, cx),
       (Section::Keyboard, Ok(workspace)) => self.render_keys(workspace, colors, window, cx),
