@@ -258,7 +258,7 @@ impl Workspace {
             && path.pop().is_some()
           {
             let tween = Tween::new(1.0, 0.5, Instant::now(), motion::duration());
-            self.split_motion = Some((self.layout.active_tab, path, tween));
+            self.split_motion = Some((address, path, tween));
           }
         }
       }

@@ -135,7 +135,7 @@ impl Node {
     }
   }
 
-  fn contains(&self, terminal: &str) -> bool {
+  pub fn contains(&self, terminal: &str) -> bool {
     self.leaves().contains(&terminal)
   }
 
@@ -713,10 +713,20 @@ impl Layout {
     self.names.remove(terminal);
   }
 
-  /// Drops the terminal's panes everywhere; its place and name stay.
+  /// Drops the terminal's panes everywhere; its place and name stay. The active tab stays active
+  /// unless it is the one left empty.
   pub fn stop_showing(&mut self, terminal: &str) {
-    self.tabs.retain_mut(|tab| tab.forget(terminal));
-    self.active_tab = self.active_tab.min(self.tabs.len().saturating_sub(1));
+    let mut index = 0;
+    let mut gone_before = 0;
+    self.tabs.retain_mut(|tab| {
+      let stays = tab.forget(terminal);
+      if !stays && index < self.active_tab {
+        gone_before += 1;
+      }
+      index += 1;
+      stays
+    });
+    self.active_tab = (self.active_tab - gone_before).min(self.tabs.len().saturating_sub(1));
   }
 
   /// Stops showing every shown terminal not in `terminals`; their places and names stay.

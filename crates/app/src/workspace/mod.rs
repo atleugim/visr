@@ -167,7 +167,6 @@ struct Renaming {
 
 /// A pane zoomed over its tab, or on its way back.
 struct Zoom {
-  tab: usize,
   address: String,
   /// 0 in its place, 1 over the whole tab.
   tween: Tween,
@@ -177,7 +176,6 @@ struct Zoom {
 
 /// A pane that is animating out before it is removed from the layout.
 struct ClosingPane {
-  tab: usize,
   /// The split the pane is a side of.
   path: Vec<Branch>,
   address: String,
@@ -301,8 +299,8 @@ pub(crate) struct Workspace {
   sidebar_open: bool,
   /// How open the sidebar is drawn, 0 to 1, easing toward `sidebar_open`.
   sidebar: Tween,
-  /// A split just made, easing from all-first to its ratio: the tab, the split's path, the ratio.
-  split_motion: Option<(usize, Vec<Branch>, Tween)>,
+  /// A split just made, easing from all-first to its ratio: its new terminal, its path, the ratio.
+  split_motion: Option<(String, Vec<Branch>, Tween)>,
   /// A pane on its way out: its split folds toward the pane that stays, then it leaves the layout.
   closing_pane: Option<ClosingPane>,
   /// A pane drawn over the rest of its tab, as if alone.

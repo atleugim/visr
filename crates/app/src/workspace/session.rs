@@ -75,6 +75,10 @@ impl Workspace {
         None => self.layout.stop_showing(address),
       }
     }
+    // A pane that left the layout starts in its place if it is shown again.
+    self
+      .zoom
+      .take_if(|zoom| !self.panes.contains_key(&zoom.address));
     self.retire_more_menu();
     // A row or folder being renamed keeps the keyboard until it is done, and the graph keeps it
     // while it hides the panes.
