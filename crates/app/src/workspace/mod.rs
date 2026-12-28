@@ -66,6 +66,7 @@ mod appearance_write;
 mod changes;
 mod config_watch;
 mod drag;
+mod explained;
 mod files;
 mod font_view;
 mod general_view;

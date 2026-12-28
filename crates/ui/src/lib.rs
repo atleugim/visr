@@ -10,6 +10,7 @@ mod drag;
 mod edit;
 pub mod file_icons;
 pub mod icons;
+pub mod info_tip;
 pub mod kbd;
 pub mod link;
 pub mod logos;

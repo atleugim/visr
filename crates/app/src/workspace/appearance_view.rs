@@ -19,6 +19,7 @@ use super::appearance::{
   DEBOUNCE, DIM_RANGE, DIM_STEP, OPACITY_RANGE, OPACITY_STEP, Role, dim_label, opacity_label,
   theme_label,
 };
+use super::explained::Explained;
 use super::font_view::SELECT_WIDTH;
 use super::settings::{Settings, ThemeList};
 use super::*;
@@ -326,9 +327,12 @@ impl Settings {
     )
     .placeholder("Edited")
     .track_focus(&self.handles.base);
-    let based_on = Row::new(
-      setting_row("Based on", based_on),
+    let based_on = self.explained_row(
+      "Based on",
+      Explained::CustomBase,
+      based_on,
       self.handles.base.is_focused(window),
+      window,
     );
     let rows = Role::ALL.into_iter().map(|role| {
       let color = role.color(theme);
@@ -424,12 +428,12 @@ impl Settings {
         },
       )
       .track_focus(&handles.dim);
-      Row::new(
-        setting_row(
-          "Dim",
-          slider_with_value(slider, dim_label(wallpaper.dim), colors),
-        ),
+      self.explained_row(
+        "Dim",
+        Explained::Dim,
+        slider_with_value(slider, dim_label(wallpaper.dim), colors),
         handles.dim.is_focused(window),
+        window,
       )
     });
     [section_title("Wallpaper"), image]

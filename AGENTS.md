@@ -220,6 +220,7 @@ What there is, and when to use it:
 | A link out of the app                      | `link::Link`                                     |
 | A shortcut                                 | `kbd::Kbd`                                       |
 | A hint on hover                            | `tooltip::tooltip`                               |
+| What a setting does, beside its name       | `info_tip::InfoTip` in `info_tip::explained`     |
 | A count, or a state shown by color         | `badge::badge`, `badge::dot`                     |
 | A session's status as an icon              | `status::status_icon`                            |
 | A node of a graph                          | `node_card::node_card`                           |

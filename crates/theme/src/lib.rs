@@ -88,8 +88,8 @@ pub struct UiColors {
   pub surface_error: Rgba,
   /// The edge of a pane, the divider lines and the separators of a menu.
   pub border: Rgba,
-  /// The edge of a card, a menu, a field, a select, a secondary button and a shortcut's keys. A
-  /// little stronger than `border`.
+  /// The edge of a card, a menu, a field, a select, a secondary button, a shortcut's keys and a
+  /// tooltip. A little stronger than `border`.
   pub border_input: Rgba,
   /// The edge of the focused pane, the back layer of the stack icon, a divider being hovered or
   /// dragged, and where a dragged sidebar line will land.
