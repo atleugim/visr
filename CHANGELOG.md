@@ -42,6 +42,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The tab you are in stays in front when the terminal of an earlier tab ends
 - Changing a shortcut in Settings keeps your other ones when `keys` is written on one line in
   `config.toml`
+- Putting a setting back to its default leaves the comment above it in `config.toml` where it was
 
 ## [0.4.1] - 2026-12-24
 
