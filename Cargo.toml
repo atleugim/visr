@@ -15,8 +15,8 @@ gpui_platform = { version = "0.3.0", features = ["font-kit"] }
 image = "0.25.10"
 hc-client = { path = "crates/hc-client" }
 hc-proto = { path = "crates/hc-proto" }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 alacritty_terminal = "0.26"
 term = { path = "crates/term" }
 theme = { path = "crates/theme" }

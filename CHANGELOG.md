@@ -55,6 +55,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The three dots menu of a pane is always right before its close button, also in a split,
   and offers to zoom the pane when that button doesn't fit
 
+### Security
+
+- Data crafted to nest too deeply can no longer close Visr while it reads it
+
 ## [0.4.1] - 2026-12-24
 
 ### Added
