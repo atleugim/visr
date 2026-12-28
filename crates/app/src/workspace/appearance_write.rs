@@ -39,7 +39,7 @@ pub(super) struct Pending {
   pub(super) new_terminal_folder: Option<Option<PathBuf>>,
   /// The code editor to open things in, `Some(None)` for the first one found.
   pub(super) editor: Option<Option<String>>,
-  /// The terminal font as set in the Font section.
+  /// The terminal font as set in the Appearance section.
   pub(super) font: Option<FontConfig>,
   /// The family for the rest of the app, `Some(None)` for the system's.
   pub(super) ui_font: Option<Option<String>>,

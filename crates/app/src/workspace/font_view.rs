@@ -1,6 +1,6 @@
-//! The Font section of the settings window. The terminals' family and style are picked from
-//! lists, and their size and line height are set each on its own. The rest of the app has a family
-//! of its own.
+//! The fonts in the Appearance section of the settings window. The terminals' family and style are
+//! picked from lists, and their size and line height are set each on its own. The rest of the app
+//! has a family of its own.
 
 use std::ops::RangeInclusive;
 
@@ -109,7 +109,7 @@ impl Settings {
     cx.notify();
   }
 
-  /// The section's rows, flat, so the scrolling body can bring the focused one into view.
+  /// The rows of both fonts, flat, so the scrolling body can bring the focused one into view.
   pub(super) fn render_font(
     &self,
     workspace: &Workspace,
@@ -118,10 +118,10 @@ impl Settings {
     cx: &Context<Self>,
   ) -> Vec<Row> {
     let font = &workspace.config.font;
-    let mut rows = vec![section_title("Terminal")];
+    let mut rows = vec![section_title("Terminal font")];
     rows.extend(self.render_terminal_family(font, window, cx));
     rows.extend(self.render_sizes(font, colors, window, cx));
-    rows.push(section_title("Interface"));
+    rows.push(section_title("Interface font"));
     rows.push(self.render_ui_family(workspace.config.ui_font.as_deref(), window, cx));
     rows
   }
