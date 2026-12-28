@@ -3,7 +3,7 @@
 use gpui::{Div, FontWeight, SharedString, div, prelude::*, px};
 
 use crate::colors::Colors;
-use crate::tokens::{TEXT_BASE, TEXT_SM, TEXT_XL, TEXT_XS};
+use crate::tokens::{TEXT_BASE, TEXT_LG, TEXT_SM, TEXT_XL, TEXT_XS};
 
 /// The one title of a window or a screen.
 pub fn title(text: impl Into<SharedString>) -> Div {
@@ -16,7 +16,7 @@ pub fn title(text: impl Into<SharedString>) -> Div {
 /// The name of a part of a screen.
 pub fn heading(text: impl Into<SharedString>) -> Div {
   div()
-    .text_size(px(TEXT_BASE))
+    .text_size(px(TEXT_LG))
     .font_weight(FontWeight::SEMIBOLD)
     .child(text.into())
 }
@@ -58,7 +58,7 @@ pub fn empty_state(message: impl IntoElement, colors: Colors) -> Div {
     .flex()
     .items_center()
     .justify_center()
-    .text_size(px(TEXT_SM))
+    .text_size(px(TEXT_BASE))
     .text_color(colors.text_muted)
     .child(message)
 }

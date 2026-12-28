@@ -497,7 +497,21 @@ impl Setup {
 }
 
 fn column() -> gpui::Div {
-  div().flex().flex_col().gap_4()
+  div().flex().flex_col().gap_6()
+}
+
+/// A screen's heading with its paragraph right under it, closer than what follows.
+fn introduction(
+  title: impl Into<SharedString>,
+  text: impl Into<SharedString>,
+  colors: Colors,
+) -> gpui::Div {
+  div()
+    .flex()
+    .flex_col()
+    .gap_1p5()
+    .child(heading(title))
+    .child(body(text, colors))
 }
 
 /// A screen's buttons and links. They wrap, as a wide interface font can't fit them on one line.
@@ -566,7 +580,6 @@ impl Render for Setup {
     let secondary = |id: &'static str, label: &'static str| {
       Button::new(id, label, ButtonVariant::Secondary).track_focus(&self.other_focus)
     };
-    let paragraph = |text: &str| body(text.to_string(), colors);
     let manual =
       || Link::new("manual", "Install it manually", MANUAL_URL).track_focus(&self.manual_focus);
     let log = |lines: &[String]| {
@@ -597,8 +610,7 @@ impl Render for Setup {
           let script = install::script_url(&releases, cfg!(windows));
           let plan = plan.clone();
           column()
-            .child(heading(title))
-            .child(paragraph(intro))
+            .child(introduction(title, intro, colors))
             .children(override_warning(&releases).map(|text| warning(text, colors)))
             .child(
               div().flex().flex_col().gap_1().children(
@@ -631,8 +643,11 @@ impl Render for Setup {
         }
         State::Connecting => heading("Starting herdr-core…").into_any_element(),
         State::Done => column()
-          .child(heading(done_title(self.reason, self.installed.as_deref())))
-          .child(paragraph(done_message(self.reason)))
+          .child(introduction(
+            done_title(self.reason, self.installed.as_deref()),
+            done_message(self.reason),
+            colors,
+          ))
           .child(
             div().flex().child(
               primary("open", "Open Visr")
@@ -657,15 +672,17 @@ impl Render for Setup {
             )));
           }
           column()
-            .child(heading("That didn't work"))
-            .child(paragraph(message))
+            .child(introduction("That didn't work", message.clone(), colors))
             .children((!self.log.is_empty()).then(|| log(&self.log)))
             .child(row.child(manual()))
             .into_any_element()
         }
         State::Unsupported(message) => column()
-          .child(heading("herdr-core can't be installed from here"))
-          .child(paragraph(message))
+          .child(introduction(
+            "herdr-core can't be installed from here",
+            message.clone(),
+            colors,
+          ))
           .child(manual())
           .into_any_element(),
       };

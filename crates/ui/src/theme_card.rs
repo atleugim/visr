@@ -9,7 +9,7 @@ use theme::Theme;
 use crate::colors::{Colors, hsla};
 use crate::motion;
 use crate::states::{control_ring, focus_visible, selected_ring};
-use crate::tokens::{RADIUS_LG, RADIUS_SM, TEXT_BASE, TEXT_XL, TEXT_XS};
+use crate::tokens::{RADIUS_LG, RADIUS_SM, TEXT_BASE, TEXT_SM, TEXT_XL};
 
 /// The width of a card, wide enough for the longest built-in name.
 const CARD_WIDTH: f32 = 120.0;
@@ -141,7 +141,7 @@ impl<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static> RenderOnce for Pressab
         div()
           .truncate()
           .text_center()
-          .text_size(px(TEXT_XS))
+          .text_size(px(TEXT_SM))
           .text_color(if selected {
             colors.text
           } else {

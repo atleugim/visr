@@ -62,7 +62,10 @@ pub(super) fn slider_with_value(slider: Slider, value: String, colors: Colors) -
 
 /// The title over a card. It sits on the page itself.
 pub(super) fn section_title(title: &'static str) -> Row {
-  Row::plain(heading(title).pt_5().pb_2()).on_page()
+  Row {
+    place: Place::Title,
+    ..Row::plain(heading(title).pb_2())
+  }
 }
 
 /// A note in line with the settings it is about.
@@ -93,6 +96,14 @@ enum Place {
   UnderPrevious,
   /// On the page behind the cards.
   Page,
+  /// There too, apart from what is above it: it is the title of what follows.
+  Title,
+}
+
+impl Place {
+  fn in_card(self) -> bool {
+    matches!(self, Self::Card | Self::UnderPrevious)
+  }
 }
 
 impl Row {
@@ -123,10 +134,11 @@ impl Row {
 
 /// What is between two rows, one of which is in a card. `None` is past the ends of the list.
 fn edge_between(upper: Option<Place>, lower: Option<Place>) -> CardEdge {
-  match (upper, lower) {
-    (None | Some(Place::Page), _) | (_, None | Some(Place::Page)) => CardEdge::Outer,
-    (_, Some(Place::UnderPrevious)) => CardEdge::Joined,
-    (_, Some(Place::Card)) => CardEdge::Divider,
+  let both_in_card = upper.is_some_and(Place::in_card) && lower.is_some_and(Place::in_card);
+  match lower {
+    Some(Place::UnderPrevious) if both_in_card => CardEdge::Joined,
+    _ if both_in_card => CardEdge::Divider,
+    _ => CardEdge::Outer,
   }
 }
 
@@ -137,7 +149,10 @@ pub(super) fn in_cards(rows: Vec<Row>, colors: Colors) -> Vec<AnyElement> {
     .into_iter()
     .enumerate()
     .map(|(index, row)| {
-      if row.place == Place::Page {
+      if row.place == Place::Title && index > 0 {
+        return div().pt_6().child(row.element).into_any_element();
+      }
+      if !row.place.in_card() {
         return row.element;
       }
       let above = index.checked_sub(1).map(|above| places[above]);
@@ -475,9 +490,10 @@ mod tests {
 
   #[test]
   fn rows_of_a_card_have_a_line_between_them_unless_one_is_about_the_other() {
-    use Place::{Card, Page, UnderPrevious};
+    use Place::{Card, Page, Title, UnderPrevious};
     assert_eq!(edge_between(None, Some(Card)), CardEdge::Outer);
     assert_eq!(edge_between(Some(Page), Some(Card)), CardEdge::Outer);
+    assert_eq!(edge_between(Some(Card), Some(Title)), CardEdge::Outer);
     assert_eq!(edge_between(Some(Card), Some(Card)), CardEdge::Divider);
     assert_eq!(
       edge_between(Some(Card), Some(UnderPrevious)),

@@ -6,7 +6,9 @@ use crate::colors::Colors;
 use crate::tokens::TEXT_XS;
 
 /// The diameter of a dot.
-const DOT_SIZE: f32 = 6.0;
+const DOT_SIZE: f32 = 7.0;
+/// The height of a badge's line of text, without its padding.
+const LINE_HEIGHT: f32 = 16.0;
 
 /// What a badge says about what it counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,10 +26,12 @@ pub fn badge(text: impl Into<SharedString>, tone: BadgeTone, colors: Colors) -> 
   };
   div()
     .flex_none()
-    .px(px(6.0))
+    .px_2()
+    .py_0p5()
     .rounded_full()
     .bg(background)
     .text_size(px(TEXT_XS))
+    .line_height(px(LINE_HEIGHT))
     .font_weight(FontWeight::MEDIUM)
     .text_color(color)
     .child(text.into())

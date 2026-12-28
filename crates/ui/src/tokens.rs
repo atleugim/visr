@@ -47,6 +47,8 @@ pub const RADIUS_SM: f32 = 4.0;
 pub const RADIUS_MD: f32 = 6.0;
 /// Buttons, fields, rows, menus, cards and panes.
 pub const RADIUS_LG: f32 = 8.0;
+/// Notices, which float over the window on their own.
+pub const RADIUS_XL: f32 = 12.0;
 /// The corner radius of a pane's card.
 pub const PANE_RADIUS: f32 = RADIUS_LG;
 /// The radius of what is drawn inside a pane's border, so it follows the border's inner curve.
@@ -87,8 +89,10 @@ pub const MENU_ITEM_HEIGHT: f32 = 32.0;
 pub const TEXT_XS: f32 = 12.0;
 /// Rows, labels over lists, and notes.
 pub const TEXT_SM: f32 = 13.0;
-/// Controls, menus, settings and headings.
+/// Controls, menus, settings and paragraphs.
 pub const TEXT_BASE: f32 = 14.0;
+/// Headings: the name of a part of a screen, and what a notice says.
+pub const TEXT_LG: f32 = 16.0;
 /// The title of a screen.
 pub const TEXT_XL: f32 = 20.0;
 /// The narrowest a sidebar menu is.

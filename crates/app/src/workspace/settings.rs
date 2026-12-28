@@ -12,7 +12,7 @@ use gpui::{
 use theme::{Appearance, Rgba};
 use ui::color_picker::parse_hex_input;
 use ui::row::focusable_row;
-use ui::text::heading;
+use ui::text::{heading, title};
 use ui::tokens::{CONTROL_HEIGHT_SMALL, TRAFFIC_LIGHTS_LEFT, TRAFFIC_LIGHTS_TOP};
 
 use super::appearance::{DEBOUNCE, Role, theme_label};
@@ -34,8 +34,8 @@ const MIN_WIDTH: f32 = 640.0;
 const MIN_HEIGHT: f32 = 400.0;
 /// The width of the list of sections.
 const SECTIONS_WIDTH: f32 = 180.0;
-/// The height of the section's header: Reset with 16 px above it and 8 below.
-const HEADER_HEIGHT: f32 = 16.0 + CONTROL_HEIGHT_SMALL + 8.0;
+/// The height of the section's header: Reset with 16 px above it and 12 below, then the line.
+const HEADER_HEIGHT: f32 = 16.0 + CONTROL_HEIGHT_SMALL + 12.0 + 1.0;
 
 /// The open settings window, kept so a second request brings it forward instead of opening another.
 struct SettingsWindow(WindowHandle<Settings>);
@@ -954,10 +954,13 @@ impl Render for Settings {
       .items_center()
       .px_4()
       .pt_4()
-      .pb_2()
+      .pb_3()
       .justify_between()
+      // The page scrolls under it.
+      .border_b_1()
+      .border_color(colors.border)
       .on_mouse_down(MouseButton::Left, on_titlebar_mouse_down)
-      .child(heading(self.section.label()))
+      .child(title(self.section.label()))
       .children(self.is_changed(cx).then(|| {
         let reset = text_button("settings-reset", "Reset", &self.handles.reset)
           .on_click(cx.listener(|settings, _, window, cx| settings.ask_reset(window, cx)));
@@ -974,8 +977,7 @@ impl Render for Settings {
       // Scrolling a strip of themes sideways must not move the page.
       .restrict_scroll_to_axis()
       .track_scroll(&self.scroll)
-      .px_4()
-      .pb_4()
+      .p_4()
       .children(in_cards(rows, colors));
     div()
       .id("settings")
