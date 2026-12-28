@@ -30,6 +30,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Settings has larger titles, and a line under its header, over the sidebar's Settings row and under
   the side panel's tabs parts them from what scrolls
 - Notices are roomier and easier to read
+- The window's opacity stops at 60% and the wallpaper's dim at 60% lighter or darker, so text stays
+  readable and the image is always seen; a value past that in `config.toml` uses the limit
 
 ### Fixed
 

@@ -111,6 +111,14 @@ pub fn default_name(appearance: Appearance) -> &'static str {
 /// The sizes the terminal font can be given from inside the app, in logical pixels.
 pub const FONT_SIZE_RANGE: RangeInclusive<f32> = 8.0..=32.0;
 
+/// How opaque the terminals' background can be. Any lower and the text of the default themes gets
+/// too close to what is behind the window, such as a white page behind a dark theme.
+pub const OPACITY_RANGE: RangeInclusive<f32> = 0.6..=1.0;
+
+/// How much a wallpaper can be lightened (below 0) or darkened (above 0). Any more and there is
+/// little left of the image.
+pub const DIM_RANGE: RangeInclusive<f32> = -0.6..=0.6;
+
 /// The terminal font. Sizes are in logical pixels.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -202,16 +210,16 @@ impl Weight {
   }
 }
 
-/// The wallpaper drawn behind the terminals. `dim` runs from -1 (lighter) to 1 (darker).
+/// The wallpaper drawn behind the terminals, lighter or darker by `dim`, which is in [`DIM_RANGE`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Wallpaper {
   pub image: PathBuf,
   pub dim: f32,
 }
 
-/// How see-through the window is. `opacity` is the terminals', from 0 to 1, and the sidebar is
-/// always more opaque than them. `None` keeps the window opaque, and over a wallpaper keeps the
-/// terminals' usual glass. `blur` blurs what shows through.
+/// How see-through the window is. `opacity` is the terminals', in [`OPACITY_RANGE`], and the
+/// sidebar is always more opaque than them. `None` keeps the window opaque, and over a wallpaper
+/// keeps the terminals' usual glass. `blur` blurs what shows through.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct WindowLook {
   pub opacity: Option<f32>,
@@ -375,10 +383,11 @@ impl Config {
     let wallpaper = raw.wallpaper.map(|raw| {
       // NaN is valid TOML and survives `clamp`, so it is replaced first.
       let dim = raw.dim.filter(|dim| !dim.is_nan()).unwrap_or(0.0);
-      let clamped = dim.clamp(-1.0, 1.0);
+      let (lightest, darkest) = DIM_RANGE.into_inner();
+      let clamped = dim.clamp(lightest, darkest);
       if raw.dim.is_some_and(f32::is_nan) || clamped != dim {
         messages.push(format!(
-          "wallpaper.dim must be between -1 and 1; using {clamped}"
+          "wallpaper.dim must be between {lightest} and {darkest}; using {clamped}"
         ));
       }
       Wallpaper {
@@ -389,11 +398,12 @@ impl Config {
     let window = raw.window.map_or_else(WindowLook::default, |raw| {
       // NaN is valid TOML and survives `clamp`, so it is dropped first.
       let opacity = raw.opacity.filter(|opacity| !opacity.is_nan());
-      let clamped = opacity.map(|opacity| opacity.clamp(0.0, 1.0));
+      let (lowest, highest) = OPACITY_RANGE.into_inner();
+      let clamped = opacity.map(|opacity| opacity.clamp(lowest, highest));
       if raw.opacity.is_some_and(f32::is_nan) || clamped != opacity {
         let using = clamped.map_or("an opaque window".to_string(), |value| value.to_string());
         messages.push(format!(
-          "window.opacity must be between 0 and 1; using {using}"
+          "window.opacity must be between {lowest} and {highest}; using {using}"
         ));
       }
       WindowLook {
@@ -1161,7 +1171,7 @@ mod tests {
   #[test]
   fn wallpaper_dim_out_of_range_is_clamped_and_reported() {
     let config = Config::parse("[wallpaper]\nimage = \"/a.png\"\ndim = 3.0\n").expect("valid");
-    assert_eq!(config.wallpaper.expect("set").dim, 1.0);
+    assert_eq!(config.wallpaper.expect("set").dim, *DIM_RANGE.end());
     assert!(config.messages.iter().any(|m| m.contains("wallpaper.dim")));
   }
 
@@ -1225,6 +1235,16 @@ mod tests {
     assert_eq!(look(Some(1.0)).see_through(), None);
     assert_eq!(look(Some(0.6)).see_through(), Some(0.6));
     assert_eq!(look(Some(0.0)).see_through(), Some(0.0));
+  }
+
+  #[test]
+  fn a_window_too_see_through_to_read_is_clamped_and_reported() {
+    let config = Config::parse("[window]\nopacity = 0.2\n").expect("valid");
+    assert_eq!(config.window.opacity, Some(*OPACITY_RANGE.start()));
+    assert_eq!(
+      config.messages,
+      ["window.opacity must be between 0.6 and 1; using 0.6"]
+    );
   }
 
   #[test]

@@ -173,10 +173,10 @@ dim = 0.3
 | Key     | Default | What it does                                                |
 | ------- | ------- | ----------------------------------------------------------- |
 | `image` | none    | The image file. Required: a table without it is an error.   |
-| `dim`   | `0.0`   | From `-1` (lighter) to `1` (darker), to keep text readable. |
+| `dim`   | `0.0`   | From `-0.6` (lighter) to `0.6` (darker), to keep text readable. |
 
 - A relative `image` path is read from the folder that holds `config.toml`.
-- A `dim` outside `-1` to `1` is clamped, and Visr tells you once.
+- A `dim` outside `-0.6` to `0.6` is clamped, and Visr tells you once.
 - Unknown keys in the table are an error.
 
 ### How the image shows
@@ -202,7 +202,7 @@ blur = true
 
 | Key       | Default | What it does                                                         |
 | --------- | ------- | -------------------------------------------------------------------- |
-| `opacity` | none    | How opaque the backgrounds are, from `0` to `1`. Without it, opaque. |
+| `opacity` | none    | How opaque the backgrounds are, from `0.6` to `1`. Without it, opaque. |
 | `blur`    | `false` | Blurs what shows through the window.                                 |
 
 - `opacity` is the terminals' background. The sidebar and side panel are always more opaque:
@@ -213,7 +213,7 @@ blur = true
   lower it is, the more of the image shows.
 - `opacity = 1` is the same as leaving it out: the window is opaque, a wallpaper keeps its usual
   72%, and `blur` has no effect.
-- An `opacity` outside `0` to `1` is clamped, and Visr tells you once.
+- An `opacity` outside `0.6` to `1` is clamped, and Visr tells you once.
 - On macOS the blur has a fixed radius of 50 points and keeps the theme's colors, through a private
   macOS call that other terminals use too; a later macOS could stop honoring it. Windows uses the
   system's blur.

@@ -568,7 +568,7 @@ mod tests {
     let config = dir.join("config.toml");
     std::fs::write(&config, "theme = \"gruvbox\" # warm\n").expect("write");
     let look = WindowLook {
-      opacity: Some(0.55),
+      opacity: Some(0.65),
       blur: true,
     };
     let pending = Pending {
