@@ -5,8 +5,9 @@ A native desktop app for the terminals that herdr-core runs.
 herdr-core (`hc`) owns the terminals: it starts the programs, keeps their output and history, and
 reports their status (working, blocked, done). Visr is the window onto them. It draws the
 terminals, lays them out in tabs and splits, and shows at a glance which ones need a person.
-Closing a pane only stops showing a terminal. The terminal lives on in the core until it ends or is
-killed, and the layout itself is saved in the core.
+Quitting Visr leaves the terminals running in the core. Closing a pane, a tab or a sidebar row ends
+its terminals, after asking when a program runs in the foreground of one. The layout itself is saved
+in the core.
 
 Built with Rust and [GPUI](https://github.com/zed-industries/gpui), Zed's UI framework. Cargo
 workspace, edition 2024, resolver 3. Targets macOS and Windows; CI and releases cover both.

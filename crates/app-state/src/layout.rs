@@ -1,5 +1,5 @@
 //! Tabs of panes: each tab is a binary tree of splits whose leaves show one terminal each.
-//! Closing a pane only stops showing its terminal; the terminal lives on in the core.
+//! Taking a pane out of the layout leaves its terminal in the core; ending it is up to the caller.
 
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;

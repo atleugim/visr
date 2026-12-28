@@ -316,9 +316,107 @@ pub fn display_name(terminal: &Terminal) -> String {
   }
 }
 
+/// The shells a terminal waits for a command in.
+const SHELLS: &[&str] = &[
+  "bash",
+  "cmd",
+  "csh",
+  "dash",
+  "elvish",
+  "fish",
+  "ksh",
+  "nu",
+  "powershell",
+  "pwsh",
+  "sh",
+  "tcsh",
+  "xonsh",
+  "zsh",
+];
+
+/// The program that would be lost if the terminal ended now. `None` when it already ended, or when
+/// it is only a shell waiting for a command. A shell given something to run, like a script, counts.
+/// The core reports the foreground program alone, so a job in a shell's background isn't seen.
+pub fn running_program(terminal: &Terminal) -> Option<&str> {
+  if terminal.state == TerminalState::Finished {
+    return None;
+  }
+  let launched = terminal
+    .argv
+    .split_first()
+    .map(|(command, args)| (program_name(command), args));
+  let (name, args) = match &terminal.foreground {
+    Some(foreground) => {
+      let name = program_name(&foreground.name);
+      let args = match foreground.argv.split_first() {
+        Some((_, args)) => args,
+        // The core couldn't read its command; the terminal's own is known if that is what runs.
+        None => launched
+          .filter(|(launched, _)| *launched == name)
+          .map_or(&[][..], |(_, args)| args),
+      };
+      (name, args)
+    }
+    None => launched?,
+  };
+  // A login shell's name can start with a dash.
+  let shell = name.trim_start_matches('-').to_ascii_lowercase();
+  let is_shell = SHELLS.contains(&shell.as_str());
+  let is_option = |arg: &str| arg.starts_with('-') || (shell == "cmd" && arg.starts_with('/'));
+  let has_work = args.iter().any(|arg| !is_option(arg));
+  (!is_shell || has_work).then_some(name)
+}
+
+/// A command's name, without its folder or a program's extension.
+fn program_name(command: &str) -> &str {
+  let file = command.rsplit(['/', '\\']).next().unwrap_or(command);
+  match file.rsplit_once('.') {
+    Some((name, extension)) if extension.eq_ignore_ascii_case("exe") => name,
+    _ => file,
+  }
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn a_shell_waiting_for_a_command_is_not_a_running_program() {
+    use hc_proto::types::Foreground;
+    let running = |launched: &[&str], foreground: Option<(&str, &[&str])>, state| {
+      let owned = |argv: &[&str]| argv.iter().map(|part| part.to_string()).collect::<Vec<_>>();
+      let mut terminals = crate::layout::testing::core(&["t1"]);
+      let terminal = &mut terminals.terminals[0];
+      terminal.state = state;
+      terminal.argv = owned(launched);
+      terminal.foreground = foreground.map(|(name, argv)| Foreground {
+        pid: 7,
+        name: name.into(),
+        argv: owned(argv),
+        cwd: String::new(),
+      });
+      running_program(terminal).map(str::to_string)
+    };
+    let shell = &["/bin/zsh", "-l"][..];
+    for (launched, foreground, expected) in [
+      (shell, Some(("zsh", shell)), None),
+      (shell, Some(("-zsh", &["-zsh"][..])), None),
+      (shell, None, None),
+      (&["C:\\Windows\\PowerShell.exe", "-NoLogo"], None, None),
+      (&["C:\\Windows\\CMD.EXE", "/K"], None, None),
+      (&["cmd.exe", "/K", "build.bat"], None, Some("cmd")),
+      (shell, Some(("vim", &["vim", "a.txt"])), Some("vim")),
+      (shell, Some(("bash", &["bash", "build.sh"])), Some("bash")),
+      (shell, Some(("zsh", &[])), None),
+      (&["bash", "build.sh"], Some(("bash", &[])), Some("bash")),
+      (&["claude"], None, Some("claude")),
+    ] {
+      let program = running(launched, foreground, TerminalState::Live);
+      assert_eq!(program.as_deref(), expected, "{launched:?} {foreground:?}");
+    }
+    let ended = running(&["claude"], None, TerminalState::Finished);
+    assert_eq!(ended, None);
+  }
 
   #[test]
   fn the_most_urgent_indicator_wins() {

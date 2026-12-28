@@ -64,6 +64,7 @@ mod appearance;
 mod appearance_view;
 mod appearance_write;
 mod changes;
+mod closing;
 mod config_watch;
 mod drag;
 mod explained;
@@ -303,6 +304,8 @@ pub(crate) struct Workspace {
   split_motion: Option<(String, Vec<Branch>, Tween)>,
   /// A pane on its way out: its split folds toward the pane that stays, then it leaves the layout.
   closing_pane: Option<ClosingPane>,
+  /// Waits for the answer before ending what still runs.
+  _confirm_close: Option<Task<()>>,
   /// A pane drawn over the rest of its tab, as if alone.
   zoom: Option<Zoom>,
   /// A graph drawn in place of the panes, or on its way out.
@@ -528,6 +531,7 @@ impl Workspace {
       sidebar: Tween::settled(1.0),
       split_motion: None,
       closing_pane: None,
+      _confirm_close: None,
       zoom: None,
       graph: None,
       graph_moved: HashMap::new(),

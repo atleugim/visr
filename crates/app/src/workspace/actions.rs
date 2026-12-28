@@ -262,31 +262,13 @@ impl Workspace {
           }
         }
       }
-      // Closing ends the terminal too: a pane closed away would only come back in the sidebar.
       Action::ClosePane => {
-        if let Some(focused) = self.layout.focused().map(str::to_string)
-          && self.close_address(&focused)
-        {
-          self.close_pane(&focused, window, cx);
-        }
+        self.close_focused(window, cx);
+        return;
       }
       Action::CloseTab => {
-        let shown: Vec<String> = self
-          .layout
-          .active()
-          .map(|tab| tab.root.leaves().into_iter().map(str::to_string).collect())
-          .unwrap_or_default();
-        let closed: Vec<_> = shown
-          .iter()
-          .filter(|address| self.close_address(address))
-          .collect();
-        if closed.len() == shown.len() {
-          self.layout.close_tab();
-        } else {
-          for address in closed {
-            self.layout.stop_showing(address);
-          }
-        }
+        self.close_active_tab(window, cx);
+        return;
       }
       Action::FocusNext => self.layout.focus_next(),
       Action::FocusPrev => self.layout.focus_prev(),

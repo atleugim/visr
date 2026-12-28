@@ -33,7 +33,8 @@ and which need you.
 
 The terminals belong to [herdr-core](https://herdr.dev), not to Visr. herdr-core starts the
 programs, keeps their output and history, and reports their status. Visr is the window onto them, so
-closing a pane or quitting the app doesn't stop what is running.
+quitting the app doesn't stop what is running. Closing a pane or a tab does end its terminals, and
+Visr asks first when a program is running in the foreground of one.
 
 Visr is written in Rust with [GPUI](https://github.com/zed-industries/gpui), the GPU-accelerated UI
 framework from the creators of Zed.
