@@ -1,5 +1,5 @@
-//! Drawing the Appearance section of the settings window: the themes, the colors and the
-//! wallpaper.
+//! Drawing the Appearance section of the settings window: the themes, the colors, the wallpaper and
+//! the window. The fonts are drawn by `font_view`.
 
 use config::WindowLook;
 use gpui::Div;
@@ -211,6 +211,7 @@ impl Settings {
   ) -> Vec<Row> {
     let mut rows = self.render_themes(workspace, colors, window, cx);
     rows.extend(self.render_colors(colors, window, cx));
+    rows.extend(self.render_font(workspace, colors, window, cx));
     rows.extend(self.render_wallpaper(workspace, colors, window, cx));
     rows.extend(self.render_window(workspace, colors, window, cx));
     rows

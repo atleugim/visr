@@ -46,7 +46,6 @@ impl Global for SettingsWindow {}
 pub(super) enum Section {
   General,
   Appearance,
-  Font,
   Keyboard,
   Notifications,
   Updates,
@@ -54,10 +53,9 @@ pub(super) enum Section {
 
 impl Section {
   /// Every section, in the order the window lists them.
-  const ALL: [Section; 6] = [
+  const ALL: [Section; 5] = [
     Section::General,
     Section::Appearance,
-    Section::Font,
     Section::Keyboard,
     Section::Notifications,
     Section::Updates,
@@ -67,7 +65,6 @@ impl Section {
     match self {
       Section::General => ICON_SETTINGS,
       Section::Appearance => ui::icons::ICON_APPEARANCE,
-      Section::Font => ui::icons::ICON_FONT,
       Section::Keyboard => ui::icons::ICON_KEYBOARD,
       Section::Notifications => ui::icons::ICON_NOTIFICATIONS,
       Section::Updates => ui::icons::ICON_UPDATES,
@@ -78,7 +75,6 @@ impl Section {
     match self {
       Section::General => "General",
       Section::Appearance => "Appearance",
-      Section::Font => "Font",
       Section::Keyboard => "Keyboard",
       Section::Notifications => "Notifications",
       Section::Updates => "Updates",
@@ -762,7 +758,7 @@ impl Settings {
     self.key_notice = None;
     match section {
       Section::Keyboard => self.make_key_search(window, cx),
-      Section::Font => self.load_font_families(cx),
+      Section::Appearance => self.load_font_families(cx),
       _ => {}
     }
     cx.notify();
@@ -783,8 +779,9 @@ impl Settings {
           || config.wallpaper.is_some()
           || config.window.see_through().is_some()
           || config.window.blur
+          || config.font != self.default_font
+          || config.ui_font.is_some()
       }
-      Section::Font => config.font != self.default_font || config.ui_font.is_some(),
       Section::Keyboard => !key_resets(&config.keys, &self.default_keys).is_empty(),
       Section::Notifications => config.notifications != config::Notifications::default(),
       Section::Updates => false,
@@ -801,10 +798,9 @@ impl Settings {
          your home folder, and the graph view will be on."
       }
       Section::Appearance => {
-        "The themes will go back to Default and Default Light, and the wallpaper, opacity and blur \
-         will be removed. Your Custom colors are kept."
+        "The themes and the fonts will go back to their defaults, and the wallpaper, opacity and \
+         blur will be removed. Your Custom colors are kept."
       }
-      Section::Font => "The terminal and interface fonts will go back to their defaults.",
       Section::Keyboard => "Every shortcut you changed will go back to its default.",
       Section::Notifications => "Both notifications will be turned on, with the Chime sound.",
       Section::Updates => return,
@@ -841,8 +837,6 @@ impl Settings {
         self.pick_themes(ThemeChoice::default(), cx);
         self.edit_workspace(cx, |workspace, cx| workspace.remove_wallpaper(cx));
         self.set_window_look(config::WindowLook::default(), Duration::ZERO, cx);
-      }
-      Section::Font => {
         self.set_font(self.default_font.clone(), Duration::ZERO, cx);
         self.edit_workspace(cx, |workspace, cx| workspace.set_ui_font(None, cx));
       }
@@ -933,7 +927,6 @@ impl Render for Settings {
     let rows = match (self.section, self.workspace.read(cx)) {
       (Section::General, Ok(workspace)) => self.render_general(workspace, colors, window, cx),
       (Section::Appearance, Ok(workspace)) => self.render_appearance(workspace, colors, window, cx),
-      (Section::Font, Ok(workspace)) => self.render_font(workspace, colors, window, cx),
       (Section::Keyboard, Ok(workspace)) => self.render_keys(workspace, colors, window, cx),
       (Section::Notifications, Ok(workspace)) => self.render_notifications(workspace, window, cx),
       (Section::Updates, Ok(_)) => self.render_updates(colors, window, cx),

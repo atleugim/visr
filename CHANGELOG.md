@@ -21,6 +21,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   at the foot of the sidebar, Files and Changes are tabs of the side panel, and each pane's header has
   the button that shows the panel and the three dots menu
 - Settings has a General section, which has the graph view and the folder new terminals open in
+- The fonts are in the Appearance section of Settings, next to the themes
 
 ### Fixed
 

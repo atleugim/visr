@@ -38,7 +38,6 @@ solar_icons! {
   ICON_EXPAND => "full-screen",
   ICON_FOLDER => "folder",
   ICON_FOLDER_OPENED => "folder-open",
-  ICON_FONT => "text-format",
   ICON_GRAPH => "workflow",
   ICON_IDLE => "pause-circle",
   ICON_KEYBOARD => "keyboard",
