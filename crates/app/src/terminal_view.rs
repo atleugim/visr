@@ -389,6 +389,17 @@ impl TerminalView {
     }
   }
 
+  fn on_mouse_down_out(
+    &mut self,
+    event: &MouseDownEvent,
+    _window: &mut Window,
+    _cx: &mut Context<Self>,
+  ) {
+    if let Some(button) = input::button(event.button) {
+      self.pressed.press_elsewhere(button);
+    }
+  }
+
   fn on_mouse_move(
     &mut self,
     event: &MouseMoveEvent,
@@ -723,6 +734,7 @@ impl Render for TerminalView {
       .track_focus(&self.focus_handle)
       .on_key_down(cx.listener(Self::on_key_down))
       .on_any_mouse_down(cx.listener(Self::on_mouse_down))
+      .on_mouse_down_out(cx.listener(Self::on_mouse_down_out))
       .on_mouse_move(cx.listener(Self::on_mouse_move))
       .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
       .on_mouse_up(MouseButton::Middle, cx.listener(Self::on_mouse_up))

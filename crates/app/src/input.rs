@@ -260,6 +260,18 @@ impl PressedButtons {
     self.cell = cell;
   }
 
+  /// Notes a button that went down outside the terminal while another is held on it, so its release
+  /// isn't taken for the held one's.
+  pub(crate) fn press_elsewhere(&mut self, button: Button) {
+    if !self.pressed.is_empty() {
+      let new = PressedButton {
+        button,
+        reported: false,
+      };
+      self.press(new, self.cell);
+    }
+  }
+
   /// The button to report as dragging, once the mouse is over another cell.
   pub(crate) fn drag_to(&mut self, cell: (usize, usize)) -> Option<Button> {
     let dragging = self.pressed.iter().rfind(|pressed| pressed.reported)?;
@@ -378,6 +390,20 @@ mod tests {
       pressed.press(press, (0, 0));
       assert_eq!(pressed.release_on(release, Platform::Windows), None);
       assert_eq!(pressed.release_on(release, Platform::MacOs), Some(press));
+    }
+  }
+
+  #[test]
+  fn a_click_elsewhere_leaves_the_held_button_alone() {
+    for platform in [Platform::MacOs, Platform::Windows] {
+      let mut pressed = PressedButtons::default();
+      pressed.press_elsewhere(Button::Right);
+      assert_eq!(pressed.release_on(Button::Right, platform), None);
+      pressed.press(LEFT, (0, 0));
+      pressed.press_elsewhere(Button::Right);
+      let elsewhere = pressed.release_on(Button::Right, platform);
+      assert!(elsewhere.is_some_and(|press| !press.reported));
+      assert_eq!(pressed.release_on(Button::Left, platform), Some(LEFT));
     }
   }
 
