@@ -10,10 +10,10 @@ use crate::colors::Colors;
 use crate::icons::{ICON_CLOSE, IconSize, icon};
 use crate::states::{control_ring, focus_visible};
 use crate::status::{StatusMark, status_icon};
-use crate::tokens::{RADIUS_LG, RADIUS_MD, TEXT_SM, TEXT_XS};
+use crate::tokens::{RADIUS_MD, RADIUS_XL, TEXT_BASE, TEXT_LG};
 use crate::tooltip::tooltip;
 
-const WIDTH: f32 = 320.0;
+const WIDTH: f32 = 340.0;
 const STATUS_SIZE: f32 = 18.0;
 
 /// What a card says.
@@ -42,7 +42,7 @@ pub fn notice_card(
   let border = if card.mark == StatusMark::NeedsYou {
     colors.status_blocked
   } else {
-    colors.border
+    colors.border_input
   };
   let text = div()
     .flex_1()
@@ -50,8 +50,8 @@ pub fn notice_card(
     .child(
       div()
         .truncate()
-        .text_size(px(TEXT_SM))
-        .font_weight(FontWeight::MEDIUM)
+        .text_size(px(TEXT_LG))
+        .font_weight(FontWeight::SEMIBOLD)
         .child(card.title),
     )
     .child(
@@ -59,7 +59,7 @@ pub fn notice_card(
       div()
         .id("details")
         .truncate()
-        .text_size(px(TEXT_XS))
+        .text_size(px(TEXT_BASE))
         .text_color(colors.text_muted)
         .tooltip(tooltip(card.details.clone()))
         .child(card.details),
@@ -83,7 +83,7 @@ pub fn notice_card(
   // The ring sits on the border, which is outside the box it is placed in.
   let ring = control_ring(
     focus_visible(&card.focus, window),
-    RADIUS_LG - 1.0,
+    RADIUS_XL - 1.0,
     0.0,
     colors,
   );
@@ -97,10 +97,10 @@ pub fn notice_card(
     .flex()
     .items_center()
     .gap_3()
-    .pl_3()
-    .pr_2()
-    .py_2()
-    .rounded(px(RADIUS_LG))
+    .pl_4()
+    .pr_3()
+    .py_3()
+    .rounded(px(RADIUS_XL))
     .border_1()
     .border_color(border)
     .bg(colors.surface_raised)

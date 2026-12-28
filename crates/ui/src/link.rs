@@ -1,18 +1,16 @@
 //! The text link: a label that opens a URL, drawn in every state from the theme.
 
-use gpui::{
-  App, FocusHandle, FontWeight, IntoElement, RenderOnce, SharedString, Window, div, prelude::*, px,
-};
+use gpui::{App, FocusHandle, IntoElement, RenderOnce, SharedString, Window, div, prelude::*, px};
 
 use crate::colors::Colors;
 use crate::states::focus_visible;
 use crate::tokens::{MIN_HIT_HEIGHT, TEXT_BASE};
 
-/// Opacity of the label while it is pressed.
-const PRESSED_OPACITY: f32 = 0.7;
+/// Opacity of the label under the pointer.
+const HOVER_OPACITY: f32 = 0.7;
 
-/// A link that opens `url`. Hover and focus both underline it: a box
-/// would make it look like a button.
+/// A link that opens `url`. It fades a little under the pointer, and is underlined while the keyboard
+/// is on it: a box would make it look like a button.
 /// Give it a focus handle to make it reachable from the keyboard: Enter and Space open it.
 #[derive(IntoElement)]
 pub struct Link {
@@ -58,11 +56,9 @@ impl RenderOnce for Link {
       .min_h(px(MIN_HIT_HEIGHT))
       .cursor_pointer()
       .text_size(px(TEXT_BASE))
-      .font_weight(FontWeight::MEDIUM)
       .text_color(colors.text_link)
       .when(focused, |link| link.underline())
-      .hover(|link| link.underline())
-      .active(|link| link.opacity(PRESSED_OPACITY))
+      .hover(|link| link.opacity(HOVER_OPACITY))
       .child(self.label)
       .on_click(move |_, _, cx| cx.open_url(&url))
   }

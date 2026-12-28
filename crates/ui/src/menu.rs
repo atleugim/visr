@@ -69,8 +69,8 @@ pub fn menu_separator(colors: MenuColors) -> Div {
   div()
     .h(px(1.0))
     .flex_none()
-    .mx(px(-PANEL_PADDING))
-    .my(px(PANEL_PADDING))
+    .mx_neg_1()
+    .my_1()
     .bg(colors.separator)
 }
 

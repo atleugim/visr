@@ -877,7 +877,7 @@ impl Workspace {
   /// there.
   fn settings_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
     let colors = self.colors(cx);
-    list_row("sidebar-settings", RowSize::Regular, false, colors)
+    let row = list_row("sidebar-settings", RowSize::Regular, false, colors)
       .flex_none()
       .mx_2()
       // Ends where the panes do.
@@ -888,7 +888,13 @@ impl Workspace {
       .when(self.core_update().is_some(), |row| {
         row.child(update_dot(colors))
       })
-      .on_click(cx.listener(|workspace, _, _, cx| workspace.open_settings_for_dot(cx)))
+      .on_click(cx.listener(|workspace, _, _, cx| workspace.open_settings_for_dot(cx)));
+    // The list scrolls under it.
+    div()
+      .flex_none()
+      .border_t_1()
+      .border_color(colors.border)
+      .child(row)
   }
 
   /// A tab's or a loose terminal's row and its animated height; `None` for a loose terminal

@@ -284,6 +284,7 @@ impl Workspace {
   }
 
   pub(super) fn render_panel(&self, now: Instant, cx: &mut Context<Self>) -> AnyElement {
+    let colors = self.colors(cx);
     let shown = self.render_view(self.shown_panel, cx);
     let count = |panel| shown.count.filter(|_| panel == self.shown_panel);
     let tabs = [Panel::Files, Panel::Changes].map(|panel| self.panel_tab(panel, count(panel), cx));
@@ -298,6 +299,9 @@ impl Workspace {
       // With a tab's own padding, its label starts where the rows' content does.
       .pl_1()
       .pr(px(ROW_INSET))
+      // The list scrolls under it.
+      .border_b_1()
+      .border_color(colors.border)
       .child(div().flex().flex_none().gap_1().children(tabs))
       .children(shown.about);
     let body = match &self.panel_switch {
