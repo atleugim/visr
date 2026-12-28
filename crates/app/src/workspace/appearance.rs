@@ -425,11 +425,15 @@ impl Workspace {
         match written {
           Ok(()) => workspace.appearance_notice = None,
           // The next edit writes it again; retrying here would loop on a file that keeps failing.
+          // An edit made during this write is that next one: its own write was left to this one.
           Err(message) => {
+            let edited_since = !workspace.appearance_pending.is_empty();
             workspace.appearance_pending.restore(saved);
             workspace.appearance_notice = Some(message.into());
-            cx.notify();
-            return;
+            if !edited_since {
+              cx.notify();
+              return;
+            }
           }
         }
         workspace.write_appearance(cx);
