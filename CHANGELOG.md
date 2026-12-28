@@ -22,6 +22,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - Files and folders dropped on a terminal are no longer ignored when you were just typing
+- A folder's + in the sidebar lines up with the other rows' buttons when the folder has no graph
 
 ## [0.4.1] - 2026-12-24
 
