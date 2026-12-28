@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// What to look for, in the order the menu prefers: the first one found is offered.
+/// What to look for, in order of preference: the first one found is used until another is picked.
 struct Candidate {
   name: &'static str,
   /// The commands it may install on the PATH: Zed is `zeditor` on some Linux distributions.
@@ -177,6 +177,17 @@ pub(crate) fn installed() -> Vec<Editor> {
   find(&Search::system(), |path| path.exists())
 }
 
+/// The editor called `name`, in any case, or the first one when there is none by that name.
+pub(crate) fn pick<'a>(editors: &'a [Editor], name: Option<&str>) -> Option<&'a Editor> {
+  name
+    .and_then(|name| {
+      editors
+        .iter()
+        .find(|editor| editor.name.eq_ignore_ascii_case(name))
+    })
+    .or(editors.first())
+}
+
 impl Editor {
   pub(crate) fn open(&self, folder: &Path) {
     let mut command = match &self.launch {
@@ -229,5 +240,25 @@ fn spawn(mut command: Command) {
     std::thread::spawn(move || {
       let _ = child.wait();
     });
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn the_picked_editor_wins_and_a_missing_one_falls_back_to_the_first() {
+    let editor = |name| Editor {
+      name,
+      logo: None,
+      launch: Launch::Program(PathBuf::from(name)),
+    };
+    let editors = [editor("Zed"), editor("VS Code")];
+    let picked = |name| pick(&editors, name).map(|editor| editor.name);
+    assert_eq!(picked(None), Some("Zed"));
+    assert_eq!(picked(Some("vs code")), Some("VS Code"));
+    assert_eq!(picked(Some("Cursor")), Some("Zed"));
+    assert_eq!(pick(&[], Some("Zed")), None);
   }
 }

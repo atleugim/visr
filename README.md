@@ -65,7 +65,7 @@ framework from the creators of Zed.
 - **Files and changes.** Side panels show the files and the git changes of the active terminal's
   folder.
 - **Your editor.** Open that folder in Zed, VS Code, Cursor, Windsurf, VSCodium or Sublime Text,
-  whichever you have installed.
+  and pick which one in Settings.
 
 ### Your setup
 
@@ -121,6 +121,9 @@ graph_view = true
 
 # Where new terminals open. Without it, or when the folder is gone, your home folder.
 new_terminal_folder = "~/code"
+
+# The code editor that opens folders and files. Without it, the first one Visr finds.
+editor = "VS Code"
 
 # Visr follows the system, with one theme for dark and another for light.
 [theme]

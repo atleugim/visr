@@ -68,6 +68,7 @@ mod config_watch;
 mod drag;
 mod files;
 mod font_view;
+mod general_view;
 mod graph;
 mod keys_view;
 mod models;
@@ -288,8 +289,9 @@ pub(crate) struct Workspace {
   panel_focus: Option<String>,
   /// The listings under way for folders just opened; closing a folder drops its listing.
   listing_tasks: HashMap<PathBuf, Task<()>>,
-  /// Code editors found at start, best first.
+  /// Code editors on this machine, best first, as of the last time the window became active.
   editors: Vec<Editor>,
+  _editors_look: Option<Task<()>>,
   renaming: Option<Renaming>,
   /// Where the line being dragged in the sidebar would land; shown only while a drag is on.
   drop_spot: Option<DropSpot>,
@@ -431,6 +433,7 @@ impl Workspace {
       if window.is_window_active() {
         workspace.check_config(window, cx);
         workspace.refresh_panel(cx);
+        workspace.refresh_editors(cx);
         workspace.settle_notices(window, cx);
       }
     });
@@ -518,6 +521,7 @@ impl Workspace {
       _activation: activation,
       _appearance: appearance,
       editors: editors::installed(),
+      _editors_look: None,
       renaming: None,
       drop_spot: None,
       sidebar_scroll: ScrollHandle::new(),

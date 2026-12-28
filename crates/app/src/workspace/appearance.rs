@@ -251,6 +251,15 @@ impl Workspace {
     cx.notify();
   }
 
+  /// Opens folders and files in the editor called `name`, or in the first one found for `None`, and
+  /// saves it right away.
+  pub(super) fn set_editor(&mut self, name: Option<String>, cx: &mut Context<Self>) {
+    self.config.editor = name.clone();
+    self.appearance_pending.editor = Some(name);
+    self.schedule_appearance_write(Duration::ZERO, cx);
+    cx.notify();
+  }
+
   /// Asks for the folder new terminals start in.
   pub(super) fn choose_new_terminal_folder(&mut self, cx: &mut Context<Self>) {
     let picked = cx.prompt_for_paths(PathPromptOptions {
@@ -416,11 +425,15 @@ impl Workspace {
         match written {
           Ok(()) => workspace.appearance_notice = None,
           // The next edit writes it again; retrying here would loop on a file that keeps failing.
+          // An edit made during this write is that next one: its own write was left to this one.
           Err(message) => {
+            let edited_since = !workspace.appearance_pending.is_empty();
             workspace.appearance_pending.restore(saved);
             workspace.appearance_notice = Some(message.into());
-            cx.notify();
-            return;
+            if !edited_since {
+              cx.notify();
+              return;
+            }
           }
         }
         workspace.write_appearance(cx);

@@ -13,7 +13,7 @@ use toml::{Table, Value};
 mod edit;
 
 pub use edit::{
-  set_font, set_graph_view, set_keys, set_new_terminal_folder, set_notifications,
+  set_editor, set_font, set_graph_view, set_keys, set_new_terminal_folder, set_notifications,
   set_theme_choices, set_ui_font, set_wallpaper, set_window,
 };
 
@@ -58,6 +58,9 @@ pub struct Config {
   /// Where a terminal starts when nothing else says so, from `new_terminal_folder`. `None` is the
   /// home folder.
   pub new_terminal_folder: Option<PathBuf>,
+  /// The name of the code editor that opens folders and files, from `editor`. `None` is the first
+  /// one found.
+  pub editor: Option<String>,
   /// What was left out of the file, ready to show to the person. Empty when all of it applied.
   pub messages: Vec<String>,
 }
@@ -328,6 +331,7 @@ struct RawConfig {
   graph_view: Option<bool>,
   notifications: Option<RawNotifications>,
   new_terminal_folder: Option<PathBuf>,
+  editor: Option<String>,
 }
 
 impl Config {
@@ -422,6 +426,7 @@ impl Config {
       new_terminal_folder: raw
         .new_terminal_folder
         .filter(|folder| !folder.as_os_str().is_empty()),
+      editor: raw.editor.filter(|name| !name.is_empty()),
       messages,
     })
   }

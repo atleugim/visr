@@ -37,6 +37,8 @@ pub(super) struct Pending {
   pub(super) notifications: Option<Notifications>,
   /// Where new terminals should start, `Some(None)` for the home folder.
   pub(super) new_terminal_folder: Option<Option<PathBuf>>,
+  /// The code editor to open things in, `Some(None)` for the first one found.
+  pub(super) editor: Option<Option<String>>,
   /// The terminal font as set in the Font section.
   pub(super) font: Option<FontConfig>,
   /// The family for the rest of the app, `Some(None)` for the system's.
@@ -73,6 +75,9 @@ impl Pending {
     }
     if let Some(folder) = &self.new_terminal_folder {
       config.new_terminal_folder = folder.clone();
+    }
+    if let Some(name) = &self.editor {
+      config.editor = name.clone();
     }
     if let Some(font) = &self.font {
       config.font = font.clone();
@@ -128,6 +133,9 @@ impl Pending {
     }
     if self.new_terminal_folder.is_none() {
       self.new_terminal_folder = failed.new_terminal_folder;
+    }
+    if self.editor.is_none() {
+      self.editor = failed.editor;
     }
     if self.font.is_none() {
       self.font = failed.font;
@@ -208,6 +216,10 @@ pub(super) fn write(
   }
   if let Some(folder) = &pending.new_terminal_folder {
     text = config::set_new_terminal_folder(&text, folder.as_deref())
+      .map_err(|error| save_failure(config_path, error))?;
+  }
+  if let Some(name) = &pending.editor {
+    text = config::set_editor(&text, name.as_deref())
       .map_err(|error| save_failure(config_path, error))?;
   }
   if let Some(font) = &pending.font {
