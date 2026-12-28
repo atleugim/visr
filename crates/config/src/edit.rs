@@ -192,11 +192,27 @@ pub fn set_font(text: &str, font: &FontConfig) -> Result<String, ConfigError> {
 
 /// Writes each action's line under `[keys]`: the key, an empty string for none, or no line for
 /// the default. The table goes away once it is empty. Other keys, comments and layout stay as they
-/// were.
+/// were, except that a table written on one line gets its own header.
 pub fn set_keys(text: &str, keys: &[(Action, KeySetting)]) -> Result<String, ConfigError> {
   let mut doc = parse(text)?;
   if !doc.get("keys").is_some_and(Item::is_table) {
-    doc.insert("keys", Item::Table(Table::new()));
+    // `keys = { … }` on one line holds shortcuts too: they move under the header, with the comments
+    // above and after the line.
+    let above = doc.key("keys").map(|key| key.leaf_decor().clone());
+    let inline = doc.remove("keys");
+    let after = inline
+      .as_ref()
+      .and_then(|item| Some(item.as_value()?.decor().clone()));
+    let mut table = inline
+      .and_then(|item| item.into_table().ok())
+      .unwrap_or_default();
+    if let Some(above) = above.as_ref().and_then(|decor| decor.prefix()?.as_str()) {
+      table.decor_mut().set_prefix(above);
+    }
+    if let Some(after) = after.as_ref().and_then(|decor| decor.suffix()?.as_str()) {
+      table.decor_mut().set_suffix(after);
+    }
+    doc.insert("keys", Item::Table(table));
   }
   let table = doc["keys"]
     .as_table_mut()
@@ -470,6 +486,22 @@ mod tests {
       assert_eq!(keys.binding(Action::NewTab), Some(&split));
       assert_eq!(keys.binding(Action::SplitRight), None);
     }
+  }
+
+  #[test]
+  fn changing_a_shortcut_keeps_the_others_of_an_inline_table() {
+    let text = "ui_font = \"Inter\"\n# my keys\n\
+                keys = { new_tab = \"ctrl-alt-y\", close_tab = \"\" } # mine\n\n[theme]\ndark = \"nord\"\n";
+    let split = parse_binding("ctrl-alt-u").expect("a key");
+    let changes = [(Action::SplitRight, KeySetting::Key(split.clone()))];
+    let out = set_keys(text, &changes).expect("valid");
+    let read = Config::parse(&out).expect("valid");
+    let new_tab = parse_binding("ctrl-alt-y").expect("a key");
+    assert_eq!(read.keys.binding(Action::NewTab), Some(&new_tab));
+    assert_eq!(read.keys.binding(Action::CloseTab), None);
+    assert_eq!(read.keys.binding(Action::SplitRight), Some(&split));
+    assert_eq!(read.theme.dark, "nord");
+    assert!(out.contains("# my keys\n[keys] # mine\n"), "{out}");
   }
 
   #[test]

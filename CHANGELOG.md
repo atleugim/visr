@@ -40,6 +40,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A folder's + in the sidebar lines up with the other rows' buttons when the folder has no graph
 - A setting changed while another one fails to save is saved too, instead of being lost
 - The tab you are in stays in front when the terminal of an earlier tab ends
+- Changing a shortcut in Settings keeps your other ones when `keys` is written on one line in
+  `config.toml`
 
 ## [0.4.1] - 2026-12-24
 
