@@ -49,6 +49,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the button is still down
 - A drag or a text selection that ends outside its pane finishes there, instead of going on when the
   mouse comes back
+- Accents stored apart from their letter, as in some macOS file names, show in the terminals
 
 ## [0.4.1] - 2026-12-24
 
