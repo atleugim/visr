@@ -3,6 +3,9 @@
 use crate::about::REPOSITORY_URL;
 use crate::setup::install::curl;
 
+/// The file of a release with the checksum of every other.
+pub(crate) const CHECKSUMS: &str = "SHA256SUMS";
+
 /// The end of the name of this machine's file in a release, after `visr-v` and the version. `None`
 /// when releases have no build for it.
 fn file_ending(os: &str, arch: &str) -> Option<&'static str> {
@@ -19,12 +22,23 @@ pub(crate) fn page(version: &str) -> String {
   format!("{REPOSITORY_URL}/releases/tag/v{version}")
 }
 
+/// The name of this machine's file in the release of a version.
+pub(crate) fn file_name(version: &str) -> Option<String> {
+  let ending = file_ending(std::env::consts::OS, std::env::consts::ARCH)?;
+  Some(format!("visr-v{version}{ending}"))
+}
+
+/// Where a file of the release of a version is.
+pub(crate) fn file_url(version: &str, name: &str) -> String {
+  format!("{REPOSITORY_URL}/releases/download/v{version}/{name}")
+}
+
 /// The latest version with a build for this machine. It downloads, so call it off the UI thread.
 /// The error is ready to show.
 pub(crate) fn latest_version() -> Result<String, String> {
   // The checksums name every file with its version, so nothing else has to be asked.
   let sums = curl(&format!(
-    "{REPOSITORY_URL}/releases/latest/download/SHA256SUMS"
+    "{REPOSITORY_URL}/releases/latest/download/{CHECKSUMS}"
   ))
   .map_err(
     |_| "Couldn't reach GitHub to look for a newer Visr. Check your connection and try again.",
@@ -32,6 +46,14 @@ pub(crate) fn latest_version() -> Result<String, String> {
   file_ending(std::env::consts::OS, std::env::consts::ARCH)
     .and_then(|ending| version_in(&String::from_utf8_lossy(&sums), ending))
     .ok_or_else(|| "The latest release has no Visr for this computer.".to_string())
+}
+
+/// The checksum of the file called `name`, in lines of a checksum and a name.
+pub(crate) fn checksum_in(sums: &str, name: &str) -> Option<String> {
+  sums.lines().find_map(|line| {
+    let (sum, listed) = line.split_once(char::is_whitespace)?;
+    (listed.trim_start().trim_start_matches('*') == name).then(|| sum.to_ascii_lowercase())
+  })
 }
 
 /// The version in the name of the file that ends in `ending`, in lines of a checksum and a name.
@@ -71,6 +93,20 @@ bbb7fbe9 *visr-v0.5.1-windows-arm64.exe
     // The release has no file for it.
     assert_eq!(version("windows", "x86_64"), None);
     assert_eq!(version("linux", "x86_64"), None);
+  }
+
+  #[test]
+  fn a_checksum_is_the_one_of_the_whole_name() {
+    let sums = "00AA  visr-v1.0.0-a.dmg.old\n11BB  visr-v1.0.0-a.dmg\n22cc *visr-v1.0.0-b.exe\n";
+    assert_eq!(
+      checksum_in(sums, "visr-v1.0.0-a.dmg").as_deref(),
+      Some("11bb")
+    );
+    assert_eq!(
+      checksum_in(sums, "visr-v1.0.0-b.exe").as_deref(),
+      Some("22cc")
+    );
+    assert_eq!(checksum_in(sums, "visr-v1.0.0-c.exe"), None);
   }
 
   #[test]

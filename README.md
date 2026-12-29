@@ -117,7 +117,9 @@ first time you open a downloaded one:
 - **Windows:** if SmartScreen warns you, choose More info, then Run anyway.
 
 When a newer Visr is out, a dot shows beside Settings, and the Updates section links to what's new.
-Visr doesn't install it by itself yet: update it the way you installed it.
+On macOS, Update downloads it there, and Restart to update opens the new version while your
+terminals keep running, however you installed Visr. On Windows, download the new version and
+install it over the old one.
 
 ### herdr-core
 

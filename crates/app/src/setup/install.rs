@@ -5,6 +5,7 @@
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -85,12 +86,15 @@ pub(crate) fn fetch_manifest(releases: &str) -> Result<Manifest, String> {
     .ok_or_else(|| "couldn't read the list of herdr-core releases".to_string())
 }
 
-/// A folder only this person can read, to keep the installer in while it runs.
-pub(super) fn private_dir() -> io::Result<PathBuf> {
+/// Makes a folder in `parent` that only this person can read, with a name of its own.
+pub(crate) fn private_dir(parent: &Path, prefix: &str) -> io::Result<PathBuf> {
+  // The clock alone gives two folders made at once the same name.
+  static MADE: AtomicU32 = AtomicU32::new(0);
+  let count = MADE.fetch_add(1, Ordering::Relaxed);
   let nanos = SystemTime::now()
     .duration_since(UNIX_EPOCH)
     .map_or(0, |since| since.as_nanos());
-  let dir = std::env::temp_dir().join(format!("visr-hc-install-{}-{nanos}", std::process::id()));
+  let dir = parent.join(format!("{prefix}-{}-{nanos}-{count}", std::process::id()));
   // Only the unix permission call needs it mutable.
   #[cfg_attr(not(unix), allow(unused_mut))]
   let mut builder = std::fs::DirBuilder::new();
@@ -121,7 +125,8 @@ pub(super) fn download_script(url: &str, dir: &Path, windows: bool) -> Result<Pa
 pub(crate) fn prepare(plan: &Plan) -> Result<(PathBuf, Command), String> {
   let windows = cfg!(windows);
   let releases = releases_url();
-  let dir = private_dir().map_err(|error| format!("couldn't make a folder: {error}"))?;
+  let dir = private_dir(&std::env::temp_dir(), "visr-hc-install")
+    .map_err(|error| format!("couldn't make a folder: {error}"))?;
   match download_script(&script_url(&releases, windows), &dir, windows) {
     Ok(script) => {
       let overridden = (!is_official_releases(&releases)).then_some(releases.as_str());
