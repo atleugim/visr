@@ -12,7 +12,25 @@ app-state = { path = "crates/app-state" }
 config = { path = "crates/config" }
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", features = ["font-kit"] }
-image = "0.25.10"
+# The default features without avif, which can only write that format and brings in `paste`, a crate
+# that is no longer maintained.
+image = { version = "0.25.10", default-features = false, features = [
+  "bmp",
+  "dds",
+  "exr",
+  "ff",
+  "gif",
+  "hdr",
+  "ico",
+  "jpeg",
+  "png",
+  "pnm",
+  "qoi",
+  "rayon",
+  "tga",
+  "tiff",
+  "webp",
+] }
 hc-client = { path = "crates/hc-client" }
 hc-proto = { path = "crates/hc-proto" }
 serde = { version = "1.0.230", features = ["derive"] }
