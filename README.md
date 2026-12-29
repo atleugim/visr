@@ -78,7 +78,17 @@ framework from the creators of Zed.
 
 ## Install
 
-Download the latest version from the
+On macOS, with [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask atleugim/tap/visr
+```
+
+`brew upgrade` updates it. The app isn't notarized by Apple, so the cask removes the quarantine mark
+after installing, which skips the check macOS does on the first launch. If you already have Visr in
+Applications from the dmg, add `--force` to replace it. Your settings stay.
+
+Or download the latest version from the
 [releases page](https://github.com/atleugim/visr/releases/latest):
 
 | Platform                                       | File                              |
@@ -91,7 +101,7 @@ Download the latest version from the
 of the fonts, icons and themes it includes.
 
 The builds are not signed with a developer certificate yet, so each system asks you to confirm the
-first time:
+first time you open a downloaded one:
 
 - **macOS:** open the dmg, drag Visr to Applications and open it. When macOS blocks it, go to System
   Settings → Privacy & Security and choose Open Anyway. On macOS 14 or earlier, you can also
