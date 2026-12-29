@@ -1,16 +1,17 @@
 //! Installing a new version of Visr: downloading it, checking it, and putting it where the running
-//! app is. Only the macOS app can do it for now. Everything here blocks, so call it off the UI
-//! thread.
+//! app is. On macOS Visr replaces its own app. On Windows the installer does it once Visr has
+//! closed, and opens Visr again. Everything here blocks, so call it off the UI thread.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use crate::APP_ID;
+use crate::editors::no_console;
 use crate::release;
-use crate::setup::install::{curl, private_dir};
+use crate::setup::install::{CURL, curl, private_dir};
 
 /// The app inside the disk image and in the folders it goes through.
 const APP: &str = "Visr.app";
@@ -22,6 +23,11 @@ const DOWNLOAD: &str = "visr-update";
 const ASIDE: &str = ".visr-update";
 /// A folder older than this was left by a Visr that quit halfway, not by one still at work.
 const LEFT_BEHIND: Duration = Duration::from_secs(24 * 60 * 60);
+/// The Windows installer leaves its uninstaller beside the executable.
+const UNINSTALLER: &str = "unins000.exe";
+/// The start of the argument the Windows installer opens Visr with when it couldn't install, before
+/// the version. `scripts/windows/visr.iss` writes it.
+pub(crate) const FAILED_ARGUMENT: &str = "--update-failed=";
 
 /// A private folder that goes away with whoever holds it.
 pub(crate) struct Scratch(PathBuf);
@@ -33,8 +39,13 @@ impl Scratch {
       .map_err(|error| format!("Couldn't make a folder for the download: {error}."))
   }
 
-  fn image(&self) -> PathBuf {
-    self.0.join("visr.dmg")
+  /// Where the file of the release goes.
+  fn download(&self) -> PathBuf {
+    self.0.join(if cfg!(windows) {
+      "visr-setup.exe"
+    } else {
+      "visr.dmg"
+    })
   }
 }
 
@@ -50,14 +61,25 @@ pub(crate) struct Staged {
   version: String,
 }
 
-/// The app this is running from, when it can be replaced. `None` for one run from the disk image,
-/// from a folder this person can't write to, or outside an app, as with `cargo run`.
+/// What a new version takes the place of, when it can: the app on macOS, the folder it is installed
+/// in on Windows. `None` for one run from the disk image, from a folder this person can't write to,
+/// or that wasn't installed, as with `cargo run`.
 pub(crate) fn replaceable_app() -> Option<PathBuf> {
+  let executable = std::env::current_exe().ok()?;
+  if cfg!(windows) {
+    return installed_folder(&executable).map(Path::to_path_buf);
+  }
   if !cfg!(target_os = "macos") {
     return None;
   }
-  let app = app_of(&std::env::current_exe().ok()?)?.to_path_buf();
+  let app = app_of(&executable)?.to_path_buf();
   (is_writable(app.parent()?) && is_writable(&app)).then_some(app)
+}
+
+/// The folder of an executable the Windows installer put there.
+fn installed_folder(executable: &Path) -> Option<&Path> {
+  let folder = executable.parent()?;
+  folder.join(UNINSTALLER).is_file().then_some(folder)
 }
 
 /// The app around an executable at `Some.app/Contents/MacOS/name`.
@@ -78,22 +100,23 @@ fn is_writable(path: &Path) -> bool {
     .is_ok_and(|status| status.success())
 }
 
-/// Downloads the disk image of `version` into `scratch`. It has no time limit, as the file is big:
-/// it gives up only when almost nothing arrives for a minute.
+/// Downloads this machine's file of `version` into `scratch`. It has no time limit, as the file is
+/// big: it gives up only when almost nothing arrives for a minute.
 pub(crate) fn download_command(version: &str, scratch: &Scratch) -> Option<Command> {
-  let mut command = Command::new("curl");
+  let mut command = Command::new(CURL);
+  no_console(&mut command);
   command
     .args(["-fsSL", "--proto", "=https", "--proto-redir", "=https"])
     .args(["--connect-timeout", "30"])
     .args(["--speed-limit", "1000", "--speed-time", "60"])
     .arg("-o")
-    .arg(scratch.image())
+    .arg(scratch.download())
     .arg(release::file_url(version, &release::file_name(version)?));
   Some(command)
 }
 
-/// Checks the disk image downloaded into `scratch` and takes the app out of it. The error is ready
-/// to show.
+/// Checks the file downloaded into `scratch` and gets it ready to install. The error is ready to
+/// show, and the file is gone after it.
 pub(crate) fn stage(version: &str, scratch: Scratch) -> Result<Staged, String> {
   remove_leftovers(&std::env::temp_dir(), DOWNLOAD, Some(&scratch.0));
   let sums = curl(&release::file_url(version, release::CHECKSUMS))
@@ -101,23 +124,26 @@ pub(crate) fn stage(version: &str, scratch: Scratch) -> Result<Staged, String> {
   unpack(version, scratch, &String::from_utf8_lossy(&sums))
 }
 
-/// Takes the app out of the disk image in `scratch`, once `sums` says it is the one released.
+/// Gets the file in `scratch` ready, once `sums` says it is the one released: the app is taken out
+/// of a disk image, and an installer stays as it is.
 fn unpack(version: &str, scratch: Scratch, sums: &str) -> Result<Staged, String> {
-  let image = scratch.image();
+  let download = scratch.download();
   let expected = release::file_name(version)
     .and_then(|name| release::checksum_in(sums, &name))
     .ok_or_else(|| format!("Visr {version} has no checksum to check the download with."))?;
-  if !has_checksum(&image, &expected)? {
+  if !has_checksum(&download, &expected)? {
     return Err(format!(
       "The download of Visr {version} is damaged. Try again."
     ));
   }
-  let app = scratch.0.join(APP);
-  take_out(&image, &scratch.0.join(MOUNT), &app)
-    .map_err(|reason| format!("Couldn't open the download: {reason}"))?;
-  let _ = std::fs::remove_file(&image);
-  check_app(&app, version)
-    .map_err(|reason| format!("The download isn't the Visr that was expected: {reason}"))?;
+  if !cfg!(windows) {
+    let app = scratch.0.join(APP);
+    take_out(&download, &scratch.0.join(MOUNT), &app)
+      .map_err(|reason| format!("Couldn't open the download: {reason}"))?;
+    let _ = std::fs::remove_file(&download);
+    check_app(&app, version)
+      .map_err(|reason| format!("The download isn't the Visr that was expected: {reason}"))?;
+  }
   Ok(Staged {
     scratch,
     version: version.to_string(),
@@ -125,10 +151,28 @@ fn unpack(version: &str, scratch: Scratch, sums: &str) -> Result<Staged, String>
 }
 
 fn has_checksum(file: &Path, expected: &str) -> Result<bool, String> {
-  let args = ["-a".as_ref(), "256".as_ref(), file.as_os_str()];
-  let summed = tool("/usr/bin/shasum", args)
-    .map_err(|reason| format!("Couldn't check the download: {reason}"))?;
-  Ok(summed.split_whitespace().next() == Some(expected))
+  let summed = if cfg!(windows) {
+    let args = ["-hashfile".as_ref(), file.as_os_str(), "SHA256".as_ref()];
+    tool(system_program("certutil.exe"), args)
+  } else {
+    let args = ["-a".as_ref(), "256".as_ref(), file.as_os_str()];
+    tool("/usr/bin/shasum", args)
+  };
+  let summed = summed.map_err(|reason| format!("Couldn't check the download: {reason}"))?;
+  Ok(checksum_said(&summed) == Some(expected))
+}
+
+/// The SHA-256 in what a program says around it, in the person's language on Windows.
+fn checksum_said(said: &str) -> Option<&str> {
+  said
+    .split_whitespace()
+    .find(|word| word.len() == 64 && word.bytes().all(|byte| byte.is_ascii_hexdigit()))
+}
+
+/// A program of Windows by its full path, so no other with its name can answer.
+fn system_program(name: &str) -> PathBuf {
+  let windows = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+  Path::new(&windows).join("System32").join(name)
 }
 
 /// Removes the folders in `parent` that a Visr which quit in the middle of an update left there,
@@ -211,9 +255,47 @@ fn check_app(app: &Path, version: &str) -> Result<(), String> {
   Ok(())
 }
 
-/// Puts the new version where `app` is. The error is ready to show, and the app is still the old
-/// one after it.
+/// Puts the new version where `app` is or, on Windows, starts the installer that does it once Visr
+/// closes. The error is ready to show, and the app is still the old one after it.
 pub(crate) fn replace(staged: Staged, app: &Path) -> Result<(), String> {
+  if cfg!(windows) {
+    start_installer(staged, app)
+  } else {
+    replace_app(staged, app)
+  }
+}
+
+/// Starts the installer without a window. It waits for this process to end, and opens Visr again
+/// whether it could install or not.
+fn start_installer(staged: Staged, folder: &Path) -> Result<(), String> {
+  Command::new(staged.scratch.download())
+    .args(installer_args(std::process::id(), folder))
+    .stdin(Stdio::null())
+    .stdout(Stdio::null())
+    .stderr(Stdio::null())
+    .spawn()
+    .map_err(|error| format!("Couldn't start the installer: {error}"))?;
+  // The installer runs from the folder, so it stays until a later update clears what is left.
+  std::mem::forget(staged.scratch);
+  Ok(())
+}
+
+/// `/UPDATEFROM` is our own, read by `scripts/windows/visr.iss`: the process to wait for. The rest
+/// are Inno Setup's.
+fn installer_args(process: u32, folder: &Path) -> [OsString; 5] {
+  let mut dir = OsString::from("/DIR=");
+  dir.push(folder);
+  [
+    "/VERYSILENT".into(),
+    "/SUPPRESSMSGBOXES".into(),
+    "/NORESTART".into(),
+    format!("/UPDATEFROM={process}").into(),
+    dir,
+  ]
+}
+
+/// Swaps the macOS app for the new one.
+fn replace_app(staged: Staged, app: &Path) -> Result<(), String> {
   let failed = |reason: String| format!("Couldn't replace Visr: {reason}");
   let parent = app
     .parent()
@@ -254,21 +336,24 @@ fn swap(app: &Path, new: &Path, old: &Path) -> Result<(), String> {
 /// Runs a program of the system and returns what it says. The error is the last thing it complained
 /// about.
 fn tool<S: AsRef<OsStr>>(
-  program: &str,
+  program: impl AsRef<Path>,
   args: impl IntoIterator<Item = S>,
 ) -> Result<String, String> {
-  let output = Command::new(program)
+  let program = program.as_ref();
+  let mut command = Command::new(program);
+  no_console(&mut command);
+  let output = command
     .args(args)
     .stdin(Stdio::null())
     .output()
-    .map_err(|error| format!("couldn't run {program}: {error}"))?;
+    .map_err(|error| format!("couldn't run {}: {error}", program.display()))?;
   if output.status.success() {
     return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
   }
   let said = String::from_utf8_lossy(&output.stderr);
   Err(match said.lines().last() {
     Some(line) => line.trim().to_string(),
-    None => format!("{program} failed."),
+    None => format!("{} failed.", program.display()),
   })
 }
 
@@ -285,6 +370,41 @@ mod tests {
     );
     assert_eq!(app("/code/visr/target/debug/visr"), None);
     assert_eq!(app("/code/Contents/MacOS/visr"), None);
+  }
+
+  #[test]
+  fn only_an_installed_executable_has_a_folder() {
+    let scratch = Scratch::new().expect("a folder");
+    let executable = scratch.0.join("visr.exe");
+    assert_eq!(installed_folder(&executable), None);
+    std::fs::write(scratch.0.join(UNINSTALLER), "").expect("a new file");
+    assert_eq!(installed_folder(&executable), Some(scratch.0.as_path()));
+  }
+
+  const SUM: &str = "8387b31d4f230ccfd5386b4270b41f1748e56d2dfef470e3b924bd121632e724";
+
+  #[test]
+  fn only_the_right_checksum_is_taken() {
+    let scratch = Scratch::new().expect("a folder");
+    std::fs::write(scratch.download(), "visr").expect("a new file");
+    assert_eq!(has_checksum(&scratch.download(), SUM), Ok(true));
+    std::fs::write(scratch.download(), "vis").expect("written");
+    assert_eq!(has_checksum(&scratch.download(), SUM), Ok(false));
+  }
+
+  #[test]
+  fn a_damaged_download_is_deleted() {
+    let scratch = Scratch::new().expect("a folder");
+    let folder = scratch.0.clone();
+    std::fs::write(scratch.download(), "damaged").expect("a new file");
+    let name = release::file_name("2.0.0").expect("a build for this machine");
+    // Opening a disk image would fail with another message.
+    let error = unpack("2.0.0", scratch, &format!("{SUM}  {name}\n")).err();
+    assert_eq!(
+      error.as_deref(),
+      Some("The download of Visr 2.0.0 is damaged. Try again.")
+    );
+    assert!(!folder.exists());
   }
 
   fn folder_with(dir: &Path, name: &str) -> PathBuf {
@@ -361,16 +481,6 @@ mod macos_tests {
   }
 
   #[test]
-  fn only_the_right_checksum_is_taken() {
-    let scratch = Scratch::new().expect("a folder");
-    fs::write(scratch.image(), "visr").expect("a new file");
-    let sum = "8387b31d4f230ccfd5386b4270b41f1748e56d2dfef470e3b924bd121632e724";
-    assert_eq!(has_checksum(&scratch.image(), sum), Ok(true));
-    fs::write(scratch.image(), "vis").expect("written");
-    assert_eq!(has_checksum(&scratch.image(), sum), Ok(false));
-  }
-
-  #[test]
   fn only_a_whole_visr_of_the_version_is_taken() {
     let scratch = Scratch::new().expect("a folder");
     let app = app_in(&scratch.0, APP, APP_ID, "2.0.0");
@@ -388,7 +498,7 @@ mod macos_tests {
     let source = scratch.0.join("source");
     fs::create_dir(&source).expect("a new folder");
     app_in(&source, APP, APP_ID, "2.0.0");
-    let image = scratch.image();
+    let image = scratch.download();
     let create = ["create", "-quiet", "-format", "UDRO", "-srcfolder"]
       .iter()
       .map(OsStr::new);
@@ -409,20 +519,6 @@ mod macos_tests {
     assert_eq!(check_app(&folder.join(APP), "2.0.0"), Ok(()));
     // Unmounted, so the folder can go.
     assert!(!folder.join(MOUNT).join(APP).exists());
-  }
-
-  #[test]
-  fn a_disk_image_with_another_checksum_is_not_opened() {
-    let scratch = Scratch::new().expect("a folder");
-    fs::write(scratch.image(), "visr").expect("a new file");
-    let name = release::file_name("2.0.0").expect("a build for macOS");
-    let sums = format!("{}  {name}\n", "0".repeat(64));
-    // Opening it would fail with another message.
-    let error = unpack("2.0.0", scratch, &sums).err();
-    assert_eq!(
-      error.as_deref(),
-      Some("The download of Visr 2.0.0 is damaged. Try again.")
-    );
   }
 
   #[test]
@@ -495,5 +591,58 @@ mod macos_tests {
         "Visr.app"
       ]
     );
+  }
+}
+
+/// With the system's own programs, which only Windows has.
+#[cfg(all(test, windows))]
+mod windows_tests {
+  use std::io::Write;
+  use std::net::TcpListener;
+
+  use super::*;
+  use crate::setup::install;
+
+  #[test]
+  fn a_cancelled_download_leaves_nothing() {
+    let server = TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let address = server.local_addr().expect("an address");
+    let scratch = Scratch::new().expect("a folder");
+    let folder = scratch.0.clone();
+    let mut command = Command::new(CURL);
+    command
+      .args(["-sS", "--noproxy", "*", "--no-buffer", "-o"])
+      .arg(scratch.download())
+      .arg(format!("http://{address}/"));
+    let (_events, cancel) = install::run(command).expect("curl starts");
+    // Answers with part of the file and keeps the rest waiting.
+    let (mut client, _) = server.accept().expect("curl asks");
+    client
+      .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\nvisr")
+      .expect("an answer");
+    let begun = (0..100).any(|_| {
+      std::thread::sleep(Duration::from_millis(50));
+      scratch.download().exists()
+    });
+    assert!(begun);
+    cancel.cancel();
+    drop(scratch);
+    assert!(!folder.exists());
+  }
+
+  #[test]
+  fn an_installer_that_matches_is_ready_and_one_that_cannot_run_says_so() {
+    let scratch = Scratch::new().expect("a folder");
+    let folder = scratch.0.clone();
+    std::fs::write(scratch.download(), "visr").expect("a new file");
+    let name = release::file_name("2.0.0").expect("a build for Windows");
+    let sum = "8387b31d4f230ccfd5386b4270b41f1748e56d2dfef470e3b924bd121632e724";
+    let staged = unpack("2.0.0", scratch, &format!("{sum}  {name}\n"))
+      .unwrap_or_else(|error| panic!("{error}"));
+    assert!(staged.scratch.download().is_file());
+    // Not a program, so nothing starts.
+    let error = replace(staged, &folder).expect_err("it isn't a program");
+    assert!(error.starts_with("Couldn't start the installer: "));
+    assert!(!folder.exists());
   }
 }

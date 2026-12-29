@@ -11,8 +11,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Visr says when a newer Visr is out, with a dot beside Settings and a link to what's new in the
   Updates section, where you can also look for one yourself
-- On macOS, install a new version of Visr from the Updates section: it downloads it, and restarts
-  when you say so, while your terminals keep running
+- Install a new version of Visr from the Updates section: it downloads it, and restarts when you say
+  so, while your terminals keep running
 - Turn off looking for updates with Check for updates automatically, in the Updates section of
   Settings, or with `check_for_updates = false`
 

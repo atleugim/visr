@@ -46,3 +46,67 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"; AppUserModel
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "Launch Visr"; Flags: nowait postinstall skipifsilent
+
+[Code]
+{ Visr updates itself by running this installer silently with /UPDATEFROM=<its process id> and /DIR
+  (start_installer in crates/app/src/self_update.rs). Setup then waits for Visr to close, and opens
+  it again at the end, also when it couldn't install. }
+
+const
+  PROCESS_SYNCHRONIZE = $00100000;
+  CLOSE_TIMEOUT = 30000;
+
+var
+  Installed: Boolean;
+
+function OpenProcess(Access: DWORD; Inherit: BOOL; ProcessId: DWORD): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Milliseconds: DWORD): DWORD;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+{ The process of the Visr that is updating, or 0 in any other install. }
+function UpdatingProcess: Integer;
+begin
+  Result := StrToIntDef(ExpandConstant('{param:UPDATEFROM|0}'), 0);
+end;
+
+function InitializeSetup: Boolean;
+var
+  Process: THandle;
+begin
+  Result := True;
+  if UpdatingProcess = 0 then
+    Exit;
+  { It can't be opened once it has closed. }
+  Process := OpenProcess(PROCESS_SYNCHRONIZE, False, UpdatingProcess);
+  if Process <> 0 then
+  begin
+    WaitForSingleObject(Process, CLOSE_TIMEOUT);
+    CloseHandle(Process);
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    Installed := True;
+end;
+
+{ Runs however Setup ends, where a [Run] entry would need it to succeed. }
+procedure DeinitializeSetup;
+var
+  Folder, Arguments: String;
+  ResultCode: Integer;
+begin
+  if UpdatingProcess = 0 then
+    Exit;
+  { Not the app constant, which isn't known yet when Setup fails early. }
+  Folder := ExpandConstant('{param:DIR}');
+  { FAILED_ARGUMENT in crates/app/src/self_update.rs. }
+  if not Installed then
+    Arguments := '--update-failed={#AppVersion}';
+  Exec(AddBackslash(Folder) + '{#AppExeName}', Arguments, Folder, SW_SHOWNORMAL, ewNoWait,
+    ResultCode);
+end;

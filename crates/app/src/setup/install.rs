@@ -18,6 +18,9 @@ use crate::editors::no_console;
 /// also the one way a non-https address gets in.
 const RELEASES_VARIABLE: &str = "VISR_HERDR_RELEASES_URL";
 
+/// The program that downloads, named so that PowerShell's alias or another tool can't answer.
+pub(crate) const CURL: &str = if cfg!(windows) { "curl.exe" } else { "curl" };
+
 pub(crate) fn releases_url() -> String {
   std::env::var(RELEASES_VARIABLE)
     .ok()
@@ -62,14 +65,13 @@ fn curl_args(url: &str) -> Vec<String> {
 }
 
 pub(crate) fn curl(url: &str) -> Result<Vec<u8>, String> {
-  let program = if cfg!(windows) { "curl.exe" } else { "curl" };
-  let mut command = Command::new(program);
+  let mut command = Command::new(CURL);
   no_console(&mut command);
   let output = command
     .args(curl_args(url))
     .stdin(Stdio::null())
     .output()
-    .map_err(|error| format!("couldn't run {program}: {error}"))?;
+    .map_err(|error| format!("couldn't run {CURL}: {error}"))?;
   if output.status.success() {
     return Ok(output.stdout);
   }
@@ -220,7 +222,10 @@ impl Cancel {
         .args(["/T", "/F", "/PID", &self.pid.to_string()])
         .status();
     }
-    let _ = self.child.lock().unwrap().kill();
+    let mut child = self.child.lock().unwrap();
+    let _ = child.kill();
+    // Windows doesn't delete a file the program still has open, and what it wrote is removed next.
+    let _ = child.wait();
   }
 }
 

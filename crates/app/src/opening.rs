@@ -1,15 +1,20 @@
 //! What the system asks Visr to open: a terminal named when it starts, and folders, dropped on its
-//! icon or opened with it.
+//! icon or opened with it. Also what the installer has to say when it opens Visr again.
 
 use std::path::PathBuf;
 
 use hc_client::chan::{Receiver, Sender, channel};
+
+use crate::release::is_plain_version;
+use crate::self_update::FAILED_ARGUMENT;
 
 /// What to open once the workspace is there, and the folders that come later.
 pub(crate) struct Opening {
   /// The address of the terminal to show first.
   pub(crate) terminal: Option<String>,
   pub(crate) folders: Receiver<PathBuf>,
+  /// The version of Visr that the Windows installer has just failed to install.
+  pub(crate) failed_update: Option<String>,
 }
 
 impl Opening {
@@ -19,7 +24,12 @@ impl Opening {
   pub(crate) fn from_args(args: impl Iterator<Item = String>) -> (Self, Sender<PathBuf>) {
     let (sender, folders) = channel();
     let mut terminal = None;
+    let mut failed_update = None;
     for arg in args {
+      if let Some(version) = arg.strip_prefix(FAILED_ARGUMENT) {
+        failed_update = is_plain_version(version).then(|| version.to_string());
+        continue;
+      }
       let path = PathBuf::from(&arg);
       if path.is_absolute() {
         sender.send(path);
@@ -27,7 +37,12 @@ impl Opening {
         terminal = Some(arg);
       }
     }
-    (Self { terminal, folders }, sender)
+    let opening = Self {
+      terminal,
+      folders,
+      failed_update,
+    };
+    (opening, sender)
   }
 }
 
@@ -69,6 +84,15 @@ mod tests {
     assert_eq!(path("file://server/share"), None);
     assert_eq!(path("file:///bad%2"), None);
     assert_eq!(path("file:///bad%zz"), None);
+  }
+
+  #[test]
+  fn a_failed_update_is_not_a_terminal() {
+    let opening = |arg: &str| Opening::from_args([arg.to_string()].into_iter()).0;
+    let failed = opening("--update-failed=1.2.3");
+    assert_eq!(failed.failed_update.as_deref(), Some("1.2.3"));
+    assert_eq!(failed.terminal, None);
+    assert_eq!(opening("--update-failed=../x").failed_update, None);
   }
 
   #[test]
