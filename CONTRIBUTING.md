@@ -43,8 +43,8 @@ imperative, lowercase, no trailing period, header up to 72 characters.
 
 - Target `dev`. The title follows the commit rules above, because the squash merge turns it into
   the commit on `dev`.
-- The description has one `## Summary` heading and a list of lowercase, imperative, one-line
-  bullets that describe behavior rather than files.
+- Fill in the template: a sentence or two on why under Summary, and lowercase, imperative, one-line
+  bullets under Changes that describe behavior rather than files.
 - For visual changes, show before and after screenshots, in a dark and a light theme.
 - State which platforms you ran it on (macOS, Windows).
 
@@ -64,9 +64,10 @@ notice file kept next to them. No GPL, LGPL, AGPL or MPL code.
 
 ## Releases
 
-Only the maintainer cuts releases. A `chore/release-X.Y.Z` PR into `dev` bumps the version and
-moves `Unreleased` in `CHANGELOG.md` to the new version. Once it is merged, the maintainer tags
-its commit on `dev`, and the tag push builds and publishes the release.
+Only the maintainer cuts releases, so leave the version alone in your PR. A `chore/release-X.Y.Z`
+PR into `dev` bumps the version and moves `Unreleased` in `CHANGELOG.md` to the new version. Once it
+is merged, the maintainer tags its commit on `dev`, and the tag push builds and publishes the
+release.
 
 ## License
 
