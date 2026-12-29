@@ -23,6 +23,9 @@ const MAX_BYTES: u64 = 1024 * 1024;
 const OVERDRAW: Pixels = px(3000.0);
 /// How long after a change the file is read, so that a program still writing it is done.
 const WRITE_QUIET: Duration = Duration::from_millis(100);
+/// How long a file takes to be read before the view says so. Most take less, and the words would
+/// only flash.
+const LOADING_NOTICE: Duration = Duration::from_millis(400);
 /// How far an arrow key moves the text.
 const LINE_STEP: f32 = 48.0;
 /// How much of what is in sight Page Down moves past: a little stays, to keep one's place.
@@ -31,7 +34,10 @@ const PAGE_STEP: f32 = 0.9;
 /// What a file says.
 #[derive(PartialEq)]
 enum Content {
-  Loading,
+  Loading {
+    /// It is taking long enough to say so.
+    slow: bool,
+  },
   Text {
     blocks: Vec<Block>,
     /// There is more than what was read.
@@ -61,6 +67,8 @@ pub(super) struct DocumentView {
   /// 0 shows the panes, 1 the document.
   pub(super) fade: Tween,
   _load: Option<Task<()>>,
+  /// Says that the file is being read, when that takes long.
+  _notice: Task<()>,
   /// Reads the file again each time it changes.
   _watch: Option<Task<()>>,
 }
@@ -75,7 +83,7 @@ impl DocumentView {
     let again = matches!(self.content, Content::Text { .. });
     let count = match &content {
       Content::Text { blocks, cut } => blocks.len() + usize::from(*cut),
-      Content::Loading | Content::Unreadable => 0,
+      Content::Loading { .. } | Content::Unreadable => 0,
     };
     self.content = content;
     self.list.reset(count);
@@ -91,7 +99,7 @@ impl DocumentView {
   fn blocks(&self) -> &[Block] {
     match &self.content {
       Content::Text { blocks, .. } => blocks,
-      Content::Loading | Content::Unreadable => &[],
+      Content::Loading { .. } | Content::Unreadable => &[],
     }
   }
 
@@ -151,6 +159,14 @@ impl DocumentView {
   fn is_instructions(&self) -> bool {
     self.path.is_none() || !self.choices.is_empty()
   }
+}
+
+/// A file and, when it is a link to another one, the file it links to: a `CLAUDE.md` that links to
+/// `AGENTS.md` changes where the real file is, and can later link somewhere else.
+fn with_target(path: &Path) -> Vec<PathBuf> {
+  let target = path.canonicalize().ok();
+  let target = target.filter(|target| target != path);
+  std::iter::once(path.to_path_buf()).chain(target).collect()
 }
 
 /// Reads and parses a file: work for the background executor.
@@ -324,13 +340,14 @@ impl Workspace {
       owner: owner.clone(),
       path,
       choices,
-      content: Content::Loading,
+      content: Content::Loading { slow: false },
       list: ListState::new(0, ListAlignment::Top, OVERDRAW),
       anchor: None,
       link: None,
       open: true,
       fade,
       _load: None,
+      _notice: Self::notice_loading(owner.clone(), cx),
       _watch: watch,
     };
     match index {
@@ -343,6 +360,20 @@ impl Workspace {
     cx.notify();
   }
 
+  fn notice_loading(owner: Option<String>, cx: &mut Context<Self>) -> Task<()> {
+    cx.spawn(async move |this, cx| {
+      cx.background_executor().timer(LOADING_NOTICE).await;
+      let _ = this.update(cx, |workspace, cx| {
+        if let Some(view) = workspace.document_of(owner.as_deref())
+          && let Content::Loading { slow } = &mut view.content
+        {
+          *slow = true;
+          cx.notify();
+        }
+      });
+    })
+  }
+
   /// `None` when the system can't watch the folder: the file is still read again when the window
   /// becomes active.
   fn watch_document(
@@ -350,12 +381,25 @@ impl Workspace {
     path: &Path,
     cx: &mut Context<Self>,
   ) -> Option<Task<()>> {
-    // A `CLAUDE.md` that links to `AGENTS.md` changes where the real file is.
-    let watch = FileWatch::new(&path.canonicalize().ok()?)?;
+    let path = path.to_path_buf();
+    let mut watched = with_target(&path);
+    let mut watch = FileWatch::new(&watched)?;
     Some(cx.spawn(async move |this, cx| {
       loop {
         watch.changed().await;
         cx.background_executor().timer(WRITE_QUIET).await;
+        let link = path.clone();
+        let files = cx
+          .background_executor()
+          .spawn(async move { with_target(&link) })
+          .await;
+        // The link points to another file now. This goes before the file is read, so that no
+        // change is missed in between.
+        if files != watched
+          && let Some(new) = FileWatch::new(&files)
+        {
+          (watch, watched) = (new, files);
+        }
         let updated = this.update(cx, |workspace, cx| {
           workspace.refresh_document(owner.as_deref(), cx)
         });
@@ -572,8 +616,10 @@ impl Workspace {
       .px_6()
       .text_center()
       .into_any_element(),
-      // Nothing to say in the moment a file takes to be read.
-      Content::Loading => div().into_any_element(),
+      Content::Loading { slow: false } => div().into_any_element(),
+      Content::Loading { slow: true } => {
+        empty_state("Opening the file…", colors).into_any_element()
+      }
       Content::Unreadable => empty_state("This file can't be read.", colors).into_any_element(),
       Content::Text { blocks, .. } if blocks.is_empty() => {
         empty_state("This file is empty.", colors).into_any_element()
@@ -743,6 +789,27 @@ mod tests {
       &core(TerminalState::Live)
     ));
     assert!(!has_owner(None, &layout, &core(TerminalState::Live)));
+  }
+
+  #[cfg(unix)]
+  #[test]
+  fn a_link_is_watched_with_the_file_it_points_to_now() {
+    let folder = std::env::temp_dir().join(format!("visr-link-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("create the folder");
+    let folder = folder.canonicalize().expect("the folder is there");
+    let link = folder.join("CLAUDE.md");
+    let mut watched = Vec::new();
+    for name in ["AGENTS.md", "OTHER.md"] {
+      std::fs::write(folder.join(name), "text").expect("write the file");
+      let _ = std::fs::remove_file(&link);
+      std::os::unix::fs::symlink(folder.join(name), &link).expect("make the link");
+      watched.push(with_target(&link));
+    }
+    let alone = with_target(&folder.join("OTHER.md"));
+    std::fs::remove_dir_all(&folder).expect("remove the folder");
+    assert_eq!(watched[0], [link.clone(), folder.join("AGENTS.md")]);
+    assert_eq!(watched[1], [link, folder.join("OTHER.md")]);
+    assert_eq!(alone, [folder.join("OTHER.md")]);
   }
 
   #[test]

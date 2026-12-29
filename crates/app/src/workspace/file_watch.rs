@@ -1,7 +1,8 @@
-//! Tells when a file changes, whoever changes it, with no polling.
+//! Tells when a file, or any of a few, changes, whoever changes it, with no polling.
 
+use std::ffi::OsString;
 use std::future::poll_fn;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::task::{Poll, Waker};
 
@@ -15,26 +16,31 @@ struct Signal {
   waker: Option<Waker>,
 }
 
-/// The running watch on one file. Dropping it stops it.
+/// The running watch on some files. Dropping it stops it.
 pub(super) struct FileWatch {
   _watcher: RecommendedWatcher,
   signal: Arc<Mutex<Signal>>,
 }
 
 impl FileWatch {
-  /// `None` when the system can't watch the file's folder.
-  pub(super) fn new(path: &Path) -> Option<Self> {
-    let folder = path.parent()?;
+  /// `None` when the system can't watch the folder of one of them.
+  pub(super) fn new(paths: &[PathBuf]) -> Option<Self> {
+    let mut folders: Vec<&Path> = paths.iter().filter_map(|path| path.parent()).collect();
+    folders.dedup();
     let signal = Arc::new(Mutex::new(Signal::default()));
     let mut watcher = notify::recommended_watcher({
       let signal = Arc::clone(&signal);
-      let file_name = path.file_name()?.to_owned();
+      let names: Vec<OsString> = paths
+        .iter()
+        .filter_map(|path| Some(path.file_name()?.to_owned()))
+        .collect();
       move |event: notify::Result<notify::Event>| {
         let Ok(event) = event else { return };
         let touches_file = event
           .paths
           .iter()
-          .any(|path| path.file_name() == Some(&file_name));
+          .filter_map(|path| path.file_name())
+          .any(|changed| names.iter().any(|name| name == changed));
         if event.kind.is_access() || !touches_file {
           return;
         }
@@ -50,7 +56,9 @@ impl FileWatch {
     })
     .ok()?;
     // The folder, not the file: editors save by replacing the file, which ends a watch on it.
-    watcher.watch(folder, RecursiveMode::NonRecursive).ok()?;
+    for folder in folders {
+      watcher.watch(folder, RecursiveMode::NonRecursive).ok()?;
+    }
     Some(Self {
       _watcher: watcher,
       signal,

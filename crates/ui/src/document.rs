@@ -79,10 +79,13 @@ pub struct RichText {
 impl RichText {
   /// The part of the text at `range`, with its marks and without its images.
   fn part(&self, range: Range<usize>) -> Self {
-    let marks = self
+    // Only the marks it touches: it is called for each word, and a long text has many.
+    let first = self
       .marks
+      .partition_point(|(marked, _)| marked.end <= range.start);
+    let marks = self.marks[first..]
       .iter()
-      .filter_map(|(marked, mark)| Some((overlap(marked, &range)?, mark.clone())));
+      .map_while(|(marked, mark)| Some((overlap(marked, &range)?, mark.clone())));
     Self {
       marks: marks.collect(),
       images: Vec::new(),
@@ -264,7 +267,8 @@ pub fn links(block: &Block) -> Vec<SharedString> {
 
 /// Goes through the texts in the same order as `Painter` draws them.
 fn collect_links(block: &Block, found: &mut Vec<SharedString>) {
-  let mut add = |text: &RichText| found.extend(text_links(text).into_iter().map(|(_, link)| link));
+  let mut add =
+    |text: &RichText| found.extend(text_links(text).into_iter().map(|link| link.target));
   match block {
     Block::Heading { text, .. } | Block::Paragraph(text) => add(text),
     Block::Table(table) => table.rows.iter().flatten().for_each(add),
@@ -277,23 +281,69 @@ fn collect_links(block: &Block, found: &mut Vec<SharedString>) {
   }
 }
 
-/// A link, and the part of the text it takes: none for an image on its own.
-type Link = (Range<usize>, SharedString);
+/// The headings of a block, in reading order: itself, or those in a quote or a list.
+pub fn headings(block: &Block) -> Vec<&RichText> {
+  let mut found = Vec::new();
+  collect_headings(block, &mut found);
+  found
+}
+
+fn collect_headings<'a>(block: &'a Block, found: &mut Vec<&'a RichText>) {
+  match block {
+    Block::Heading { text, .. } => found.push(text),
+    Block::Quote(blocks) => blocks
+      .iter()
+      .for_each(|block| collect_headings(block, found)),
+    Block::List(list) => {
+      let blocks = list.items.iter().flat_map(|item| &item.blocks);
+      blocks.for_each(|block| collect_headings(block, found));
+    }
+    Block::Paragraph(_) | Block::Code(_) | Block::Table(_) | Block::Rule => {}
+  }
+}
+
+/// A link of a text.
+#[derive(Debug)]
+struct Link {
+  target: SharedString,
+  /// The part of the text it takes: none for an image on its own.
+  range: Range<usize>,
+  /// From its first image to its last one, by their place among those of the text.
+  images: Range<usize>,
+}
 
 /// The links of a text and its images. One with marks of its own inside, such as code, or with
 /// both text and images, is still one.
 fn text_links(rich: &RichText) -> Vec<Link> {
-  let marks = rich.marks.iter();
-  let marks = marks.filter_map(|(range, mark)| Some((range.clone(), mark.link.clone()?)));
-  let images = rich.images.iter();
-  let images = images.filter_map(|(at, image)| Some((*at..*at, image.link.clone()?)));
+  let marks = rich.marks.iter().filter_map(|(range, mark)| {
+    Some(Link {
+      target: mark.link.clone()?,
+      range: range.clone(),
+      images: 0..0,
+    })
+  });
+  let images = rich.images.iter().enumerate();
+  let images = images.filter_map(|(index, (at, image))| {
+    Some(Link {
+      target: image.link.clone()?,
+      range: *at..*at,
+      images: index..index + 1,
+    })
+  });
   let mut found: Vec<Link> = marks.chain(images).collect();
-  found.sort_by_key(|(range, _)| (range.start, range.end));
+  found.sort_by_key(|link| (link.range.start, link.range.end));
   let mut links: Vec<Link> = Vec::with_capacity(found.len());
-  for (range, link) in found {
+  for link in found {
     match links.last_mut() {
-      Some((last, same)) if last.end == range.start && *same == link => last.end = range.end,
-      _ => links.push((range, link)),
+      Some(last) if last.range.end == link.range.start && last.target == link.target => {
+        last.range.end = link.range.end;
+        if last.images.is_empty() {
+          last.images = link.images;
+        } else if !link.images.is_empty() {
+          last.images.end = link.images.end;
+        }
+      }
+      _ => links.push(link),
     }
   }
   links
@@ -512,21 +562,20 @@ impl Painter<'_> {
       .and_then(|focused| links.get(focused.checked_sub(self.links)?));
     self.links += links.len();
     if align == Align::Left && rich.images.is_empty() {
-      return self.run(rich, focused.map(|(range, _)| range.clone()));
+      return self.run(rich, focused.map(|link| link.range.clone()));
     }
     // Word by word, in lines that wrap: GPUI has no images inside a text, and in one that it
     // centers, clicks on the links and the background of code land in the wrong place.
     let lines = words(rich).into_iter().map(|words| {
       let words = words.into_iter().map(|word| match word {
         Word::Text(range) => {
-          let focused = focused.and_then(|(focused, _)| overlap(focused, &range));
+          let focused = focused.and_then(|link| overlap(&link.range, &range));
           self.run(&rich.part(range), focused)
         }
         Word::Image(index) => {
-          let (at, image) = &rich.images[index];
-          let has_keyboard = focused.is_some_and(|(range, link)| {
-            range.start <= *at && *at <= range.end && image.link.as_ref() == Some(link)
-          });
+          let (_, image) = &rich.images[index];
+          let is_in = |link: &Link| image.link.is_some() && link.images.contains(&index);
+          let has_keyboard = focused.is_some_and(is_in);
           self.image(image, has_keyboard)
         }
       });
@@ -625,7 +674,10 @@ impl Painter<'_> {
     let text = StyledText::new(rich.text.clone())
       .with_highlights(highlights)
       .with_font_family_overrides(code);
-    let (places, links): (Vec<_>, Vec<_>) = links.into_iter().unzip();
+    let (places, links): (Vec<_>, Vec<_>) = links
+      .into_iter()
+      .map(|link| (link.range, link.target))
+      .unzip();
     let text = if links.is_empty() {
       text.into_any_element()
     } else {
@@ -742,6 +794,42 @@ mod tests {
   }
 
   #[test]
+  fn links_to_the_same_place_keep_their_own_images() {
+    let link = TextMark {
+      link: Some("a".into()),
+      ..TextMark::default()
+    };
+    let text = RichText {
+      marks: vec![(0..4, link)],
+      images: vec![(4, image(Some("b"))), (4, image(Some("a")))],
+      ..plain("text")
+    };
+    let images: Vec<_> = text_links(&text)
+      .into_iter()
+      .map(|link| link.images)
+      .collect();
+    assert_eq!(images, [0..0, 0..1, 1..2]);
+  }
+
+  #[test]
+  fn a_part_has_only_the_marks_it_touches() {
+    let bold = TextMark {
+      bold: true,
+      ..TextMark::default()
+    };
+    let text = RichText {
+      marks: vec![
+        (0..2, bold.clone()),
+        (3..6, bold.clone()),
+        (7..9, bold.clone()),
+      ],
+      ..plain("ab cde fg")
+    };
+    assert_eq!(text.part(4..7).marks, [(0..2, bold)]);
+    assert_eq!(text.part(2..3).marks, []);
+  }
+
+  #[test]
   fn an_image_keeps_its_place_and_its_link() {
     let text = RichText {
       images: vec![
@@ -763,11 +851,13 @@ mod tests {
         Image(2)
       ]]
     );
-    let targets: Vec<_> = text_links(&text)
-      .into_iter()
-      .map(|(_, link)| link)
-      .collect();
+    let links = text_links(&text);
+    let targets: Vec<_> = links.iter().map(|link| link.target.as_ref()).collect();
     assert_eq!(targets, ["a", "b"]);
+    assert_eq!(
+      (links[0].images.clone(), links[1].images.clone()),
+      (1..2, 2..3)
+    );
     let alone = RichText {
       images: vec![(0, image(None))],
       ..plain("")

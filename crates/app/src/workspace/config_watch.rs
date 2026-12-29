@@ -12,7 +12,7 @@ impl Workspace {
   /// Starts watching `config.toml`; each change looks at the file the way a window activation does.
   /// `None` when the system can't watch the folder: the window activation check still applies edits.
   pub(super) fn watch_config(window: &Window, cx: &mut Context<Self>) -> Option<ConfigWatch> {
-    let watch = FileWatch::new(&config::config_path())?;
+    let watch = FileWatch::new(&[config::config_path()])?;
     let task = cx.spawn_in(window, async move |this, cx| {
       loop {
         watch.changed().await;

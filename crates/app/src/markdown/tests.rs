@@ -419,6 +419,13 @@ fn an_anchor_finds_its_heading() {
   let blocks = read("### Added\n\n### Fixed\n\n### Added\n");
   assert_eq!(heading_at(&blocks, "added"), Some(0));
   assert_eq!(heading_at(&blocks, "added-1"), Some(2));
+  // A name that a number already made is taken.
+  let blocks = read("# Foo\n\n# Foo\n\n# Foo-1\n\n# Foo");
+  let places = ["foo", "foo-1", "foo-1-1", "foo-2"].map(|name| heading_at(&blocks, name));
+  assert_eq!(places, [Some(0), Some(1), Some(2), Some(3)]);
+  let blocks = read("text\n\n> # In a quote\n\n- one\n- ## In a list\n");
+  assert_eq!(heading_at(&blocks, "in-a-quote"), Some(1));
+  assert_eq!(heading_at(&blocks, "in-a-list"), Some(3));
 }
 
 #[test]

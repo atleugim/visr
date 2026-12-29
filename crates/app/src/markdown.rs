@@ -12,7 +12,9 @@ use gpui::SharedString;
 use pulldown_cmark::{
   Alignment, BlockQuoteKind, CowStr, Event, LinkType, Options, Parser, Tag, TagEnd, TextMergeStream,
 };
-use ui::document::{Align, Block, Image, List, ListItem, Marker, RichText, Table, TextMark};
+use ui::document::{
+  Align, Block, Image, List, ListItem, Marker, RichText, Table, TextMark, headings,
+};
 
 use crate::html::{self, Piece};
 
@@ -52,6 +54,7 @@ pub(crate) fn parse(text: &str, folder: &Path) -> Vec<Block> {
     depth: 0,
     align: Align::Left,
     containers: Vec::new(),
+    sizes: HashMap::new(),
   };
   // Only what is in sight is drawn, block by block, so a long list or table is one for each of its
   // items or rows.
@@ -91,24 +94,32 @@ fn percent_decode(address: &str) -> String {
   String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// The place of the heading that `#anchor` points to among `blocks`, named as GitHub does: the
-/// second one called "Added" is `added-1`.
+/// The place of the block with the heading that `#anchor` points to, named as GitHub does: the
+/// second one called "Added" is `added-1`, or the next number that no other heading has.
 pub(crate) fn heading_at(blocks: &[Block], anchor: &str) -> Option<usize> {
   let anchor = percent_decode(anchor).to_lowercase();
-  let mut seen: HashMap<String, usize> = HashMap::new();
-  blocks.iter().position(|block| {
-    let Block::Heading { text, .. } = block else {
-      return false;
-    };
-    let name = slug(&text.text);
-    let before = seen.entry(name.clone()).or_default();
-    let is_wanted = match *before {
-      0 => name == anchor,
-      before => format!("{name}-{before}") == anchor,
-    };
-    *before += 1;
-    is_wanted
-  })
+  // The names given so far, with the last number tried after each one.
+  let mut given: HashMap<String, usize> = HashMap::new();
+  let headings = blocks
+    .iter()
+    .enumerate()
+    .flat_map(|(index, block)| headings(block).into_iter().map(move |text| (index, text)));
+  for (index, text) in headings {
+    let plain = slug(&text.text);
+    let mut name = plain.clone();
+    if let Some(mut number) = given.get(&plain).copied() {
+      while given.contains_key(&name) {
+        number += 1;
+        name = format!("{plain}-{number}");
+      }
+      given.insert(plain, number);
+    }
+    if name == anchor {
+      return Some(index);
+    }
+    given.insert(name, 0);
+  }
+  None
 }
 
 fn slug(heading: &str) -> String {
@@ -278,6 +289,8 @@ struct Reader<'a, I: Iterator<Item = Event<'a>>> {
   /// The HTML blocks that are open, each with the side that comes back when it ends. One can have
   /// Markdown inside, so it outlives the piece of HTML it starts in.
   containers: Vec<(String, Align)>,
+  /// The size of each image seen, as many documents show the same one again and again.
+  sizes: HashMap<PathBuf, Option<(u32, u32)>>,
 }
 
 impl<'a, I: Iterator<Item = Event<'a>>> Reader<'a, I> {
@@ -431,11 +444,20 @@ impl<'a, I: Iterator<Item = Event<'a>>> Reader<'a, I> {
     line
   }
 
+  fn image_size(&mut self, path: &Path) -> Option<(u32, u32)> {
+    if let Some(size) = self.sizes.get(path) {
+      return *size;
+    }
+    let size = own_size(path);
+    self.sizes.insert(path.to_path_buf(), size);
+    size
+  }
+
   /// An image when it is a file on this machine, else its description. One from the network is
   /// never loaded, so that opening a file connects to nothing.
-  fn image(&self, address: &str, description: &str, size: AskedSize, line: &mut Line) {
+  fn image(&mut self, address: &str, description: &str, size: AskedSize, line: &mut Line) {
     if let Some(path) = local_path(address, self.folder)
-      && let Some((width, height)) = shown_size(&path, size)
+      && let Some((width, height)) = self.image_size(&path).and_then(|own| size.applied(own))
     {
       line.push_space();
       let image = Image {
@@ -557,7 +579,7 @@ impl<'a, I: Iterator<Item = Event<'a>>> Reader<'a, I> {
   }
 
   /// A tag inside a text. Those that aren't here change nothing.
-  fn html_tag(&self, tag: &html::Tag<'_>, line: &mut Line) {
+  fn html_tag(&mut self, tag: &html::Tag<'_>, line: &mut Line) {
     if tag.closing {
       if line.tags.last() == Some(&tag.name) {
         line.tags.pop();
@@ -772,8 +794,24 @@ struct AskedSize {
   height: Option<u32>,
 }
 
-/// The width and height the image at `path` shows at, or `None` when it can't be shown.
-fn shown_size(path: &Path, asked: AskedSize) -> Option<(u32, u32)> {
+impl AskedSize {
+  /// The width and height an image of the size `(width, height)` shows at.
+  fn applied(self, (width, height): (u32, u32)) -> Option<(u32, u32)> {
+    let scaled = |side: u32, asked: u32, from: u32| {
+      let side = u64::from(side) * u64::from(asked) / u64::from(from);
+      u32::try_from(side.max(1)).ok()
+    };
+    match (self.width, self.height) {
+      (Some(width), Some(height)) => Some((width, height)),
+      (Some(wanted), None) => Some((wanted, scaled(height, wanted, width)?)),
+      (None, Some(wanted)) => Some((scaled(width, wanted, height)?, wanted)),
+      (None, None) => Some((width, height)),
+    }
+  }
+}
+
+/// The width and height of the image at `path`, or `None` when it can't be shown.
+fn own_size(path: &Path) -> Option<(u32, u32)> {
   // Anything else, such as a pipe, could keep the read waiting forever.
   if !path.is_file() {
     return None;
@@ -787,19 +825,9 @@ fn shown_size(path: &Path, asked: AskedSize) -> Option<(u32, u32)> {
     image::image_dimensions(path).ok()?
   };
   let pixels = u64::from(width) * u64::from(height);
-  if !(1..=MAX_IMAGE_PIXELS).contains(&pixels) {
-    return None;
-  }
-  let scaled = |side: u32, asked: u32, from: u32| {
-    let side = u64::from(side) * u64::from(asked) / u64::from(from);
-    u32::try_from(side.max(1)).ok()
-  };
-  match (asked.width, asked.height) {
-    (Some(width), Some(height)) => Some((width, height)),
-    (Some(wanted), None) => Some((wanted, scaled(height, wanted, width)?)),
-    (None, Some(wanted)) => Some((scaled(width, wanted, height)?, wanted)),
-    (None, None) => Some((width, height)),
-  }
+  (1..=MAX_IMAGE_PIXELS)
+    .contains(&pixels)
+    .then_some((width, height))
 }
 
 /// The size an SVG gives itself, or the one of its drawing area.
