@@ -101,11 +101,9 @@ mod tests {
 
   #[test]
   fn a_folder_loses_the_slash_git_ends_it_with() {
-    let dragged = DraggedPath::new(Path::new("/repo/new folder/"));
-    assert_eq!(
-      dragged.0.as_os_str(),
-      Path::new("/repo/new folder").as_os_str()
-    );
+    // One name alone, as its separators depend on the platform.
+    let dragged = DraggedPath::new(Path::new("new folder/"));
+    assert_eq!(dragged.0.as_os_str(), "new folder");
   }
 
   #[cfg(windows)]
