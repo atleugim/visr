@@ -21,6 +21,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - In a see-through window, the graph is as see-through as the terminals
+- Clicking in the side panel, or on an empty part of the window, no longer takes the keyboard from the
+  terminal
 
 ## [0.5.0] - 2026-12-28
 

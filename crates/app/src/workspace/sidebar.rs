@@ -840,8 +840,6 @@ impl Workspace {
           .on_mouse_down(
             MouseButton::Right,
             cx.listener(|workspace, event: &MouseDownEvent, window, cx| {
-              // Or the window would take the keyboard from the menu with this same press.
-              window.prevent_default();
               workspace.open_menu(event.position, MenuTarget::Sidebar, window, cx);
             }),
           )
