@@ -1,5 +1,5 @@
 //! Visr's own rows in the Updates section of the settings window: its version, looking for a newer
-//! one, and where to get it.
+//! one, and installing it or where to get it.
 
 use ui::link::Link;
 use ui::row::setting_row;
@@ -9,6 +9,7 @@ use super::appearance_view::{Row, setting_note, setting_warning, text_button};
 use super::explained::Explained;
 use super::settings::Settings;
 use super::updates::CHECK_LABEL;
+use super::visr_install::Step;
 use super::*;
 use crate::about::{REPOSITORY_URL, VERSION};
 use crate::release;
@@ -117,9 +118,17 @@ impl Settings {
   ) -> Vec<Row> {
     let handles = &self.handles;
     let newer = workspace.visr_update();
-    let failure = self.visr_update.failure(workspace.visr_looked);
+    let install = &workspace.visr_install;
+    let installs = install.is_under_way() || (newer.is_some() && install.is_possible());
+    // Installing doesn't depend on another look.
+    let failure = self
+      .visr_update
+      .failure(workspace.visr_looked)
+      .filter(|_| !installs);
     let is_checking = matches!(self.visr_update.state, State::Checking);
-    let label = if is_checking {
+    let label = if installs {
+      install_label(&install.step)
+    } else if is_checking {
       "Checking…"
     } else if failure.is_some() {
       "Try again"
@@ -132,7 +141,13 @@ impl Settings {
     };
     let check = text_button("updates-visr", label, &handles.visr_update)
       .sized_for(CHECK_LABEL)
-      .on_click(cx.listener(|settings, _, _, cx| settings.check_visr_update(cx)));
+      .on_click(cx.listener(move |settings, _, _, cx| {
+        if installs {
+          settings.edit_workspace(cx, |workspace, cx| workspace.visr_install_action(cx));
+        } else {
+          settings.check_visr_update(cx);
+        }
+      }));
     let row = Row::new(
       setting_row(
         "Visr",
@@ -152,7 +167,13 @@ impl Settings {
       ),
       handles.releases.is_focused(window) || handles.visr_update.is_focused(window),
     );
+    let failure = match &install.step {
+      Step::Failed(message) if installs => Some(message.as_str()),
+      _ => failure,
+    };
     let status = match newer {
+      _ if install.is_under_way() => install_status(&install.step, install.version()),
+      Some(version) if installs => install_status(&install.step, version),
       Some(version) => Some(available(version)),
       None if is_checking => Some("Looking for a newer Visr…".to_string()),
       None if failure.is_some() => None,
@@ -168,7 +189,33 @@ impl Settings {
   }
 }
 
-/// How to get a newer Visr, as it doesn't install it itself.
+/// What the button does next for an install at `step`.
+fn install_label(step: &Step) -> &'static str {
+  match step {
+    Step::NotStarted => "Update",
+    Step::Downloading(_) => "Cancel",
+    Step::Checking => "Checking…",
+    Step::Ready(_) => "Restart to update",
+    Step::Replacing => "Restarting…",
+    Step::Failed(_) => "Try again",
+  }
+}
+
+/// How the install of `version` is going, or that it can be installed. A failure speaks for itself.
+fn install_status(step: &Step, version: &str) -> Option<String> {
+  match step {
+    Step::NotStarted => Some(format!("Visr {version} is available.")),
+    Step::Downloading(_) => Some(format!("Downloading Visr {version}…")),
+    Step::Checking => Some(format!("Checking the download of Visr {version}…")),
+    Step::Ready(_) => Some(format!(
+      "Visr {version} is ready. Your terminals keep running while Visr restarts."
+    )),
+    Step::Replacing => Some(format!("Installing Visr {version}…")),
+    Step::Failed(_) => None,
+  }
+}
+
+/// How to get a newer Visr, for a copy that can't install it itself.
 fn available(version: &str) -> String {
   let how = if cfg!(target_os = "macos") {
     "Download it from GitHub, or run brew upgrade if you installed Visr with Homebrew."

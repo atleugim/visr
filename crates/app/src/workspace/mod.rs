@@ -93,6 +93,7 @@ mod sidebar;
 mod sidebar_menu;
 mod update_watch;
 mod updates;
+mod visr_install;
 mod visr_update;
 
 use appearance_write::Pending;
@@ -109,6 +110,7 @@ use resize::{Edge, EdgeDrag};
 pub(crate) use settings::open_settings;
 use sidebar::sidebar_keys;
 use update_watch::Looked;
+use visr_install::VisrInstall;
 
 use crate::SIDEBAR_WIDTH;
 use crate::connection::{Connection, LAYOUT_DOC, missed_snapshot, subscribe};
@@ -266,6 +268,7 @@ pub(crate) struct Workspace {
   /// When the last look for each that worked was.
   core_looked: Option<Looked>,
   visr_looked: Option<Looked>,
+  visr_install: VisrInstall,
   /// The looks for updates, at startup and once a day.
   _update_watch: Option<Task<()>>,
   menu: Option<SidebarMenu>,
@@ -524,6 +527,7 @@ impl Workspace {
       latest_visr: None,
       core_looked: None,
       visr_looked: None,
+      visr_install: VisrInstall::default(),
       _update_watch: None,
       menu: None,
       more_menu: None,
@@ -594,6 +598,7 @@ impl Workspace {
     workspace.apply_window_look(window);
     workspace.reload_theme(window, cx);
     workspace.watch_updates(cx);
+    workspace.look_for_visr_app(cx);
     workspace.look_at_models(cx);
     workspace
   }
