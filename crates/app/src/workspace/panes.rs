@@ -323,44 +323,15 @@ impl Workspace {
         }),
       );
     let background = hsla(palette.background);
-    let wallpaper = self.wallpaper.clone().zip(
-      self
-        .config
-        .wallpaper
-        .as_ref()
-        .map(|wallpaper| wallpaper.dim),
-    );
     let border = if is_focused {
       colors.border_focused
     } else {
       colors.border
     };
     let see_through = self.config.window.see_through();
+    let layers = self.wallpaper_layers(background);
     // See-through cards get their background from the window itself.
-    let fill = (see_through.is_none() && wallpaper.is_none()).then_some(background);
-    // An opaque window keeps the wallpaper's usual glass, whether `opacity` is missing or 1.
-    let wallpaper_glass = see_through.unwrap_or(GLASS_ALPHA);
-    // Over a wallpaper each card draws its own part of the image, so the gaps between panes show
-    // what is behind the cards. The terminal's background goes on top, see-through, so it is the
-    // same under the header and the screen. The image follows the card's inner curve, and the
-    // card's border, painted after its children, covers the seam.
-    let layers = wallpaper.map(|(image, dim)| {
-      let layer = || {
-        div()
-          .absolute()
-          .top_0()
-          .left_0()
-          .size_full()
-          .rounded(px(PANE_INNER_RADIUS))
-      };
-      [
-        self.wallpaper_slice(image).into_any_element(),
-        layer().bg(dim_overlay(dim)).into_any_element(),
-        layer()
-          .bg(glass(background, wallpaper_glass))
-          .into_any_element(),
-      ]
-    });
+    let fill = (see_through.is_none() && layers.is_none()).then_some(background);
     pane_frame(border)
       .relative()
       .flex()
@@ -379,6 +350,32 @@ impl Workspace {
           .child(pane.view.clone()),
       )
       .into_any_element()
+  }
+
+  /// The wallpaper behind a card, with the terminal's `background` over it, or `None` without one.
+  ///
+  /// Each card draws its own part of the image, so the gaps between panes show what is behind the
+  /// cards. The background goes on top, see-through, so it is the same under the header and the
+  /// screen. The image follows the card's inner curve, and the card's border, painted after its
+  /// children, covers the seam.
+  fn wallpaper_layers(&self, background: Hsla) -> Option<[AnyElement; 3]> {
+    let image = self.wallpaper.clone()?;
+    let dim = self.config.wallpaper.as_ref()?.dim;
+    // An opaque window keeps the wallpaper's usual glass, whether `opacity` is missing or 1.
+    let opacity = self.config.window.see_through().unwrap_or(GLASS_ALPHA);
+    let layer = || {
+      div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .rounded(px(PANE_INNER_RADIUS))
+    };
+    Some([
+      self.wallpaper_slice(image).into_any_element(),
+      layer().bg(dim_overlay(dim)).into_any_element(),
+      layer().bg(glass(background, opacity)).into_any_element(),
+    ])
   }
 
   /// The part of the wallpaper behind a pane. The image covers the whole area of the panes, so the
@@ -470,15 +467,57 @@ impl Workspace {
         .top(ease(from.origin.y - area.origin.y, px(0.0)))
         .w(ease(from.size.width, area.size.width))
         .h(ease(from.size.height, area.size.height))
+        .opacity(self.opacity_under_covers(now))
         .child(self.render_pane(&zoom.address, pane, (true, true), true, cx)),
     )
   }
 
-  /// How much of the tab's panes shows. In a see-through window they fade out as one of them zooms
-  /// over them, or their text would show through it.
+  /// The frame of what covers the panes: the graph or a document. In a see-through window it gets
+  /// its background as the panes do, from the window itself or from the wallpaper.
+  pub(super) fn cover_frame(&self, border: Hsla, cx: &App) -> gpui::Div {
+    let colors = Colors::active(cx);
+    let see_through = self.config.window.see_through().is_some();
+    let layers = see_through
+      .then(|| self.wallpaper_layers(hsla(TerminalColors::palette(cx).background)))
+      .flatten();
+    pane_frame(border)
+      .absolute()
+      .top_0()
+      .left_0()
+      .flex()
+      .flex_col()
+      .when(!see_through, |cover| cover.bg(colors.surface))
+      .children(layers.into_iter().flatten())
+      .text_color(colors.text)
+  }
+
+  /// How much of the tab's panes shows. In a see-through window they fade out as something covers
+  /// them, one of them zoomed included, or their text would show through it.
   pub(super) fn panes_opacity(&self, now: Instant) -> f32 {
-    match self.zoomed() {
-      Some(zoom) if self.config.window.see_through().is_some() => 1.0 - zoom.tween.value(now),
+    let zoom = self.zoomed().map(|zoom| &zoom.tween);
+    self
+      .opacity_under(zoom, now)
+      .min(self.opacity_under_covers(now))
+  }
+
+  /// How much shows of what the graph and a document open over, a zoomed pane included.
+  fn opacity_under_covers(&self, now: Instant) -> f32 {
+    let document = self.document().map(|view| &view.fade);
+    self
+      .opacity_under(document, now)
+      .min(self.opacity_under_graph(now))
+  }
+
+  /// How much shows of what the graph opens over, a document included.
+  pub(super) fn opacity_under_graph(&self, now: Instant) -> f32 {
+    self.opacity_under(self.graph.as_ref().map(|view| &view.fade), now)
+  }
+
+  /// How much shows of what is under something that comes in with `shown`: all of it in an opaque
+  /// window, where it is hidden anyway.
+  fn opacity_under(&self, shown: Option<&Tween>, now: Instant) -> f32 {
+    match shown {
+      Some(shown) if self.config.window.see_through().is_some() => 1.0 - shown.value(now),
       _ => 1.0,
     }
   }

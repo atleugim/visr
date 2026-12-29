@@ -186,9 +186,10 @@ The image is drawn only behind the terminals, cropped to cover the whole area of
 split, each pane shows the part of the image behind it, so together they show one picture, with
 `dim` drawn over it. The gaps between panes keep the theme's colors. Each terminal's background is
 drawn over the image at most 72% opaque, so the image shows through. In a see-through window it is
-drawn as opaque as `[window]`'s `opacity` instead. The sidebar, side panel, menus and other
-popups keep their theme colors, exactly as without a wallpaper. Text colors are not changed, so
-choose `dim` for the contrast you need.
+drawn as opaque as `[window]`'s `opacity` instead, and the graph and an open Markdown file have the
+image behind them too. The sidebar, side panel, menus and other popups keep their theme colors,
+exactly as without a wallpaper. Text colors are not changed, so choose `dim` for the contrast you
+need.
 
 ## See-through window
 
@@ -206,10 +207,10 @@ blur = true
 | `opacity` | none    | How opaque the backgrounds are, from `0.6` to `1`. Without it, opaque. |
 | `blur`    | `false` | Blurs what shows through the window.                                 |
 
-- `opacity` is the terminals' background. The sidebar and side panel are always more opaque:
-  half way from it to fully opaque. What surrounds the panes looks as they do, so it is all one
-  surface. Text stays fully opaque. A row or a button that is active or under the pointer is a tint
-  over them, so it lets the desktop through too.
+- `opacity` is the background of the terminals, the graph and an open Markdown file. The sidebar
+  and side panel are always more opaque: half way from it to fully opaque. What surrounds the panes
+  looks as they do, so it is all one surface. Text stays fully opaque. A row or a button that is
+  active or under the pointer is a tint over them, so it lets the desktop through too.
 - Over a wallpaper, `opacity` is how opaque the terminals' background is over the image: the
   lower it is, the more of the image shows.
 - `opacity = 1` is the same as leaving it out: the window is opaque, a wallpaper keeps its usual

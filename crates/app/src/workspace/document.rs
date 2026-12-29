@@ -544,7 +544,7 @@ impl Workspace {
 
   /// The names in the header: the file's, or a tab for each of the project's instructions.
   fn document_title(&self, view: &DocumentView, cx: &mut Context<Self>) -> AnyElement {
-    let colors = Colors::active(cx);
+    let colors = self.colors(cx);
     let name = |path: &Path| {
       let name = path.file_name().unwrap_or_default();
       SharedString::from(name.to_string_lossy().into_owned())
@@ -606,7 +606,7 @@ impl Workspace {
   }
 
   fn document_body(&self, view: &DocumentView, cx: &mut Context<Self>) -> AnyElement {
-    let colors = Colors::active(cx);
+    let colors = self.colors(cx);
     match &view.content {
       _ if view.path.is_none() => empty_state(
         "No instructions for agents in this project. Visr looks for AGENTS.md, CLAUDE.md, \
@@ -664,7 +664,7 @@ impl Workspace {
 
   pub(super) fn render_document(&self, now: Instant, cx: &mut Context<Self>) -> Option<AnyElement> {
     let view = self.document()?;
-    let colors = Colors::active(cx);
+    let colors = self.colors(cx);
     let open = view.open;
     let button_style = IconButtonStyle::Titlebar { interactive: open };
     let editor = self.editor().zip(view.path.clone()).map(|(editor, path)| {
@@ -708,16 +708,10 @@ impl Workspace {
       .children(editor)
       .child(panel)
       .child(close);
-    let overlay = pane_frame(colors.border_focused)
-      .absolute()
-      .top_0()
-      .left_0()
-      .flex()
-      .flex_col()
+    let overlay = self
+      .cover_frame(colors.border_focused, cx)
       .overflow_hidden()
-      .bg(colors.surface)
-      .text_color(colors.text)
-      .opacity(view.fade.value(now))
+      .opacity(view.fade.value(now).min(self.opacity_under_graph(now)))
       // Fading out, it lets clicks through to the panes coming back.
       .when(open, |overlay| overlay.occlude())
       .child(header)

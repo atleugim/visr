@@ -18,6 +18,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The first row of Files and Changes no longer touches the line under the tabs
 
+### Fixed
+
+- In a see-through window, the graph is as see-through as the terminals
+
 ## [0.5.0] - 2026-12-28
 
 ### Added
