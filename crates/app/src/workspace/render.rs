@@ -258,6 +258,9 @@ impl Render for Workspace {
     div()
       .when_some(crate::ui_font(cx), |root, family| root.font_family(family))
       .track_focus(&self.focus_handle)
+      // A press on something that doesn't take the keyboard leaves it where it was. Without this,
+      // the window itself would take it, and what the person types next would go nowhere.
+      .on_any_mouse_down(|_, window, _| window.prevent_default())
       .capture_key_down(cx.listener(Self::on_key_down))
       .on_mouse_move(cx.listener(Self::on_drag_move))
       .on_mouse_up(MouseButton::Left, cx.listener(Self::on_drag_end))
