@@ -114,6 +114,7 @@ pub(super) fn graph_effect(action: Action) -> GraphEffect {
     | Action::ToggleFiles
     | Action::ToggleChanges
     | Action::ToggleInstructions
+    | Action::FocusPanel
     | Action::OpenTabMenu
     // It closes the graph itself, and only when there is a session to open.
     | Action::OpenNotification
@@ -845,6 +846,7 @@ mod tests {
       Action::ToggleFiles,
       Action::ToggleChanges,
       Action::ToggleInstructions,
+      Action::FocusPanel,
       Action::OpenTabMenu,
       Action::OpenNotification,
       Action::FocusNotifications,

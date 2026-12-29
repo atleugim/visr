@@ -231,6 +231,7 @@ What there is, and when to use it:
 | A formatted text to read, such as Markdown | `document::document_block`, one for each part    |
 | Where a size can be dragged                | `resize_line::resize_line`                       |
 | A row of a list                            | `row::list_row`; `row::row_frame` if it isn't clicked |
+| The row the keyboard is on, in a long list | `row::row_ring`                                  |
 | A setting with its control                 | `row::setting_row`                               |
 | A group of settings on a page              | `card::card_row`, one for each row               |
 | A pane's frame and the bar along its top   | `card::pane_frame`, `pane_header`, `lifted_pane` |

@@ -5,12 +5,14 @@ use std::path::PathBuf;
 
 use ui::file_icons;
 use ui::icons::{ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT};
+use ui::row::row_ring;
 
 use crate::markdown;
 use crate::tree;
 
 use super::file_drop::draggable;
 use super::panel::{PanelView, panel_note};
+use super::panel_keys::RowKey;
 use super::*;
 
 const INDENT: f32 = 14.0;
@@ -21,7 +23,7 @@ impl Workspace {
   /// meanwhile; one opened for the first time, or after a refresh dropped the listings of closed
   /// folders, shows no children until the listing arrives. Closing drops a listing still under
   /// way, so it can't open the folder again.
-  fn toggle_dir(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+  pub(super) fn toggle_dir(&mut self, path: PathBuf, cx: &mut Context<Self>) {
     if self.files.expanded.remove(&path) {
       self.listing_tasks.remove(&path);
     } else {
@@ -39,15 +41,33 @@ impl Workspace {
           workspace.listing_tasks.remove(&listed);
           if workspace.files.expanded.contains(&listed) {
             workspace.files.listings.insert(listed, entries);
-            workspace.files.rebuild();
+            workspace.rebuild_files();
             cx.notify();
           }
         });
       });
       self.listing_tasks.insert(path, task);
     }
-    self.files.rebuild();
+    self.rebuild_files();
     cx.notify();
+  }
+
+  /// What a click on a row does. A folder opens, and so does a Markdown file, to read it here; any
+  /// other file opens in the editor, when there is one.
+  pub(super) fn open_file(
+    &mut self,
+    path: PathBuf,
+    is_dir: bool,
+    window: &mut Window,
+    cx: &mut Context<Self>,
+  ) {
+    if is_dir {
+      self.toggle_dir(path, cx);
+    } else if markdown::is_markdown(&path) {
+      self.open_document(path, window, cx);
+    } else {
+      self.open_in_editor(&path);
+    }
   }
 
   fn file_rows(&self, range: Range<usize>) -> Vec<tree::Row> {
@@ -56,7 +76,7 @@ impl Workspace {
     rows[range.start.min(end)..end].to_vec()
   }
 
-  fn file_row(&self, row: tree::Row, cx: &mut Context<Self>) -> AnyElement {
+  fn file_row(&self, row: tree::Row, marked: bool, cx: &mut Context<Self>) -> AnyElement {
     let colors = self.colors(cx);
     let icon = if row.is_dir {
       file_icons::folder(&row.name)
@@ -69,22 +89,14 @@ impl Workspace {
       ICON_CHEVRON_RIGHT
     });
     let path = row.path.clone();
-    // A folder opens, and so does a Markdown file, to read it here; any other file opens in the
-    // editor, when there is one.
-    let is_document = !row.is_dir && markdown::is_markdown(&row.path);
-    let acts = row.is_dir || is_document || !self.editors.is_empty();
+    let acts = row.is_dir || markdown::is_markdown(&row.path) || !self.editors.is_empty();
     let is_dir = row.is_dir;
     let id = SharedString::from(row.path.to_string_lossy().into_owned());
     let line = if acts {
       list_row(id, RowSize::Compact, false, colors).on_click(cx.listener(
         move |workspace, _, window, cx| {
-          if is_dir {
-            workspace.toggle_dir(path.clone(), cx);
-          } else if is_document {
-            workspace.open_document(path.clone(), window, cx);
-          } else {
-            workspace.open_in_editor(&path);
-          }
+          workspace.pick_row(Panel::Files, &RowKey::File(path.clone()));
+          workspace.open_file(path.clone(), is_dir, window, cx);
         },
       ))
     } else {
@@ -113,6 +125,7 @@ impl Workspace {
       )
       .child(file_icons::file_icon(icon))
       .child(div().min_w_0().truncate().child(row.name))
+      .children(row_ring(marked, RowSize::Compact, colors))
       .into_any_element()
   }
 
@@ -134,14 +147,16 @@ impl Workspace {
       gpui::uniform_list(
         "files-list",
         self.files.rows.len(),
-        cx.processor(|workspace, range: Range<usize>, _, cx| {
+        cx.processor(|workspace, range: Range<usize>, window, cx| {
+          let marked = workspace.panel_keys.marked(Panel::Files, window);
           let mut rows = Vec::new();
-          for row in workspace.file_rows(range) {
-            rows.push(workspace.file_row(row, cx));
+          for (index, row) in range.clone().zip(workspace.file_rows(range)) {
+            rows.push(workspace.file_row(row, marked == Some(index), cx));
           }
           rows
         }),
       )
+      .track_scroll(self.panel_keys.scroll(Panel::Files))
       .pt_1()
       .flex_1()
       .w_full()

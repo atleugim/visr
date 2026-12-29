@@ -82,6 +82,7 @@ mod notices;
 mod notifications_view;
 mod overlay_focus;
 mod panel;
+mod panel_keys;
 mod panes;
 mod reload;
 mod render;
@@ -101,6 +102,7 @@ use graph::{GraphEffect, graph_effect};
 use more_menu::MoreMenu;
 use notices::NoticeCardState;
 use panel::{OutputLook, PANEL_WIDTH, Panel, PanelSwitch, TreeState};
+use panel_keys::PanelKeys;
 use resize::{Edge, EdgeDrag};
 pub(crate) use settings::open_settings;
 use sidebar::sidebar_keys;
@@ -273,6 +275,10 @@ pub(crate) struct Workspace {
   /// shut), and how open it is drawn, 0 to 1.
   panel: Option<Panel>,
   shown_panel: Panel,
+  /// Whether the last look for the panel found no folder to show.
+  no_folder: bool,
+  /// The keyboard in the panel.
+  panel_keys: PanelKeys,
   panel_motion: Tween,
   /// How wide the sidebar and the panel are, as dragged; the defaults to begin with.
   sidebar_width: f32,
@@ -515,6 +521,8 @@ impl Workspace {
       tab_menu_wanted: false,
       panel: None,
       shown_panel: Panel::Files,
+      no_folder: false,
+      panel_keys: PanelKeys::new(cx),
       panel_motion: Tween::settled(0.0),
       sidebar_width: SIDEBAR_WIDTH,
       panel_width: PANEL_WIDTH,

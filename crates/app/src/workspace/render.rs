@@ -84,6 +84,7 @@ impl Render for Workspace {
     self.open_wanted_tab_menu(now, window, cx);
     self.place_more_menu(now, window);
     self.settle_focus(window, cx);
+    self.show_picked(window);
     self.active_row_bounds.take();
     self.more_bounds.borrow_mut().clear();
     self.zoom_bounds.borrow_mut().clear();
@@ -295,7 +296,7 @@ impl Render for Workspace {
               div()
                 .w(px(self.panel_drawn))
                 .h_full()
-                .child(self.render_panel(now, cx)),
+                .child(self.render_panel(now, window, cx)),
             ),
         )
       })
