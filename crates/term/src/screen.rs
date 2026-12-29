@@ -148,6 +148,7 @@ impl Screen {
     KeyModes {
       app_cursor: self.term.mode().contains(TermMode::APP_CURSOR),
       disambiguate: self.keyboard.disambiguates(),
+      alternates: self.keyboard.alternates(),
     }
   }
 

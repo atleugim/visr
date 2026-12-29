@@ -5,6 +5,12 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
   Char(char),
+  /// A key pressed with ctrl or alt, and with shift, which types another character than its own:
+  /// `/` types `?`.
+  Shifted {
+    base: char,
+    typed: char,
+  },
   Enter,
   Backspace,
   Tab,
@@ -49,19 +55,21 @@ pub struct KeyModes {
   /// The first level of the kitty keyboard protocol, which tells apart keys that otherwise send the
   /// same bytes, such as enter and shift-enter.
   pub disambiguate: bool,
+  /// The protocol's alternate keys: what a key typed with shift goes along with the key itself.
+  pub alternates: bool,
 }
 
 /// The bytes for a key pressed with `mods`.
 pub fn encode(key: Key, mods: Mods, modes: KeyModes) -> Vec<u8> {
   if modes.disambiguate
-    && let Some(bytes) = encode_disambiguated(key, mods)
+    && let Some(bytes) = encode_disambiguated(key, mods, modes.alternates)
   {
     return bytes;
   }
   // The protocol's cursor keys have one form, whatever DECCKM says.
   let app_cursor = modes.app_cursor && !modes.disambiguate;
   match key {
-    Key::Char(c) => encode_char(c, mods),
+    Key::Char(c) | Key::Shifted { typed: c, .. } => encode_char(c, mods),
     Key::Enter => byte_key(b'\r', mods),
     Key::Backspace if mods.ctrl => byte_key(0x08, mods),
     Key::Backspace => byte_key(0x7f, mods),
@@ -96,20 +104,30 @@ pub fn encode(key: Key, mods: Mods, modes: KeyModes) -> Vec<u8> {
 /// The keys the kitty protocol's first level changes; `None` for those it leaves as they were.
 /// Enter, tab and backspace on their own stay the same, so a shell is usable even if a program
 /// ends without turning the protocol off.
-fn encode_disambiguated(key: Key, mods: Mods) -> Option<Vec<u8>> {
-  let code = match key {
-    Key::Escape => 27,
-    Key::Enter if mods.any() => 13,
-    Key::Tab if mods.any() => 9,
-    Key::Backspace if mods.any() => 127,
-    Key::Char(c) if mods.ctrl || mods.alt => u32::from(c.to_ascii_lowercase()),
+fn encode_disambiguated(key: Key, mut mods: Mods, alternates: bool) -> Option<Vec<u8>> {
+  let (code, typed) = match key {
+    Key::Escape => (27, None),
+    Key::Enter if mods.any() => (13, None),
+    Key::Tab if mods.any() => (9, None),
+    Key::Backspace if mods.any() => (127, None),
+    Key::Char(c) if mods.ctrl || mods.alt => {
+      let typed = (mods.shift && c.is_ascii_alphabetic()).then(|| c.to_ascii_uppercase());
+      (u32::from(c.to_ascii_lowercase()), typed)
+    }
+    Key::Shifted { base, typed } => {
+      mods.shift = true;
+      (u32::from(base), (typed != base).then_some(typed))
+    }
     // F3 has a code of its own: its usual one reads as a report of where the cursor is.
     Key::F(3) => return Some(tilde_key(13, mods)),
     Key::F(n @ 1..=4) if !mods.any() => return Some(vec![0x1b, b'[', b'P' + (n - 1)]),
     _ => return None,
   };
+  let alternate = typed
+    .filter(|_| alternates)
+    .map_or_else(String::new, |typed| format!(":{}", u32::from(typed)));
   let sequence = if mods.any() {
-    format!("\x1b[{code};{}u", mods.param())
+    format!("\x1b[{code}{alternate};{}u", mods.param())
   } else {
     format!("\x1b[{code}u")
   };
@@ -195,6 +213,7 @@ mod tests {
   const LEGACY: KeyModes = KeyModes {
     app_cursor: false,
     disambiguate: false,
+    alternates: false,
   };
 
   /// The expected bytes are the ones herdr-core 0.1.23 sends for the same keys (`hc keys`).
@@ -209,6 +228,7 @@ mod tests {
       let modes = KeyModes {
         app_cursor,
         disambiguate: true,
+        alternates: false,
       };
       for (key, held, expected) in [
         (Key::Enter, "", "\r"),
@@ -240,6 +260,44 @@ mod tests {
         assert_eq!(sent, expected.as_bytes(), "{held} {key:?}");
       }
     }
+  }
+
+  #[test]
+  fn a_key_typed_with_shift_keeps_its_own_character() {
+    let ctrl = Mods {
+      ctrl: true,
+      ..Mods::default()
+    };
+    let question = Key::Shifted {
+      base: '/',
+      typed: '?',
+    };
+    let asked = |alternates| KeyModes {
+      disambiguate: true,
+      alternates,
+      ..LEGACY
+    };
+    assert_eq!(encode(question, ctrl, asked(false)), b"\x1b[47;6u");
+    assert_eq!(encode(question, ctrl, asked(true)), b"\x1b[47:63;6u");
+    let same = Key::Shifted {
+      base: '+',
+      typed: '+',
+    };
+    assert_eq!(encode(same, ctrl, asked(true)), b"\x1b[43;6u");
+    let ctrl_shift = Mods {
+      shift: true,
+      ..ctrl
+    };
+    let letter = Key::Char('a');
+    assert_eq!(encode(letter, ctrl, asked(true)), b"\x1b[97;5u");
+    assert_eq!(encode(letter, ctrl_shift, asked(true)), b"\x1b[97:65;6u");
+    // Without the protocol it is the character it typed, as ever: ctrl-_ is undo.
+    assert_eq!(encode(question, ctrl, LEGACY), b"?");
+    let underscore = Key::Shifted {
+      base: '-',
+      typed: '_',
+    };
+    assert_eq!(encode(underscore, ctrl, LEGACY), [0x1f]);
   }
 
   #[test]

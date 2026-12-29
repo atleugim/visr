@@ -17,6 +17,7 @@ use hc_proto::types::AttachParams;
 
 use crate::SIDEBAR_WIDTH;
 use crate::input::{self, PressedButton, PressedButtons, Wheel};
+use crate::unshifted::unshifted;
 use config::FontConfig;
 use term::keys::{Key, Mods, encode, paste};
 use term::mouse::{self, Button, Kind, MouseEvent};
@@ -330,8 +331,13 @@ impl TerminalView {
     cx.notify();
   }
 
-  fn on_key_down(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
-    if let Some(bytes) = input::keystroke_bytes(&event.keystroke, self.screen.key_modes()) {
+  fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    let modes = self.screen.key_modes();
+    let base = modes
+      .disambiguate
+      .then(|| input::shifted_base(&event.keystroke, window.modifiers(), unshifted))
+      .flatten();
+    if let Some(bytes) = input::keystroke_bytes(&event.keystroke, base, modes) {
       self.send(&bytes, cx);
       cx.stop_propagation();
     }

@@ -10,6 +10,8 @@ const SAVED_LIMIT: usize = 8;
 /// "Disambiguate escape codes" and "report all keys as escape codes". Either one tells shift-enter
 /// from enter. Visr sends the first one's codes for both, so with the second text is still text.
 const TELLS_KEYS_APART: u16 = 1 | 8;
+/// "Report alternate keys".
+const ALTERNATES: u16 = 4;
 
 /// Reads the flags from a program's output.
 #[derive(Default)]
@@ -26,6 +28,11 @@ impl Keyboard {
   /// The program asked for keys that otherwise send the same bytes to be told apart.
   pub(crate) fn disambiguates(&self) -> bool {
     self.screens.active().current & TELLS_KEYS_APART != 0
+  }
+
+  /// The program wants to know what a key typed with shift too.
+  pub(crate) fn alternates(&self) -> bool {
+    self.screens.active().current & ALTERNATES != 0
   }
 }
 
@@ -145,6 +152,15 @@ mod tests {
     check(&[("\x1b[>", false), ("5", false), ("u", true)]);
     // A plain `CSI u` puts the cursor back, and a question changes nothing.
     check(&[("\x1b[>1u", true), ("\x1b[u\x1b[?u", true)]);
+  }
+
+  #[test]
+  fn alternate_keys_are_asked_for_apart() {
+    let mut keyboard = Keyboard::default();
+    keyboard.feed(b"\x1b[>1u");
+    assert!(!keyboard.alternates());
+    keyboard.feed(b"\x1b[>5u");
+    assert!(keyboard.alternates());
   }
 
   #[test]

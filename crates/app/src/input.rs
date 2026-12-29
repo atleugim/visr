@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui::{Keystroke, MouseButton};
+use gpui::{Keystroke, Modifiers, MouseButton};
 use term::keys::{Key, KeyModes, Mods, encode};
 use term::mouse::Button;
 
@@ -23,12 +23,35 @@ impl Platform {
 
 /// `None` when the keystroke isn't for the key-down path: platform shortcuts (cmd on macOS),
 /// a modifier on its own, or text, which the input handler types so IME and dead keys work.
-pub(crate) fn keystroke_bytes(keystroke: &Keystroke, modes: KeyModes) -> Option<Vec<u8>> {
-  keystroke_bytes_with(keystroke, modes, Platform::CURRENT)
+/// `base` is what `shifted_base` says of the keystroke.
+pub(crate) fn keystroke_bytes(
+  keystroke: &Keystroke,
+  base: Option<char>,
+  modes: KeyModes,
+) -> Option<Vec<u8>> {
+  keystroke_bytes_with(keystroke, base, modes, Platform::CURRENT)
+}
+
+/// The own character of a key pressed with ctrl or alt, when GPUI names it by the one it types with
+/// shift and drops the shift, as it does with symbols. `held` is what is really held down.
+/// `unshifted` finds that character; when it can't, the typed one stands for the key, so that the
+/// shift still reaches the program.
+pub(crate) fn shifted_base(
+  keystroke: &Keystroke,
+  held: Modifiers,
+  unshifted: impl Fn(char) -> Option<char>,
+) -> Option<char> {
+  let modifiers = keystroke.modifiers;
+  if !held.shift || modifiers.shift || !(modifiers.control || modifiers.alt) {
+    return None;
+  }
+  let typed = single_char(&keystroke.key)?;
+  Some(unshifted(typed).unwrap_or(typed))
 }
 
 fn keystroke_bytes_with(
   keystroke: &Keystroke,
+  base: Option<char>,
   modes: KeyModes,
   platform: Platform,
 ) -> Option<Vec<u8>> {
@@ -54,15 +77,18 @@ fn keystroke_bytes_with(
   }
   let c = match keystroke.key.as_str() {
     "space" => ' ',
-    key => {
-      let mut chars = key.chars();
-      match (chars.next(), chars.next()) {
-        (Some(c), None) => c,
-        _ => return None,
-      }
-    }
+    key => single_char(key)?,
   };
-  Some(encode(Key::Char(c), mods, modes))
+  let key = match base {
+    Some(base) => Key::Shifted { base, typed: c },
+    None => Key::Char(c),
+  };
+  Some(encode(key, mods, modes))
+}
+
+fn single_char(key: &str) -> Option<char> {
+  let mut chars = key.chars();
+  chars.next().filter(|_| chars.next().is_none())
 }
 
 /// The keys that move and delete by word and by line in every macOS text field, as the control
@@ -329,7 +355,7 @@ mod tests {
 
   fn bytes(keystroke: &'static str, platform: Platform) -> Option<Vec<u8>> {
     let keystroke = Keystroke::parse(keystroke).expect("valid");
-    keystroke_bytes_with(&keystroke, KeyModes::default(), platform)
+    keystroke_bytes_with(&keystroke, None, KeyModes::default(), platform)
   }
 
   #[test]
@@ -351,6 +377,43 @@ mod tests {
       );
     }
     assert_eq!(bytes("cmd-k", Platform::MacOs), None);
+  }
+
+  #[test]
+  fn a_symbol_with_shift_reaches_a_program_that_tells_keys_apart() {
+    let modes = KeyModes {
+      disambiguate: true,
+      ..KeyModes::default()
+    };
+    let sent = |keystroke: &Keystroke, held, base| {
+      let base = shifted_base(keystroke, held, |_| base);
+      keystroke_bytes_with(keystroke, base, modes, Platform::MacOs)
+        .map(|bytes| String::from_utf8(bytes).expect("ASCII"))
+    };
+    let key = |text| Keystroke::parse(text).expect("valid");
+    let shift = Modifiers::shift();
+    for (keystroke, held, base, expected) in [
+      ("ctrl-?", shift, Some('/'), "\x1b[47;6u"),
+      ("ctrl-alt-?", shift, Some('/'), "\x1b[47;8u"),
+      // The system can't tell the key, or it types the same with shift, as on a number pad.
+      ("ctrl-&", shift, None, "\x1b[38;6u"),
+      ("ctrl-+", shift, Some('+'), "\x1b[43;6u"),
+      ("ctrl-+", Modifiers::default(), Some('='), "\x1b[43;5u"),
+      ("ctrl-shift-c", shift, Some('x'), "\x1b[99;6u"),
+      ("shift-enter", shift, Some('x'), "\x1b[13;2u"),
+    ] {
+      assert_eq!(
+        sent(&key(keystroke), held, base).as_deref(),
+        Some(expected),
+        "{keystroke}"
+      );
+    }
+    // Option composes text on macOS, which the input handler types.
+    let composed = Keystroke {
+      key_char: Some("¿".into()),
+      ..key("alt-?")
+    };
+    assert_eq!(sent(&composed, shift, Some('/')), None);
   }
 
   const LEFT: PressedButton = PressedButton {
