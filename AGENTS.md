@@ -506,6 +506,10 @@ release notes, which GitHub generates (see Releases), and these rules still appl
    publishes the GitHub release. Its notes are GitHub's generated list of the PRs merged since the
    previous tag, with their titles, authors and numbers. It can be dry-run from the Actions tab,
    which creates no release.
+3. The Homebrew cask, in `atleugim/homebrew-tap`, picks up the release within six hours. Check that
+   it did: GitHub turns off scheduled workflows after 60 days without commits, and then "update visr"
+   has to be enabled and run from that repository's Actions tab. A change to the dmg's name or to the
+   bundle identifier has to be made there too.
 
 Signing: the macOS app is ad-hoc signed (`codesign --sign -`) and not notarized, and the Windows
 executables are unsigned. The README tells people how to open a build the first time on each

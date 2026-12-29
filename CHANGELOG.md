@@ -14,6 +14,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `config.toml`
 - Each code editor shows its logo in Settings and in the More menu, VS Code included
 - Settings whose name doesn't say it all have an (i) that explains them
+- Install Visr on macOS with Homebrew: `brew install --cask atleugim/tap/visr`
 
 ### Changed
 
