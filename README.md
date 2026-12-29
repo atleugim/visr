@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.png" width="900" alt="Visr with the terminals in the sidebar, a coding agent in the open one, and the files of its folder on the right">
+  <img src="docs/screenshot.png" width="900" alt="Visr with a folder of agents in the sidebar, two of them side by side, one asking a question, and the changed files of their project on the right">
 </p>
 
 Visr is for people who keep many terminals open at once, often with a coding agent in each. It lays
@@ -53,6 +53,8 @@ framework from the creators of Zed.
   collapsed folder counts the blocked ones inside it.
 - **The editing keys you expect.** Delete by word with `Alt+Backspace` and, on macOS, move by word
   or line with Option or Cmd and the arrows. Drop files on a terminal to type their paths.
+- **Open a folder from the system.** Drop it on Visr's icon to start a terminal in it. On macOS, Open
+  With in Finder does the same.
 
 ### Agents
 
@@ -60,11 +62,13 @@ framework from the creators of Zed.
   doing, and open any of them from there. Pan, zoom and arrange the cards as you like.
 - **Agents and models by name.** Visr recognizes Claude Code, Codex, Copilot, Cursor, Gemini,
   OpenCode and Pi, and shows the model in use when it can tell.
+- **Notices when it matters.** Visr tells you when a session needs you or is done while you look at
+  something else, with a sound if you want one.
 
 ### Your project
 
-- **Files and changes.** Side panels show the files and the git changes of the active terminal's
-  folder.
+- **Files and changes.** A side panel shows the files of the active terminal's folder in one tab and
+  its git changes in the other.
 - **Your editor.** Open that folder in Zed, VS Code, Cursor, Windsurf, VSCodium or Sublime Text,
   and pick which one in Settings.
 
