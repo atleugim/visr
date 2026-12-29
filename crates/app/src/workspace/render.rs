@@ -62,6 +62,7 @@ impl Render for Workspace {
   fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
     let now = Instant::now();
     let colors = Colors::active(cx);
+    self.files_dragged &= cx.has_active_drag();
     if self
       .split_motion
       .as_ref()
@@ -264,6 +265,8 @@ impl Render for Workspace {
       .capture_key_down(cx.listener(Self::on_key_down))
       .on_mouse_move(cx.listener(Self::on_drag_move))
       .on_mouse_up(MouseButton::Left, cx.listener(Self::on_drag_end))
+      .on_drag_move(cx.listener(Self::on_path_dragged))
+      .on_drag_move(cx.listener(Self::on_files_over))
       .relative()
       .flex()
       .size_full()

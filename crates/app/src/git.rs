@@ -23,6 +23,8 @@ pub(crate) struct Change {
   /// In the index, where `git commit` takes it from. A file changed in both places is listed
   /// once for each.
   pub(crate) staged: bool,
+  /// Whether the file is in its folder. One staged and then deleted is still listed as staged.
+  pub(crate) on_disk: bool,
 }
 
 /// What `git status` reported for a folder.
@@ -120,31 +122,37 @@ fn parse(output: &str) -> Snapshot {
         path: path.to_string(),
         status: Status::Untracked,
         staged: false,
+        on_disk: true,
       });
     } else if let Some(rest) = record.strip_prefix("u ") {
       // u <XY> <sub> <m1> <m2> <m3> <mW> <h1> <h2> <h3> <path>
-      if let Some(path) = rest.splitn(10, ' ').nth(9) {
+      let mut fields = rest.splitn(10, ' ');
+      let on_disk = fields.nth(5).is_some_and(is_on_disk);
+      if let Some(path) = fields.nth(3) {
         snapshot.changes.push(Change {
           path: path.to_string(),
           status: Status::Conflicted,
           staged: false,
+          on_disk,
         });
       }
     } else if let Some(rest) = record.strip_prefix("1 ") {
       // 1 <XY> <sub> <mH> <mI> <mW> <hH> <hI> <path>
       let mut fields = rest.splitn(8, ' ');
       let code = fields.next().unwrap_or("..");
-      if let Some(path) = fields.nth(6) {
-        push_tracked(&mut snapshot, code, path);
+      let on_disk = fields.nth(3).is_some_and(is_on_disk);
+      if let Some(path) = fields.nth(2) {
+        push_tracked(&mut snapshot, code, path, on_disk);
       }
     } else if let Some(rest) = record.strip_prefix("2 ") {
       // 2 <XY> <sub> <mH> <mI> <mW> <hH> <hI> <X><score> <path>, then the original path
       let mut fields = rest.splitn(9, ' ');
       let code = fields.next().unwrap_or("..");
-      let path = fields.nth(7);
+      let on_disk = fields.nth(3).is_some_and(is_on_disk);
+      let path = fields.nth(3);
       let _original = records.next();
       if let Some(path) = path {
-        push_tracked(&mut snapshot, code, path);
+        push_tracked(&mut snapshot, code, path, on_disk);
       }
     }
   }
@@ -154,7 +162,12 @@ fn parse(output: &str) -> Snapshot {
   snapshot
 }
 
-fn push_tracked(snapshot: &mut Snapshot, code: &str, path: &str) {
+/// Whether a file with this mode in its folder (`<mW>`) is there: git gives zeros to one that isn't.
+fn is_on_disk(mode: &str) -> bool {
+  mode != "000000"
+}
+
+fn push_tracked(snapshot: &mut Snapshot, code: &str, path: &str, on_disk: bool) {
   let mut letters = code.chars();
   let (index, tree) = (letters.next().unwrap_or('.'), letters.next().unwrap_or('.'));
   for (letter, staged) in [(index, true), (tree, false)] {
@@ -163,7 +176,50 @@ fn push_tracked(snapshot: &mut Snapshot, code: &str, path: &str) {
         path: path.to_string(),
         status,
         staged,
+        on_disk,
       });
     }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  /// The path, whether it is staged and whether it is on disk, of each change in `output`.
+  fn listed(output: &str) -> Vec<(String, bool, bool)> {
+    let changes = parse(output).changes.into_iter();
+    changes
+      .map(|change| (change.path, change.staged, change.on_disk))
+      .collect()
+  }
+
+  #[test]
+  fn a_file_staged_and_then_deleted_is_not_on_disk_in_either_of_its_rows() {
+    let output = "1 AD N... 000000 100644 000000 0000000 e69de29 new file.txt\0";
+    let path = "new file.txt".to_string();
+    assert_eq!(
+      listed(output),
+      [(path.clone(), true, false), (path, false, false)]
+    );
+  }
+
+  #[test]
+  fn a_renamed_file_is_on_disk_under_its_new_name() {
+    let output = "2 R. N... 100644 100644 100644 e69de29 e69de29 R100 new name.txt\0old.txt\0";
+    assert_eq!(listed(output), [("new name.txt".to_string(), true, true)]);
+  }
+
+  #[test]
+  fn a_conflict_is_on_disk_unless_both_sides_deleted_the_file() {
+    let output = "u DD N... 100644 000000 000000 000000 e69de29 0000000 0000000 gone.txt\0\
+                  u UU N... 100644 100644 100644 100644 e69de29 e69de29 e69de29 kept.txt\0";
+    assert_eq!(
+      listed(output),
+      [
+        ("gone.txt".to_string(), false, false),
+        ("kept.txt".to_string(), false, true)
+      ]
+    );
   }
 }

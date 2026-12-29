@@ -5,6 +5,7 @@ use ui::file_icons;
 
 use crate::git::{self, Change, Status};
 
+use super::file_drop::draggable;
 use super::panel::{PanelView, panel_note};
 use super::*;
 
@@ -111,13 +112,17 @@ impl Workspace {
     let target = root.map(|root| std::path::Path::new(root).join(&change.path));
     let opens = change.status != Status::Deleted && !self.editors.is_empty();
     let id = SharedString::from(format!("change-{}-{}", change.staged, change.path));
-    let row = match target.filter(|_| opens) {
+    let row = match target.clone().filter(|_| opens) {
       Some(target) => list_row(id, RowSize::Compact, false, colors).on_click(cx.listener(
         move |workspace, _, _, _| {
           workspace.open_in_editor(&target);
         },
       )),
       None => row_frame(RowSize::Compact).id(id),
+    };
+    let row = match target.filter(|_| change.on_disk) {
+      Some(target) => draggable(row, &target),
+      None => row,
     };
     row
       .w_full()

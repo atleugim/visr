@@ -323,7 +323,8 @@ impl Workspace {
         }),
       );
     let background = hsla(palette.background);
-    let border = if is_focused {
+    // Dragged files light the edge of the terminal they would land on, and only that one.
+    let border = if is_focused && !self.files_dragged {
       colors.border_focused
     } else {
       colors.border
@@ -332,11 +333,14 @@ impl Workspace {
     let layers = self.wallpaper_layers(background);
     // See-through cards get their background from the window itself.
     let fill = (see_through.is_none() && layers.is_none()).then_some(background);
+    // Under a zoomed pane, the others can't be seen.
+    let in_sight = zoomed || self.zoomed().is_none();
     pane_frame(border)
       .relative()
       .flex()
       .flex_col()
       .overflow_hidden()
+      .when(in_sight, |card| self.takes_files(card, address, cx))
       .when_some(fill, |card, fill| card.bg(fill))
       .children(layers.into_iter().flatten())
       .when(!zoomed, |card| card.child(self.measure_pane(address)))

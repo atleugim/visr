@@ -9,6 +9,7 @@ use ui::icons::{ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT};
 use crate::markdown;
 use crate::tree;
 
+use super::file_drop::draggable;
 use super::panel::{PanelView, panel_note};
 use super::*;
 
@@ -89,7 +90,7 @@ impl Workspace {
     } else {
       row_frame(RowSize::Compact).id(id).relative()
     };
-    line
+    draggable(line, &row.path)
       .w_full()
       .pl(px(ROW_INSET + INDENT * row.depth as f32))
       .pr(px(ROW_INSET))

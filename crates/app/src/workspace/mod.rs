@@ -69,6 +69,7 @@ mod config_watch;
 mod document;
 mod drag;
 mod explained;
+mod file_drop;
 mod file_watch;
 mod files;
 mod font_view;
@@ -302,6 +303,9 @@ pub(crate) struct Workspace {
   renaming: Option<Renaming>,
   /// Where the line being dragged in the sidebar would land; shown only while a drag is on.
   drop_spot: Option<DropSpot>,
+  /// Whether files are being dragged over the window, from the side panel or from another app. A
+  /// drag that ends doesn't say so, so `render` clears it once there is none.
+  files_dragged: bool,
   /// The sidebar's scroll area, for where it shows on screen: a drag aims only at lines in sight.
   sidebar_scroll: ScrollHandle,
   sidebar_open: bool,
@@ -536,6 +540,7 @@ impl Workspace {
       _editors_look: None,
       renaming: None,
       drop_spot: None,
+      files_dragged: false,
       sidebar_scroll: ScrollHandle::new(),
       sidebar_open: true,
       sidebar: Tween::settled(1.0),

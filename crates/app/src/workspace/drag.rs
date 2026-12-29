@@ -1,6 +1,6 @@
 //! Dragging a sidebar line: the faded copy that follows the pointer, where the drag aims, and the
 //! drop. A session lands between two lines, into a folder or at the end; a folder lands among the
-//! top-level lines.
+//! top-level lines. The files dragged from the side panel show the same copy.
 
 use super::*;
 
@@ -141,10 +141,16 @@ pub(super) fn drag_preview(
   _: &mut Window,
   cx: &mut App,
 ) -> Entity<DragPreview> {
-  cx.new(|_| DragPreview {
-    name: line.name.clone(),
-    grab: grab.x,
-  })
+  preview(line.name.clone(), grab, cx)
+}
+
+/// The faded copy of a line called `name`, grabbed at `grab` from the line's top-left corner.
+pub(super) fn preview(
+  name: SharedString,
+  grab: Point<Pixels>,
+  cx: &mut App,
+) -> Entity<DragPreview> {
+  cx.new(|_| DragPreview { name, grab: grab.x })
 }
 
 /// The 2 px line that shows where a drop lands, along one edge of the line it is aimed against.
