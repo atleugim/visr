@@ -19,6 +19,7 @@ mod instructions;
 mod markdown;
 mod menu;
 mod opening;
+mod release;
 mod setup;
 mod sounds;
 mod startup;

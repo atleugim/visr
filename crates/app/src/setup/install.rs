@@ -60,7 +60,7 @@ fn curl_args(url: &str) -> Vec<String> {
   args
 }
 
-fn curl(url: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn curl(url: &str) -> Result<Vec<u8>, String> {
   let program = if cfg!(windows) { "curl.exe" } else { "curl" };
   let mut command = Command::new(program);
   no_console(&mut command);

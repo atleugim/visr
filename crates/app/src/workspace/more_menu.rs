@@ -5,7 +5,7 @@ use ui::file_icons;
 
 use super::keys_view::action_label;
 use super::panes::measure;
-use super::updates::update_dot;
+use super::update_watch::update_dot;
 use super::*;
 use crate::instructions::{self, InstructionFile};
 
@@ -296,7 +296,7 @@ impl Workspace {
             true,
             menu_colors,
           )
-          .when(self.core_update().is_some(), |item| {
+          .when(self.shows_update_dot(), |item| {
             item.child(update_dot(colors))
           })
           .on_click(cx.listener(|workspace, _, _, cx| {

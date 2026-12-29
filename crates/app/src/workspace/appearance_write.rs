@@ -33,6 +33,8 @@ pub(super) struct Pending {
   pub(super) window: Option<WindowLook>,
   /// Whether the graph view should be on.
   pub(super) graph_view: Option<bool>,
+  /// Whether updates should be looked for on its own.
+  pub(super) check_for_updates: Option<bool>,
   /// What to tell the person about, as set in the Notifications section.
   pub(super) notifications: Option<Notifications>,
   /// Where new terminals should start, `Some(None)` for the home folder.
@@ -69,6 +71,9 @@ impl Pending {
     }
     if let Some(on) = self.graph_view {
       config.graph_view = on;
+    }
+    if let Some(on) = self.check_for_updates {
+      config.check_for_updates = on;
     }
     if let Some(on) = self.notifications {
       config.notifications = on;
@@ -127,6 +132,9 @@ impl Pending {
     }
     if self.graph_view.is_none() {
       self.graph_view = failed.graph_view;
+    }
+    if self.check_for_updates.is_none() {
+      self.check_for_updates = failed.check_for_updates;
     }
     if self.notifications.is_none() {
       self.notifications = failed.notifications;
@@ -209,6 +217,10 @@ pub(super) fn write(
   }
   if let Some(on) = pending.graph_view {
     text = config::set_graph_view(&text, on).map_err(|error| save_failure(config_path, error))?;
+  }
+  if let Some(on) = pending.check_for_updates {
+    text =
+      config::set_check_for_updates(&text, on).map_err(|error| save_failure(config_path, error))?;
   }
   if let Some(on) = &pending.notifications {
     text =

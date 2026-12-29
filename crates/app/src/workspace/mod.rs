@@ -91,7 +91,9 @@ mod session;
 mod settings;
 mod sidebar;
 mod sidebar_menu;
+mod update_watch;
 mod updates;
+mod visr_update;
 
 use appearance_write::Pending;
 use changes::GitView;
@@ -106,6 +108,7 @@ use panel_keys::PanelKeys;
 use resize::{Edge, EdgeDrag};
 pub(crate) use settings::open_settings;
 use sidebar::sidebar_keys;
+use update_watch::Looked;
 
 use crate::SIDEBAR_WIDTH;
 use crate::connection::{Connection, LAYOUT_DOC, missed_snapshot, subscribe};
@@ -256,9 +259,15 @@ pub(crate) struct Workspace {
   applied_look: Option<(gpui::WindowBackgroundAppearance, bool)>,
   /// The connection to the core dropped and a new one is being tried.
   reconnecting: bool,
-  /// The latest herdr-core release, once the look at startup found one that runs here.
+  /// The latest herdr-core release, once a look found one that runs here.
   latest_core: Option<crate::setup::manifest::Plan>,
-  _core_check: Option<Task<()>>,
+  /// The latest version of Visr, once a look found it.
+  latest_visr: Option<String>,
+  /// When the last look for each that worked was.
+  core_looked: Option<Looked>,
+  visr_looked: Option<Looked>,
+  /// The looks for updates, at startup and once a day.
+  _update_watch: Option<Task<()>>,
   menu: Option<SidebarMenu>,
   more_menu: Option<MoreMenu>,
   /// Where the More button of each pane's header was last drawn, for its menu to open from. Empty
@@ -512,7 +521,10 @@ impl Workspace {
       applied_look: None,
       reconnecting: false,
       latest_core: None,
-      _core_check: None,
+      latest_visr: None,
+      core_looked: None,
+      visr_looked: None,
+      _update_watch: None,
       menu: None,
       more_menu: None,
       more_bounds: Rc::default(),
@@ -581,7 +593,7 @@ impl Workspace {
     workspace.load_wallpaper(cx);
     workspace.apply_window_look(window);
     workspace.reload_theme(window, cx);
-    workspace.check_core_update(cx);
+    workspace.watch_updates(cx);
     workspace.look_at_models(cx);
     workspace
   }

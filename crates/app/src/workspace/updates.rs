@@ -1,25 +1,23 @@
-//! The Updates section of the settings window: Visr's own version with a link to its releases, and
-//! looking for a newer herdr-core and installing it with its official installer. The installer
-//! restarts the core with the terminals still running, and the workspace reconnects on its own.
+//! The Updates section of the settings window, and herdr-core's part of it: looking for a newer one
+//! and installing it with its official installer. The installer restarts the core with the terminals
+//! still running, and the workspace reconnects on its own.
 
 use std::path::PathBuf;
 
-use gpui::{ClipboardItem, Div};
+use gpui::ClipboardItem;
 use hc_proto::PROTOCOL_GENERATION;
 use ui::card::log_box;
-use ui::link::Link;
 use ui::row::setting_row;
 
 use super::appearance_view::{Row, setting_note, setting_warning, text_button};
-use super::settings::{Section, Settings, open_settings_on};
+use super::settings::Settings;
 use super::*;
-use crate::about::{REPOSITORY_URL, VERSION};
 use crate::setup::install::{self, Cancel, Event};
 use crate::setup::manifest::{self, Manifest, Plan};
 use crate::setup::{override_warning, refusal_message};
 
-/// The section's button at rest: the longest of its labels, so the button keeps this one's width.
-const CHECK_LABEL: &str = "Check for updates";
+/// The section's buttons at rest: the longest of their labels, so they keep this one's width.
+pub(super) const CHECK_LABEL: &str = "Check for updates";
 /// How much of the installer's output the section shows.
 const LOG_LINES: usize = 8;
 /// What is kept of the installer's output, for Copy log.
@@ -111,69 +109,39 @@ fn judge(listed: Result<Manifest, String>, current: &str) -> State {
   }
 }
 
-/// A small dot in the accent color that says an update of herdr-core is waiting.
-pub(super) fn update_dot(colors: Colors) -> Div {
-  dot(Some(colors.button_primary))
-}
-
-impl Workspace {
-  /// Opens Settings for a click on it in this window: on Updates while one is waiting, which is what
-  /// the dot beside it is about.
-  pub(super) fn open_settings_for_dot(&self, cx: &mut App) {
-    let waiting = self.core_update().is_some();
-    // Deferred: a window can't be opened or brought forward while this one is being updated.
-    cx.defer(move |cx| {
-      if waiting {
-        open_settings_on(Section::Updates, cx);
-      } else {
-        open_settings(cx);
-      }
-    });
-  }
-
-  /// Looks once, in the background, for a herdr-core newer than the one connected, so Settings
-  /// and the sidebar can say so. A failed look stays quiet: Settings can look again by hand.
-  pub(super) fn check_core_update(&mut self, cx: &mut Context<Self>) {
-    self._core_check = Some(cx.spawn(async move |this, cx| {
-      let plan = cx
-        .background_executor()
-        .spawn(async move {
-          if install::running_as_root() {
-            return None;
-          }
-          let manifest = install::fetch_manifest(&install::releases_url()).ok()?;
-          let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
-          manifest::check(&manifest, PROTOCOL_GENERATION, os, arch).ok()
-        })
-        .await;
-      let _ = this.update(cx, |workspace, cx| {
-        workspace.latest_core = plan;
-        cx.notify();
-      });
-    }));
-  }
-
-  /// The latest release, when it is newer than the core connected now.
-  pub(super) fn core_update(&self) -> Option<&Plan> {
-    self
-      .latest_core
-      .as_ref()
-      .filter(|plan| manifest::is_newer(&plan.version, &self.client.hello().version))
+/// Whether what the section shows gives way to a known update to `version`. One that was just
+/// installed is still known until the workspace connects to it.
+fn gives_way(state: &State, version: &str) -> bool {
+  match state {
+    State::Idle
+    | State::UpToDate
+    | State::Available(_)
+    | State::Failed {
+      retry: Retry::Check,
+      ..
+    } => true,
+    State::Installed(installed) => installed != version,
+    State::Checking
+    | State::Installing(_)
+    | State::Unsupported(_)
+    | State::Failed {
+      retry: Retry::Install(_),
+      ..
+    } => false,
   }
 }
 
 impl Settings {
-  /// Shows an update the workspace found on its own, unless the section is busy with another.
+  /// Shows the update the workspace knows of, unless the section is busy with one.
   pub(super) fn note_core_update(&mut self, cx: &App) {
-    if !matches!(self.updates.state, State::Idle) {
-      return;
-    }
     let found = self
       .workspace
       .read(cx)
       .ok()
       .and_then(|workspace| workspace.core_update().cloned());
-    if let Some(plan) = found {
+    if let Some(plan) = found
+      && gives_way(&self.updates.state, &plan.version)
+    {
       self.updates.state = State::Available(plan);
     }
   }
@@ -219,6 +187,7 @@ impl Settings {
     let current = self.core_version(cx).unwrap_or_default();
     self.updates.state = State::Checking;
     self.updates.log.clear();
+    let started = Instant::now();
     self.updates._task = Some(cx.spawn(async move |this, cx| {
       let listed = cx
         .background_executor()
@@ -226,14 +195,19 @@ impl Settings {
         .await;
       let _ = this.update(cx, |settings, cx| {
         settings.updates.state = judge(listed, &current);
-        // The rest of the app shows a found update too.
-        if let State::Available(plan) = &settings.updates.state {
-          let plan = plan.clone();
+        let latest = match &settings.updates.state {
+          State::Available(plan) => Some(Some(plan.clone())),
+          State::UpToDate | State::Unsupported(_) => Some(None),
+          _ => None,
+        };
+        // The rest of the app shows it too.
+        if let Some(latest) = latest {
           settings.edit_workspace(cx, |workspace, cx| {
-            workspace.latest_core = Some(plan);
-            cx.notify();
+            workspace.looked_at_core(latest, started, cx);
           });
         }
+        // What the app knows still stands after a failed look, or one that a later look overtook.
+        settings.note_core_update(cx);
         cx.notify();
       });
     }));
@@ -334,36 +308,13 @@ impl Settings {
   /// The section's rows, flat, so the scrolling body can bring the focused one into view.
   pub(super) fn render_updates(
     &self,
+    workspace: &Workspace,
     colors: Colors,
     window: &Window,
     cx: &Context<Self>,
   ) -> Vec<Row> {
     let handles = &self.handles;
     let updates = &self.updates;
-    let visr = Row::new(
-      setting_row(
-        "Visr",
-        div()
-          .flex()
-          .items_center()
-          .gap_3()
-          .child(div().text_color(colors.text_muted).child(VERSION))
-          .child(
-            Link::new(
-              "updates-releases",
-              "View releases",
-              format!("{REPOSITORY_URL}/releases"),
-            )
-            .track_focus(&handles.releases),
-          ),
-      ),
-      handles.releases.is_focused(window),
-    );
-    let visr_note = Row::plain(setting_note(
-      "Visr doesn't update itself yet. Download new versions from GitHub.",
-      colors,
-    ))
-    .under_previous();
     let label = match &updates.state {
       State::Checking => "Checking…",
       State::Available(_) => "Update",
@@ -430,11 +381,31 @@ impl Settings {
       )
       .under_previous()
     });
-    [visr, visr_note, core, status]
-      .into_iter()
+    std::iter::once(self.render_update_checks(workspace, window, cx))
+      .chain(self.render_visr_update(workspace, colors, window, cx))
+      .chain([core, status])
       .chain(source)
       .chain(log)
       .chain(copy)
       .collect()
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn a_known_update_replaces_only_what_it_makes_old() {
+    let failed_check = State::Failed {
+      message: String::new(),
+      retry: Retry::Check,
+    };
+    for state in [State::Idle, State::UpToDate, failed_check] {
+      assert!(gives_way(&state, "0.2.0"));
+    }
+    assert!(!gives_way(&State::Checking, "0.2.0"));
+    assert!(!gives_way(&State::Installed("0.2.0".into()), "0.2.0"));
+    assert!(gives_way(&State::Installed("0.2.0".into()), "0.3.0"));
   }
 }
