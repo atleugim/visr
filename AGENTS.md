@@ -494,24 +494,24 @@ release notes, which GitHub generates (see Releases), and these rules still appl
 
 ## Releases
 
-1. Open a PR into `dev` with the commit `chore(release): bump visr to X.Y.Z`. Bump
-   `[workspace.package].version` in the root `Cargo.toml` and refresh the lockfile with
-   `cargo update --workspace --offline`. Only the `version` lines of the workspace crates in
-   `Cargo.lock` may change.
-   In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`, open a new empty
-   `## [Unreleased]` above it, and update the links.
-   While on 0.x, a `feat` since the last release bumps the minor version, and fixes alone bump the
-   patch.
-2. Once it is merged, a maintainer tags its commit on `dev` and pushes the tag:
-   `git tag -a vX.Y.Z -m "visr X.Y.Z" <commit> && git push origin vX.Y.Z`. The tag push runs the release
-   workflow, which builds the universal macOS dmg and the Windows x64 and arm64 executables and
-   publishes the GitHub release. Its notes are GitHub's generated list of the PRs merged since the
-   previous tag, with their titles, authors and numbers. It can be dry-run from the Actions tab,
-   which creates no release.
-3. The Homebrew cask, in `atleugim/homebrew-tap`, picks up the release within six hours. Check that
-   it did: GitHub turns off scheduled workflows after 60 days without commits, and then "update visr"
-   has to be enabled and run from that repository's Actions tab. A change to the dmg's name or to the
-   bundle identifier has to be made there too.
+Only the maintainer cuts releases, and only the maintainer's request starts one. **NEVER** bump the
+version, date a changelog section or tag as part of another change.
+
+When the maintainer asks for the release PR, it goes into `dev` from `chore/release-X.Y.Z` with one
+commit, `chore(release): bump visr to X.Y.Z`:
+
+- Bump `[workspace.package].version` in the root `Cargo.toml` and refresh the lockfile with
+  `cargo update --workspace --offline`. Only the `version` lines of the workspace crates in
+  `Cargo.lock` may change.
+- In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`, open a new empty
+  `## [Unreleased]` above it, and update the links.
+- While on 0.x, a `feat` since the last release bumps the minor version, and fixes alone bump the
+  patch, unless the maintainer names another version.
+
+The maintainer's tag on the merged commit builds and publishes the release, and then updates the
+Homebrew cask in `atleugim/homebrew-tap`. The release notes are GitHub's generated list of the PRs
+merged since the previous tag. The cask depends on the dmg's name and on the bundle identifier, so a
+PR that changes either one says so in its description.
 
 Signing: the macOS app is ad-hoc signed (`codesign --sign -`) and not notarized, and the Windows
 executables are unsigned. The README tells people how to open a build the first time on each
