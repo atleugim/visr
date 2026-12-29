@@ -52,35 +52,29 @@ impl Workspace {
     }
     self._update_watch = Some(cx.spawn(async move |this, cx| {
       loop {
-        let now = SystemTime::now();
-        let Ok((core_due, visr_due)) = this.read_with(cx, |workspace, _| {
-          (
-            is_due(workspace.core_looked, now),
-            is_due(workspace.visr_looked, now),
-          )
-        }) else {
+        // Two tasks, so turning the looks off during the first stops the second.
+        let Ok(looked) = this.read_with(cx, |workspace, _| workspace.core_looked) else {
           return;
         };
-        if core_due || visr_due {
-          let (core, visr) = cx
+        if is_due(looked, SystemTime::now()) {
+          let found = cx
             .background_executor()
-            .spawn(async move {
-              (
-                core_due.then(latest_core),
-                visr_due.then(release::latest_version),
-              )
-            })
+            .spawn(async { latest_core() })
             .await;
-          let updated = this.update(cx, |workspace, cx| {
-            if let Some(Ok(plan)) = core {
-              workspace.looked_at_core(plan, cx);
-            }
-            if let Some(Ok(version)) = visr {
-              workspace.looked_at_visr(version, cx);
-            }
-          });
-          if updated.is_err() {
-            return;
+          if let Ok(plan) = found {
+            let _ = this.update(cx, |workspace, cx| workspace.looked_at_core(plan, cx));
+          }
+        }
+        let Ok(looked) = this.read_with(cx, |workspace, _| workspace.visr_looked) else {
+          return;
+        };
+        if is_due(looked, SystemTime::now()) {
+          let found = cx
+            .background_executor()
+            .spawn(async { release::latest_version() })
+            .await;
+          if let Ok(version) = found {
+            let _ = this.update(cx, |workspace, cx| workspace.looked_at_visr(version, cx));
           }
         }
         cx.background_executor().timer(CHECK_DUE).await;

@@ -24,7 +24,8 @@ enum State {
   UpToDate,
   Failed {
     message: String,
-    at: SystemTime,
+    /// When the last look that worked was, as of this failure.
+    looked: Option<SystemTime>,
   },
 }
 
@@ -36,11 +37,11 @@ pub(super) struct VisrUpdate {
 }
 
 impl VisrUpdate {
-  /// Why the last look failed, until one made later works, `looked` being when the last that worked
+  /// Why the last look failed, until a later one works. `last_looked` is when the last that worked
   /// was.
-  fn failure(&self, looked: Option<SystemTime>) -> Option<&str> {
+  fn failure(&self, last_looked: Option<SystemTime>) -> Option<&str> {
     match &self.state {
-      State::Failed { message, at } if looked.is_none_or(|looked| looked < *at) => Some(message),
+      State::Failed { message, looked } if *looked == last_looked => Some(message),
       _ => None,
     }
   }
@@ -65,7 +66,11 @@ impl Settings {
           }
           Err(message) => State::Failed {
             message,
-            at: SystemTime::now(),
+            looked: settings
+              .workspace
+              .read(cx)
+              .ok()
+              .and_then(|workspace| workspace.visr_looked),
           },
         };
         cx.notify();
@@ -179,17 +184,16 @@ mod tests {
 
   #[test]
   fn a_failure_shows_until_a_later_look_works() {
-    let at = SystemTime::UNIX_EPOCH + Duration::from_secs(60);
+    let looked = Some(SystemTime::UNIX_EPOCH + Duration::from_secs(60));
     let update = VisrUpdate {
       state: State::Failed {
         message: "No network.".into(),
-        at,
+        looked,
       },
       _task: None,
     };
-    let minute = Duration::from_secs(60);
-    assert_eq!(update.failure(None), Some("No network."));
-    assert_eq!(update.failure(Some(at - minute)), Some("No network."));
-    assert_eq!(update.failure(Some(at + minute)), None);
+    assert_eq!(update.failure(looked), Some("No network."));
+    // The clock was set back before the look that worked.
+    assert_eq!(update.failure(Some(SystemTime::UNIX_EPOCH)), None);
   }
 }
