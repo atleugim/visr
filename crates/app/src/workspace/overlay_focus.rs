@@ -1,5 +1,5 @@
-//! The keyboard in what opens over the panes, the menus and the notices' cards: how it moves there
-//! and how it goes back to the terminal.
+//! The keyboard in what is not a terminal, the menus, the notices' cards and the side panel: who
+//! has it, how it moves in the first two, and how it goes back to the terminal.
 
 use super::*;
 
@@ -20,13 +20,16 @@ impl Workspace {
       .any(|shown| shown.target() > 0.0)
   }
 
-  /// Whether a menu or a notice's card has the keyboard, so nothing under it may take it.
+  /// Whether a menu, a notice's card or the side panel has the keyboard, so nothing may take it
+  /// unless the person asks.
   pub(super) fn overlay_focused(&self, window: &Window, cx: &App) -> bool {
-    self.menu_focus.contains_focused(window, cx) || self.notices_focused(window)
+    self.menu_focus.contains_focused(window, cx)
+      || self.notices_focused(window)
+      || self.panel_focused(window)
   }
 
-  /// Makes a change the person didn't ask for, and leaves the keyboard in the menu or the card that
-  /// has it.
+  /// Makes a change the person didn't ask for, and leaves the keyboard in the menu, the card or the
+  /// panel that has it.
   pub(super) fn keep_overlay_focus(
     &mut self,
     window: &mut Window,
@@ -42,9 +45,9 @@ impl Workspace {
     }
   }
 
-  /// Gives the keyboard back when the menu or the card that had it went away, or when newer cards
-  /// took the card's place. Runs before the frame that no longer draws it, as GPUI only knows what
-  /// the last frame held.
+  /// Gives the keyboard back when the menu, the panel or the card that had it went away, or when
+  /// newer cards took the card's place. Runs before the frame that no longer draws it, as GPUI only
+  /// knows what the last frame held.
   pub(super) fn settle_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
     let left_card = std::mem::take(&mut self.left_cards)
       .iter()
@@ -55,7 +58,8 @@ impl Workspace {
     }
     let left_menu =
       !self.menu_open() && !self.tab_menu_wanted && self.menu_focus.contains_focused(window, cx);
-    if left_card || left_menu {
+    let left_panel = self.panel.is_none() && self.panel_focused(window);
+    if left_card || left_menu || left_panel {
       self.focus_content(window, cx);
     }
   }

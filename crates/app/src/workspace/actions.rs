@@ -152,7 +152,19 @@ impl Workspace {
     self.panes.get(focused).map(|pane| pane.view.clone())
   }
 
+  /// Does what a shortcut or a button asks for. With the keyboard in the side panel, it stays there
+  /// unless `action` is about being somewhere else.
   pub(super) fn run_action(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
+    if keeps_panel_focus(action) && self.panel_focused(window) {
+      self.keep_overlay_focus(window, cx, |workspace, window, cx| {
+        workspace.act(action, window, cx);
+      });
+    } else {
+      self.act(action, window, cx);
+    }
+  }
+
+  fn act(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
     // The panes are hidden behind the graph or a document: nothing may act on one the person
     // can't see.
     if self.cover_open() {
@@ -221,6 +233,10 @@ impl Workspace {
       }
       Action::ToggleInstructions => {
         self.toggle_instructions(window, cx);
+        return;
+      }
+      Action::FocusPanel => {
+        self.toggle_panel_focus(window, cx);
         return;
       }
       Action::OpenMoreMenu => {
@@ -469,4 +485,22 @@ impl Workspace {
       cx.notify();
     }
   }
+}
+
+/// Whether `action` leaves the keyboard in the side panel when it is there: it changes how things
+/// look or where they are, and doesn't go to a terminal, a name to type or anything it opens.
+fn keeps_panel_focus(action: Action) -> bool {
+  matches!(
+    action,
+    Action::ToggleSidebar
+      | Action::ToggleFolder
+      | Action::RemoveFromFolder
+      | Action::MoveTabUp
+      | Action::MoveTabDown
+      | Action::ZoomPane
+      | Action::IncreaseFontSize
+      | Action::DecreaseFontSize
+      | Action::ResetFontSize
+      | Action::ReloadTheme
+  )
 }

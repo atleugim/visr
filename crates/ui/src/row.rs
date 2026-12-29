@@ -3,7 +3,7 @@
 use gpui::{Div, ElementId, FocusHandle, FontWeight, Stateful, Window, div, prelude::*, px};
 
 use crate::colors::Colors;
-use crate::states::{control_ring, focus_visible};
+use crate::states::{INNER_RING, control_ring, focus_visible};
 use crate::tokens::{
   COMPACT_ROW_HEIGHT, CONTROL_HEIGHT, RADIUS_LG, RADIUS_MD, ROW_HEIGHT, TEXT_BASE, TEXT_SM,
 };
@@ -17,11 +17,20 @@ pub enum RowSize {
   Compact,
 }
 
+impl RowSize {
+  fn radius(self) -> f32 {
+    match self {
+      RowSize::Regular => RADIUS_LG,
+      RowSize::Compact => RADIUS_MD,
+    }
+  }
+}
+
 /// The shape of a row, for one that can't be clicked. The caller adds its content.
 pub fn row_frame(size: RowSize) -> Div {
-  let (height, radius) = match size {
-    RowSize::Regular => (ROW_HEIGHT, RADIUS_LG),
-    RowSize::Compact => (COMPACT_ROW_HEIGHT, RADIUS_MD),
+  let height = match size {
+    RowSize::Regular => ROW_HEIGHT,
+    RowSize::Compact => COMPACT_ROW_HEIGHT,
   };
   div()
     .h(px(height))
@@ -29,7 +38,7 @@ pub fn row_frame(size: RowSize) -> Div {
     .flex()
     .items_center()
     .gap_2()
-    .rounded(px(radius))
+    .rounded(px(size.radius()))
     .text_size(px(TEXT_SM))
     .when(size == RowSize::Regular, |row| {
       row.font_weight(FontWeight::MEDIUM)
@@ -65,12 +74,17 @@ pub fn focusable_row(
 ) -> Stateful<Div> {
   list_row(id, RowSize::Regular, selected, colors)
     .track_focus(handle)
-    .children(control_ring(
+    .children(row_ring(
       focus_visible(handle, window),
-      RADIUS_LG,
-      -2.0,
+      RowSize::Regular,
       colors,
     ))
+}
+
+/// The ring of the row the keyboard is on. A list that draws only the rows in sight can't give each
+/// one a focus handle: it holds the keyboard itself, and adds this to its picked row.
+pub fn row_ring(focused: bool, size: RowSize, colors: Colors) -> Option<Div> {
+  control_ring(focused, size.radius(), INNER_RING, colors)
 }
 
 /// The copy of a row that follows the pointer while it is dragged.

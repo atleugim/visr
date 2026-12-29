@@ -11,6 +11,8 @@ use crate::tree;
 use ui::badge::badge;
 use ui::button::{IconButtonStyle, icon_button_with_style};
 use ui::icons::panel_icon;
+use ui::states::{INNER_RING, control_ring};
+use ui::tokens::RADIUS_MD;
 
 use super::more_menu::terminal_dir;
 use super::*;
@@ -42,7 +44,7 @@ pub(super) enum Panel {
 
 impl Panel {
   /// Where its tab is, left to right: switching slides toward the new one's side.
-  fn order(self) -> u8 {
+  pub(super) fn order(self) -> usize {
     match self {
       Panel::Files => 0,
       Panel::Changes => 1,
@@ -86,6 +88,8 @@ impl Workspace {
         .panel_motion
         .retarget(target, Instant::now(), motion::duration());
     }
+    // The keyboard may already be on the list, which now shows another view.
+    self.panel_keys.show();
     self.refresh_panel(cx);
     cx.notify();
   }
@@ -169,11 +173,12 @@ impl Workspace {
 
   /// Shows what a look found, telling the window only when it differs from what is shown.
   fn apply_look(&mut self, seen: Seen, asked: &HashSet<PathBuf>, cx: &mut Context<Self>) {
+    let no_folder = matches!(seen, Seen::NoFolder);
     match seen {
       Seen::Git(view) => {
         let view = Some(view);
         if self.git != view {
-          self.git = view;
+          self.replace_git(view);
           cx.notify();
         }
       }
@@ -193,18 +198,19 @@ impl Workspace {
           listings,
         );
         if self.files != view {
-          self.files = view;
+          self.replace_files(view);
           cx.notify();
         }
       }
       Seen::NoFolder => {
-        if self.git.is_some() || self.files.root.is_some() {
-          self.git = None;
-          self.files = TreeState::default();
+        if !self.no_folder || self.git.is_some() || self.files.root.is_some() {
+          self.replace_git(None);
+          self.replace_files(TreeState::default());
           cx.notify();
         }
       }
     }
+    self.no_folder = no_folder;
   }
 
   /// Looks for the code editors again, off the UI thread: one may have been installed or removed
@@ -254,6 +260,15 @@ impl Workspace {
       .when(interactive, |button| button.tooltip(tooltip(hint)))
   }
 
+  /// Whether the open view waits for the first look at the active terminal's folder.
+  fn panel_loading(&self) -> bool {
+    let seen = match self.shown_panel {
+      Panel::Files => self.files.root.is_some(),
+      Panel::Changes => self.git.is_some(),
+    };
+    !seen && !self.no_folder && self.layout.focused().is_some()
+  }
+
   fn render_view(&self, panel: Panel, cx: &mut Context<Self>) -> PanelView {
     match panel {
       Panel::Changes => self.render_changes(cx),
@@ -265,6 +280,7 @@ impl Workspace {
     &self,
     panel: Panel,
     count: Option<usize>,
+    window: &Window,
     cx: &mut Context<Self>,
   ) -> impl IntoElement + use<> {
     let colors = self.colors(cx);
@@ -272,10 +288,20 @@ impl Workspace {
       Panel::Files => ("panel-files", "Files"),
       Panel::Changes => ("panel-changes", "Changes"),
     };
+    let handle = self.panel_keys.tab(panel);
     ghost_button(id, self.shown_panel == panel, colors)
       .px_2()
       .child(label)
       .children(count.map(|count| badge(count.to_string(), BadgeTone::Neutral, colors)))
+      .children(control_ring(
+        handle.is_focused(window),
+        RADIUS_MD,
+        INNER_RING,
+        colors,
+      ))
+      .track_focus(handle)
+      // Only Tab brings the keyboard here: a click leaves it where it was.
+      .on_any_mouse_down(|_, window, _| window.prevent_default())
       .on_click(cx.listener(move |workspace, _, _, cx| {
         if workspace.panel != Some(panel) {
           workspace.toggle_panel(panel, cx);
@@ -283,11 +309,17 @@ impl Workspace {
       }))
   }
 
-  pub(super) fn render_panel(&self, now: Instant, cx: &mut Context<Self>) -> AnyElement {
+  pub(super) fn render_panel(
+    &self,
+    now: Instant,
+    window: &Window,
+    cx: &mut Context<Self>,
+  ) -> AnyElement {
     let colors = self.colors(cx);
     let shown = self.render_view(self.shown_panel, cx);
     let count = |panel| shown.count.filter(|_| panel == self.shown_panel);
-    let tabs = [Panel::Files, Panel::Changes].map(|panel| self.panel_tab(panel, count(panel), cx));
+    let tabs =
+      [Panel::Files, Panel::Changes].map(|panel| self.panel_tab(panel, count(panel), window, cx));
     // In line with the header of the pane beside it.
     let tabs = div()
       .h(px(PANE_HEADER_HEIGHT))
@@ -339,7 +371,13 @@ impl Workspace {
       }
       _ => shown.body,
     };
+    // With no row to mark, the ring goes around the message that says why.
+    let list = self.panel_keys.list();
+    let no_rows = list.is_focused(window)
+      && self.panel_keys.marked(self.shown_panel, window).is_none()
+      && !self.panel_loading();
     div()
+      .on_key_down(cx.listener(Self::on_panel_key))
       .size_full()
       .flex()
       .flex_col()
@@ -349,7 +387,19 @@ impl Workspace {
       .pr(px(WINDOW_GAP))
       .text_size(px(TEXT_SM))
       .child(header)
-      .child(div().flex_1().min_h_0().flex().flex_col().child(body))
+      .child(
+        div()
+          .relative()
+          .flex_1()
+          .min_h_0()
+          .flex()
+          .flex_col()
+          .track_focus(list)
+          // As on the tabs, a click leaves the keyboard where it was.
+          .on_any_mouse_down(|_, window, _| window.prevent_default())
+          .child(body)
+          .children(control_ring(no_rows, RADIUS_MD, INNER_RING, colors)),
+      )
       .into_any_element()
   }
 }

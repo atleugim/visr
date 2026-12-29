@@ -186,6 +186,7 @@ These are the ones to start with. The Keyboard section of Settings lists them al
 | Show or hide the files          | `Cmd+Shift+E`           | `Ctrl+Shift+L`             |
 | Show or hide the changes        | `Cmd+Shift+G`           | `Ctrl+Shift+S`             |
 | Read the project's instructions | `Cmd+Shift+A`           | `Ctrl+Shift+A`             |
+| Go to the side panel, or back   | `Cmd+Shift+P`           | `Ctrl+Shift+P`             |
 | Open the More menu              | `Cmd+Shift+M`           | `Ctrl+Shift+M`             |
 | Open the tab's menu             | `Cmd+Shift+K`           | `Ctrl+Shift+K`             |
 | Show or hide the sidebar        | `Cmd+B`                 | `Ctrl+Shift+B`             |

@@ -2,11 +2,13 @@
 
 use ui::badge::badge;
 use ui::file_icons;
+use ui::row::row_ring;
 
 use crate::git::{self, Change, Status};
 
 use super::file_drop::draggable;
 use super::panel::{PanelView, panel_note};
+use super::panel_keys::RowKey;
 use super::*;
 
 /// A line of the list: a group's header, or one of the snapshot's changes by its index.
@@ -28,6 +30,33 @@ impl GitView {
   /// The repository's top folder, once git has said.
   pub(super) fn root(&self) -> Option<String> {
     self.result.as_ref().ok()?.root.clone()
+  }
+
+  pub(super) fn row_count(&self) -> usize {
+    self.rows.len()
+  }
+
+  /// The change the row at `index` shows, or `None` when it is a heading or there is no such row.
+  pub(super) fn change_at(&self, index: usize) -> Option<&Change> {
+    let ChangeRow::Item(change) = self.rows.get(index)? else {
+      return None;
+    };
+    self.result.as_ref().ok()?.changes.get(*change)
+  }
+
+  /// What tells each row from the others: a path, and whether it is staged. `None` for a heading.
+  pub(super) fn keys(&self) -> Vec<Option<(&str, bool)>> {
+    let changes = (0..self.rows.len()).map(|index| self.change_at(index));
+    changes
+      .map(|change| change.map(|change| (change.path.as_str(), change.staged)))
+      .collect()
+  }
+
+  /// The file a click on `change` opens. A deleted one has none.
+  pub(super) fn file_of(&self, change: &Change) -> Option<PathBuf> {
+    let root = self.result.as_ref().ok()?.root.as_deref()?;
+    let path = std::path::Path::new(root).join(&change.path);
+    (change.status != Status::Deleted).then_some(path)
   }
 
   pub(super) fn new(dir: String, result: Result<git::Snapshot, git::Error>) -> Self {
@@ -97,9 +126,15 @@ fn section_header(title: &str, count: usize, colors: Colors) -> AnyElement {
 }
 
 impl Workspace {
-  /// A change as a row: it opens its file in the editor the More menu offers, unless the
+  /// A change as a row: it opens `target`, its file, in the editor the More menu offers, unless the
   /// file is gone.
-  fn change_row(&self, change: &Change, root: Option<&str>, cx: &mut Context<Self>) -> AnyElement {
+  fn change_row(
+    &self,
+    change: &Change,
+    target: Option<PathBuf>,
+    marked: bool,
+    cx: &mut Context<Self>,
+  ) -> AnyElement {
     let colors = self.colors(cx);
     let (letter, color) = status_mark(change.status, colors);
     let (name, folder) = split_path(&change.path);
@@ -109,16 +144,21 @@ impl Workspace {
     } else {
       file_icons::file(name)
     };
-    let target = root.map(|root| std::path::Path::new(root).join(&change.path));
-    let opens = change.status != Status::Deleted && !self.editors.is_empty();
     let id = SharedString::from(format!("change-{}-{}", change.staged, change.path));
-    let row = match target.clone().filter(|_| opens) {
-      Some(target) => list_row(id, RowSize::Compact, false, colors).on_click(cx.listener(
-        move |workspace, _, _, _| {
-          workspace.open_in_editor(&target);
-        },
-      )),
-      None => row_frame(RowSize::Compact).id(id),
+    let row = match target.clone().filter(|_| !self.editors.is_empty()) {
+      Some(target) => {
+        let key = RowKey::Change {
+          path: change.path.clone(),
+          staged: change.staged,
+        };
+        list_row(id, RowSize::Compact, false, colors).on_click(cx.listener(
+          move |workspace, _, _, _| {
+            workspace.pick_row(Panel::Changes, &key);
+            workspace.open_in_editor(&target);
+          },
+        ))
+      }
+      None => row_frame(RowSize::Compact).id(id).relative(),
     };
     let row = match target.filter(|_| change.on_disk) {
       Some(target) => draggable(row, &target),
@@ -150,6 +190,7 @@ impl Workspace {
           .text_color(color)
           .child(letter),
       )
+      .children(row_ring(marked, RowSize::Compact, colors))
       .into_any_element()
   }
 
@@ -178,28 +219,26 @@ impl Workspace {
         gpui::uniform_list(
           "changes-list",
           git.map_or(0, |view| view.rows.len()),
-          cx.processor(move |workspace, range: std::ops::Range<usize>, _, cx| {
-            let Some(GitView {
-              result: Ok(snapshot),
-              rows,
-              ..
-            }) = &workspace.git
-            else {
-              return Vec::new();
-            };
-            let end = range.end.min(rows.len());
-            let mut lines = Vec::new();
-            for row in &rows[range.start.min(end)..end] {
-              lines.push(match *row {
-                ChangeRow::Header(title, count) => section_header(title, count, colors),
-                ChangeRow::Item(index) => {
-                  workspace.change_row(&snapshot.changes[index], snapshot.root.as_deref(), cx)
+          cx.processor(
+            move |workspace, range: std::ops::Range<usize>, window, cx| {
+              let Some(view) = &workspace.git else {
+                return Vec::new();
+              };
+              let marked = workspace.panel_keys.marked(Panel::Changes, window);
+              let mut lines = Vec::new();
+              for index in range {
+                if let Some(ChangeRow::Header(title, count)) = view.rows.get(index) {
+                  lines.push(section_header(title, *count, colors));
+                } else if let Some(change) = view.change_at(index) {
+                  let target = view.file_of(change);
+                  lines.push(workspace.change_row(change, target, marked == Some(index), cx));
                 }
-              });
-            }
-            lines
-          }),
+              }
+              lines
+            },
+          ),
         )
+        .track_scroll(self.panel_keys.scroll(Panel::Changes))
         .pt_1()
         .flex_1()
         .w_full()

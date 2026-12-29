@@ -6,6 +6,8 @@ use crate::colors::Colors;
 
 /// The ring around a control the keyboard is on.
 const CONTROL_RING: f32 = 2.0;
+/// The offset of a ring drawn inside its control, for one with no room around it.
+pub const INNER_RING: f32 = -CONTROL_RING;
 /// The gap between a picked card and its ring.
 const PICKED_OFFSET: f32 = 2.0;
 /// The ring around a field being typed in.
