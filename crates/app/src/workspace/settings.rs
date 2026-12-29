@@ -342,7 +342,9 @@ fn open(section: Option<Section>, cx: &mut App) {
   let Some(workspace) = cx
     .windows()
     .into_iter()
-    .find_map(|window| window.downcast::<Workspace>())
+    // By what it shows now: a window that opened on the setup keeps the setup's type.
+    .map(|window| WindowHandle::<Workspace>::new(window.window_id()))
+    .find(|window| window.read(cx).is_ok())
   else {
     return;
   };

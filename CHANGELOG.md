@@ -22,6 +22,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Settings opens after installing herdr-core from Visr, without opening Visr again first
 - Shift+Enter adds a line in Claude Code, and in other programs that tell it apart from Enter,
   instead of sending the message
 - Shortcuts with Ctrl, Shift and a symbol, such as Ctrl+Shift+/, reach the programs that tell them
