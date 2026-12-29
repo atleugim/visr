@@ -1,0 +1,755 @@
+//! A Markdown file to read, drawn in place of the panes: one opened from the Files tab, or the
+//! instructions the project gives its agents.
+
+use std::fs::File;
+use std::io::Read;
+use std::path::Path;
+
+use gpui::{ListAlignment, ListOffset, ListState};
+use ui::button::{IconButtonStyle, icon_button_with_style};
+use ui::document::{self, Block, DocumentStyle, document_block};
+use ui::file_icons;
+
+use super::file_watch::FileWatch;
+use super::panes::header_left;
+use super::*;
+use crate::instructions::{self, InstructionFile};
+use crate::markdown;
+
+/// The most that is read of a file: far more than anyone reads in one go.
+const MAX_BYTES: u64 = 1024 * 1024;
+/// How far past what is in sight the list measures its parts. It can only scroll over those, so
+/// this is more than a page of any window.
+const OVERDRAW: Pixels = px(3000.0);
+/// How long after a change the file is read, so that a program still writing it is done.
+const WRITE_QUIET: Duration = Duration::from_millis(100);
+/// How far an arrow key moves the text.
+const LINE_STEP: f32 = 48.0;
+/// How much of what is in sight Page Down moves past: a little stays, to keep one's place.
+const PAGE_STEP: f32 = 0.9;
+
+/// What a file says.
+#[derive(PartialEq)]
+enum Content {
+  Loading,
+  Text {
+    blocks: Vec<Block>,
+    /// There is more than what was read.
+    cut: bool,
+  },
+  Unreadable,
+}
+
+/// The document drawn in place of the panes of a tab, and its fade. It stays with its tab: going to
+/// another one and back finds it open, at the same place.
+pub(super) struct DocumentView {
+  /// The terminal it was opened from, whose tab it covers. `None` when no terminal was open.
+  owner: Option<String>,
+  /// The file shown. `None` when the project has no instructions.
+  path: Option<PathBuf>,
+  /// The instructions of the project, to go from one to another. Empty for any other file.
+  choices: Vec<InstructionFile>,
+  content: Content,
+  /// The parts are as tall as their text, so each has its own height.
+  list: ListState,
+  /// The heading to go to once the file is read.
+  anchor: Option<String>,
+  /// The link that has the keyboard: the part it is in, and its place among the links there.
+  link: Option<(usize, usize)>,
+  /// Still drawn while it fades out after closing.
+  pub(super) open: bool,
+  /// 0 shows the panes, 1 the document.
+  pub(super) fade: Tween,
+  _load: Option<Task<()>>,
+  /// Reads the file again each time it changes.
+  _watch: Option<Task<()>>,
+}
+
+impl DocumentView {
+  /// Shows what was read. The same file read again keeps its place.
+  fn show(&mut self, content: Content) -> bool {
+    if content == self.content {
+      return false;
+    }
+    let top = self.list.logical_scroll_top();
+    let again = matches!(self.content, Content::Text { .. });
+    let count = match &content {
+      Content::Text { blocks, cut } => blocks.len() + usize::from(*cut),
+      Content::Loading | Content::Unreadable => 0,
+    };
+    self.content = content;
+    self.list.reset(count);
+    if again {
+      self.list.scroll_to(top);
+    }
+    if let Some(anchor) = self.anchor.take() {
+      self.go_to_heading(&anchor);
+    }
+    true
+  }
+
+  fn blocks(&self) -> &[Block] {
+    match &self.content {
+      Content::Text { blocks, .. } => blocks,
+      Content::Loading | Content::Unreadable => &[],
+    }
+  }
+
+  fn go_to_heading(&self, anchor: &str) {
+    if let Some(item_ix) = markdown::heading_at(self.blocks(), anchor) {
+      self.list.scroll_to(ListOffset {
+        item_ix,
+        offset_in_item: px(0.0),
+      });
+    }
+  }
+
+  /// Moves the keyboard to the next link, or the one before, and brings it in sight. The first
+  /// time, to the closest one from what is in sight.
+  fn step_link(&mut self, back: bool) {
+    let links: Vec<(usize, usize)> = self
+      .blocks()
+      .iter()
+      .enumerate()
+      .flat_map(|(index, block)| (0..document::links(block).len()).map(move |link| (index, link)))
+      .collect();
+    if links.is_empty() {
+      return;
+    }
+    let current = self
+      .link
+      .and_then(|link| links.iter().position(|other| *other == link));
+    let top = self.list.logical_scroll_top().item_ix;
+    let next = match current {
+      Some(current) if back => current + links.len() - 1,
+      Some(current) => current + 1,
+      None => {
+        let below = links.partition_point(|(index, _)| *index < top);
+        if back { below + links.len() - 1 } else { below }
+      }
+    };
+    let link = links[next % links.len()];
+    self.link = Some(link);
+    if self.list.bounds_for_item(link.0).is_some() {
+      self.list.scroll_to_reveal_item(link.0);
+    } else {
+      self.list.scroll_to(ListOffset {
+        item_ix: link.0,
+        offset_in_item: px(0.0),
+      });
+    }
+  }
+
+  /// Where the link that has the keyboard goes.
+  fn focused_link(&self) -> Option<SharedString> {
+    let (index, link) = self.link?;
+    let links = document::links(self.blocks().get(index)?);
+    links.into_iter().nth(link)
+  }
+
+  /// Whether these are the project's instructions, or the word that there are none.
+  fn is_instructions(&self) -> bool {
+    self.path.is_none() || !self.choices.is_empty()
+  }
+}
+
+/// Reads and parses a file: work for the background executor.
+fn read(path: &Path) -> Content {
+  // Anything else, such as a pipe, could keep the read waiting forever.
+  if !path.is_file() {
+    return Content::Unreadable;
+  }
+  let mut bytes = Vec::new();
+  // One byte more than is shown tells whether there is more.
+  let result = File::open(path).and_then(|file| file.take(MAX_BYTES + 1).read_to_end(&mut bytes));
+  if result.is_err() {
+    return Content::Unreadable;
+  }
+  let cut = bytes.len() as u64 > MAX_BYTES;
+  bytes.truncate(MAX_BYTES as usize);
+  let folder = path.parent().unwrap_or(path);
+  Content::Text {
+    blocks: markdown::parse(&String::from_utf8_lossy(&bytes), folder),
+    cut,
+  }
+}
+
+/// Which document covers a tab with the terminals `shown`, given the owner of each one.
+fn covering<'a>(
+  mut owners: impl Iterator<Item = Option<&'a str>>,
+  shown: &[&str],
+) -> Option<usize> {
+  owners.position(|owner| owner.map_or(shown.is_empty(), |owner| shown.contains(&owner)))
+}
+
+/// Whether the terminal a document was opened from is still there. One that runs can be out of the
+/// layout for a while: another one of the sidebar takes its place, until the person goes back.
+fn has_owner(owner: Option<&str>, layout: &Layout, terminals: &Terminals) -> bool {
+  let Some(owner) = owner else {
+    return layout.active().is_none();
+  };
+  let terminal = terminals.get(owner);
+  terminal.is_some_and(|terminal| terminal.state == TerminalState::Live)
+    || layout.shown().contains(&owner)
+}
+
+/// Whether the open document stays when a shortcut does `action`: it goes to another tab, or
+/// changes none of the panes under it.
+pub(super) fn keeps_document(action: Action) -> bool {
+  matches!(
+    action,
+    Action::NewTab | Action::SelectTab(_) | Action::MoveTabUp | Action::MoveTabDown
+  )
+}
+
+impl Workspace {
+  fn document_index(&self) -> Option<usize> {
+    let shown = self
+      .layout
+      .active()
+      .map(|tab| tab.root.leaves())
+      .unwrap_or_default();
+    covering(
+      self.documents.iter().map(|view| view.owner.as_deref()),
+      &shown,
+    )
+  }
+
+  /// The document of the active tab, also while it fades out.
+  pub(super) fn document(&self) -> Option<&DocumentView> {
+    self.documents.get(self.document_index()?)
+  }
+
+  /// The document of the active tab, unless it is fading out.
+  fn open_view(&mut self) -> Option<&mut DocumentView> {
+    let index = self.document_index()?;
+    self.documents.get_mut(index).filter(|view| view.open)
+  }
+
+  /// Whether the active tab has a document open, not just still fading out.
+  pub(super) fn document_open(&self) -> bool {
+    self.document().is_some_and(|view| view.open)
+  }
+
+  /// Drops the documents that finished closing, and those whose terminal is gone.
+  pub(super) fn retire_documents(&mut self, now: Instant) {
+    let (layout, terminals) = (&self.layout, &self.terminals);
+    self.documents.retain(|view| {
+      (view.open || !view.fade.done(now)) && has_owner(view.owner.as_deref(), layout, terminals)
+    });
+  }
+
+  /// Whether the graph or a document hides the panes, and so has the keyboard.
+  pub(super) fn cover_open(&self) -> bool {
+    self.graph_open() || self.document_open()
+  }
+
+  /// Starts the fade out of all that hides the panes. The caller runs `changed`, which puts focus
+  /// back on the pane.
+  pub(super) fn close_cover(&mut self) {
+    self.close_graph();
+    self.close_document();
+  }
+
+  pub(super) fn close_document(&mut self) {
+    let Some(view) = self.open_view() else {
+      return;
+    };
+    view.open = false;
+    view._load = None;
+    view._watch = None;
+    view.fade = view.fade.retarget(0.0, Instant::now(), motion::duration());
+  }
+
+  /// Opens the closest instructions of the active terminal's project, or closes them.
+  pub(super) fn toggle_instructions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    // Under the graph, the person can't see that they are open.
+    let in_sight = !self.graph_open();
+    if in_sight && self.open_view().is_some_and(|view| view.is_instructions()) {
+      self.close_document();
+      self.changed(window, cx);
+      return;
+    }
+    let files = self
+      .working_dir()
+      .map(|dir| instructions::find(Path::new(&dir)))
+      .unwrap_or_default();
+    self.open_instructions(files, window, cx);
+  }
+
+  pub(super) fn open_instructions(
+    &mut self,
+    files: Vec<InstructionFile>,
+    window: &mut Window,
+    cx: &mut Context<Self>,
+  ) {
+    let first = files.first().map(|file| file.path.clone());
+    self.show_document(first, files, window, cx);
+  }
+
+  /// Opens a Markdown file to read.
+  pub(super) fn open_document(
+    &mut self,
+    path: PathBuf,
+    window: &mut Window,
+    cx: &mut Context<Self>,
+  ) {
+    self.show_document(Some(path), Vec::new(), window, cx);
+  }
+
+  fn show_document(
+    &mut self,
+    path: Option<PathBuf>,
+    choices: Vec<InstructionFile>,
+    window: &mut Window,
+    cx: &mut Context<Self>,
+  ) {
+    let now = Instant::now();
+    let index = self.document_index();
+    let shown = index.and_then(|index| self.documents.get(index));
+    let owner = match shown {
+      Some(view) => view.owner.clone(),
+      None => self.layout.focused().map(str::to_string),
+    };
+    let fade = match shown {
+      Some(view) if view.open => view.fade,
+      Some(view) => view.fade.retarget(1.0, now, motion::duration()),
+      None => Tween::new(0.0, 1.0, now, motion::duration()),
+    };
+    self.close_graph();
+    let watch = path
+      .as_deref()
+      .and_then(|path| Self::watch_document(owner.clone(), path, cx));
+    let view = DocumentView {
+      owner: owner.clone(),
+      path,
+      choices,
+      content: Content::Loading,
+      list: ListState::new(0, ListAlignment::Top, OVERDRAW),
+      anchor: None,
+      link: None,
+      open: true,
+      fade,
+      _load: None,
+      _watch: watch,
+    };
+    match index {
+      Some(index) => self.documents[index] = view,
+      None => self.documents.push(view),
+    }
+    self.refresh_document(owner.as_deref(), cx);
+    window.focus(&self.focus_handle, cx);
+    self.settle_notices(window, cx);
+    cx.notify();
+  }
+
+  /// `None` when the system can't watch the folder: the file is still read again when the window
+  /// becomes active.
+  fn watch_document(
+    owner: Option<String>,
+    path: &Path,
+    cx: &mut Context<Self>,
+  ) -> Option<Task<()>> {
+    // A `CLAUDE.md` that links to `AGENTS.md` changes where the real file is.
+    let watch = FileWatch::new(&path.canonicalize().ok()?)?;
+    Some(cx.spawn(async move |this, cx| {
+      loop {
+        watch.changed().await;
+        cx.background_executor().timer(WRITE_QUIET).await;
+        let updated = this.update(cx, |workspace, cx| {
+          workspace.refresh_document(owner.as_deref(), cx)
+        });
+        if updated.is_err() {
+          break;
+        }
+      }
+    }))
+  }
+
+  /// Reads the files of all the open documents again.
+  pub(super) fn refresh_documents(&mut self, cx: &mut Context<Self>) {
+    let owners: Vec<_> = self
+      .documents
+      .iter()
+      .map(|view| view.owner.clone())
+      .collect();
+    for owner in owners {
+      self.refresh_document(owner.as_deref(), cx);
+    }
+  }
+
+  fn document_of(&mut self, owner: Option<&str>) -> Option<&mut DocumentView> {
+    let mut documents = self.documents.iter_mut();
+    documents.find(|view| view.open && view.owner.as_deref() == owner)
+  }
+
+  /// Reads the file of `owner`'s document again, off the UI thread, and shows it if it changed.
+  fn refresh_document(&mut self, owner: Option<&str>, cx: &mut Context<Self>) {
+    let Some(view) = self.document_of(owner) else {
+      return;
+    };
+    let Some(path) = view.path.clone() else {
+      return;
+    };
+    let owner = view.owner.clone();
+    view._load = Some(cx.spawn(async move |this, cx| {
+      let content = cx
+        .background_executor()
+        .spawn(async move { read(&path) })
+        .await;
+      let _ = this.update(cx, |workspace, cx| {
+        if let Some(view) = workspace.document_of(owner.as_deref())
+          && view.show(content)
+        {
+          cx.notify();
+        }
+      });
+    }));
+  }
+
+  /// Goes to the instructions `step` places after the ones shown, if there are any there.
+  fn step_document(&mut self, step: isize, window: &mut Window, cx: &mut Context<Self>) {
+    let Some(view) = self.document() else {
+      return;
+    };
+    let next = view
+      .choices
+      .iter()
+      .position(|file| Some(&file.path) == view.path.as_ref())
+      .and_then(|shown| shown.checked_add_signed(step))
+      .and_then(|next| view.choices.get(next));
+    if let Some(next) = next {
+      let (path, choices) = (next.path.clone(), view.choices.clone());
+      self.show_document(Some(path), choices, window, cx);
+    }
+  }
+
+  /// The document's own keys: Esc closes it, the arrows, Space and the page keys move the text,
+  /// left and right change between the project's instructions, and Tab goes from link to link.
+  /// Says whether `key` was one.
+  pub(super) fn document_key(
+    &mut self,
+    key: &gpui::Keystroke,
+    window: &mut Window,
+    cx: &mut Context<Self>,
+  ) -> bool {
+    let Some(view) = self.open_view() else {
+      return false;
+    };
+    let page = view.list.viewport_bounds().size.height * PAGE_STEP;
+    match key.key.as_str() {
+      "escape" => {
+        self.close_document();
+        self.changed(window, cx);
+      }
+      "left" => self.step_document(-1, window, cx),
+      "right" => self.step_document(1, window, cx),
+      "tab" => view.step_link(key.modifiers.shift),
+      "enter" => {
+        if let Some(link) = view.focused_link() {
+          self.follow_link(&link, window, cx);
+        }
+      }
+      "down" => view.list.scroll_by(px(LINE_STEP)),
+      "up" => view.list.scroll_by(px(-LINE_STEP)),
+      "pagedown" | "space" => view.list.scroll_by(page),
+      "pageup" => view.list.scroll_by(-page),
+      "home" => view.list.scroll_to(ListOffset::default()),
+      "end" => view.list.scroll_to_end(),
+      _ => return false,
+    }
+    cx.notify();
+    true
+  }
+
+  /// Follows a link of the open document: a page in the browser, a heading of the same file, or
+  /// another file of the project. Any other kind of address does nothing, as the file can come
+  /// from anyone.
+  fn follow_link(&mut self, link: &str, window: &mut Window, cx: &mut Context<Self>) {
+    let lower = link.to_ascii_lowercase();
+    if ["https://", "http://", "mailto:"]
+      .iter()
+      .any(|scheme| lower.starts_with(scheme))
+    {
+      cx.open_url(link);
+      return;
+    }
+    let Some(view) = self.document() else {
+      return;
+    };
+    if let Some(anchor) = link.strip_prefix('#') {
+      view.go_to_heading(anchor);
+      cx.notify();
+      return;
+    }
+    let folder = view.path.as_deref().and_then(Path::parent);
+    let target = folder
+      .and_then(|folder| markdown::local_path(link, folder))
+      .filter(|path| path.exists());
+    match target {
+      Some(path) if markdown::is_markdown(&path) => {
+        self.open_document(path, window, cx);
+        if let Some(view) = self.open_view() {
+          view.anchor = link.split_once('#').map(|(_, anchor)| anchor.to_string());
+        }
+      }
+      Some(path) => self.open_in_editor(&path),
+      None => {}
+    }
+  }
+
+  /// The names in the header: the file's, or a tab for each of the project's instructions.
+  fn document_title(&self, view: &DocumentView, cx: &mut Context<Self>) -> AnyElement {
+    let colors = Colors::active(cx);
+    let name = |path: &Path| {
+      let name = path.file_name().unwrap_or_default();
+      SharedString::from(name.to_string_lossy().into_owned())
+    };
+    if view.choices.len() > 1 {
+      let tabs = view.choices.iter().enumerate().map(|(index, file)| {
+        let path = file.path.clone();
+        ghost_button(
+          ("document-choice", index),
+          view.path.as_ref() == Some(&file.path),
+          colors,
+        )
+        .px_2()
+        // With many of them the names give way, so every tab stays in reach.
+        .flex_shrink_1()
+        .min_w_0()
+        .child(div().min_w_0().truncate().child(name(&file.path)))
+        .child(caption(file.folder.clone(), colors).min_w_0().truncate())
+        .tooltip(tooltip(file.path.to_string_lossy().into_owned()))
+        .on_click(cx.listener(move |workspace, _, window, cx| {
+          let Some(view) = workspace.open_view() else {
+            return;
+          };
+          let choices = view.choices.clone();
+          workspace.show_document(Some(path.clone()), choices, window, cx);
+        }))
+      });
+      return div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .gap_1()
+        .overflow_hidden()
+        .children(tabs)
+        .into_any_element();
+    }
+    let title = view
+      .path
+      .as_deref()
+      .map_or_else(|| "Project instructions".into(), name);
+    div()
+      .id("document-title")
+      .flex_1()
+      .min_w_0()
+      .flex()
+      .items_center()
+      .gap_2()
+      .children(
+        view
+          .path
+          .is_some()
+          .then(|| file_icons::file_icon(file_icons::file(&title))),
+      )
+      .child(div().min_w_0().truncate().child(title))
+      .when_some(view.path.as_ref(), |title, path| {
+        title.tooltip(tooltip(path.to_string_lossy().into_owned()))
+      })
+      .into_any_element()
+  }
+
+  fn document_body(&self, view: &DocumentView, cx: &mut Context<Self>) -> AnyElement {
+    let colors = Colors::active(cx);
+    match &view.content {
+      _ if view.path.is_none() => empty_state(
+        "No instructions for agents in this project. Visr looks for AGENTS.md, CLAUDE.md, \
+         CLAUDE.local.md and .claude/CLAUDE.md.",
+        colors,
+      )
+      .px_6()
+      .text_center()
+      .into_any_element(),
+      // Nothing to say in the moment a file takes to be read.
+      Content::Loading => div().into_any_element(),
+      Content::Unreadable => empty_state("This file can't be read.", colors).into_any_element(),
+      Content::Text { blocks, .. } if blocks.is_empty() => {
+        empty_state("This file is empty.", colors).into_any_element()
+      }
+      Content::Text { .. } => {
+        let workspace = cx.weak_entity();
+        let style = DocumentStyle {
+          colors,
+          code_font: self.config.font.family.clone().into(),
+          on_link: Rc::new(move |link, window, cx| {
+            let _ = workspace.update(cx, |workspace, cx| {
+              workspace.follow_link(link, window, cx);
+            });
+          }),
+        };
+        gpui::list(
+          view.list.clone(),
+          cx.processor(move |workspace, index: usize, _, _| {
+            let Some(view) = workspace.document() else {
+              return div().into_any_element();
+            };
+            let focused = view.link.filter(|link| link.0 == index).map(|link| link.1);
+            match view.blocks().get(index) {
+              Some(block) => document_block(index, block, focused, &style),
+              None => note(
+                "This file is too long to show whole. Open it in your editor to read the rest.",
+                colors,
+              )
+              .p_6()
+              .text_center()
+              .into_any_element(),
+            }
+          }),
+        )
+        .flex_1()
+        .w_full()
+        .min_h_0()
+        .into_any_element()
+      }
+    }
+  }
+
+  pub(super) fn render_document(&self, now: Instant, cx: &mut Context<Self>) -> Option<AnyElement> {
+    let view = self.document()?;
+    let colors = Colors::active(cx);
+    let open = view.open;
+    let button_style = IconButtonStyle::Titlebar { interactive: open };
+    let editor = self.editor().zip(view.path.clone()).map(|(editor, path)| {
+      icon_button_with_style("document-editor", button_style, colors)
+        .child(icon(
+          editor.logo.clone(),
+          colors.text_muted,
+          IconSize::Small,
+        ))
+        .when(open, |button| {
+          button
+            .tooltip(tooltip(format!("Open with {}", editor.name)))
+            .on_click(cx.listener(move |workspace, _, _, _| workspace.open_in_editor(&path)))
+        })
+    });
+    let panel = self
+      .panel_toggle("document-panel", open, cx)
+      .when(open, |button| {
+        button.on_click(cx.listener(|workspace, _, _, cx| {
+          workspace.toggle_panel(workspace.shown_panel, cx);
+        }))
+      });
+    let close = icon_button_with_style("close-document", button_style, colors)
+      .child(icon(ICON_CLOSE, colors.text_muted, IconSize::Small))
+      .when(open, |button| {
+        button
+          .tooltip(tooltip("Close"))
+          .on_click(cx.listener(|workspace, _, window, cx| {
+            workspace.close_document();
+            workspace.changed(window, cx);
+          }))
+      });
+    // With the sidebar hidden, the header sits under the traffic lights and the sidebar toggle,
+    // as the top left pane's does.
+    let hidden = 1.0 - self.sidebar.value(now);
+    let header = pane_header(header_left(true, hidden))
+      .when(open, |header| {
+        header.on_mouse_down(MouseButton::Left, on_titlebar_mouse_down)
+      })
+      .child(self.document_title(view, cx))
+      .children(editor)
+      .child(panel)
+      .child(close);
+    let overlay = pane_frame(colors.border_focused)
+      .absolute()
+      .top_0()
+      .left_0()
+      .flex()
+      .flex_col()
+      .overflow_hidden()
+      .bg(colors.surface)
+      .text_color(colors.text)
+      .opacity(view.fade.value(now))
+      // Fading out, it lets clicks through to the panes coming back.
+      .when(open, |overlay| overlay.occlude())
+      .child(header)
+      .child(
+        div()
+          .flex_1()
+          .min_h_0()
+          .flex()
+          .flex_col()
+          .child(self.document_body(view, cx)),
+      );
+    Some(overlay.into_any_element())
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn a_document_covers_only_the_tab_of_its_terminal() {
+    let covering = |shown: &[&str]| covering([Some("a"), Some("b"), None].into_iter(), shown);
+    assert_eq!(covering(&["x", "b"]), Some(1));
+    assert_eq!(covering(&["x"]), None);
+    // The one opened with no terminal shows while there is none.
+    assert_eq!(covering(&[]), Some(2));
+  }
+
+  #[test]
+  fn a_document_lasts_as_long_as_its_terminal() {
+    let terminal = |address: &str, state| hc_proto::types::Terminal {
+      address: address.to_string(),
+      name: None,
+      argv: Vec::new(),
+      cwd: String::new(),
+      state,
+      labels: Default::default(),
+      cols: 80,
+      rows: 24,
+      title: String::new(),
+      status: None,
+      foreground: None,
+      template: None,
+      exit_code: None,
+      reason: None,
+      parent: None,
+    };
+    let core = |state| {
+      Terminals::from_snapshot(hc_proto::types::SubscribeResult {
+        seq: 0,
+        channel: None,
+        terminals: vec![terminal("a", state), terminal("b", TerminalState::Live)],
+      })
+    };
+    let mut layout = Layout::default();
+    layout.new_tab("a");
+    // The other one, clicked in the sidebar, takes the place of the one with the document.
+    layout.show("b");
+    assert!(!layout.shown().contains(&"a"));
+    assert!(has_owner(Some("a"), &layout, &core(TerminalState::Live)));
+    assert!(!has_owner(
+      Some("a"),
+      &layout,
+      &core(TerminalState::Finished)
+    ));
+    assert!(!has_owner(
+      Some("gone"),
+      &layout,
+      &core(TerminalState::Live)
+    ));
+    assert!(!has_owner(None, &layout, &core(TerminalState::Live)));
+  }
+
+  #[test]
+  fn going_to_another_tab_keeps_the_document() {
+    assert!(keeps_document(Action::SelectTab(2)));
+    assert!(keeps_document(Action::NewTab));
+    assert!(!keeps_document(Action::SplitRight));
+    assert!(!keeps_document(Action::FocusNext));
+  }
+}

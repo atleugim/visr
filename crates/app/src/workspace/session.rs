@@ -80,10 +80,10 @@ impl Workspace {
       .zoom
       .take_if(|zoom| !self.panes.contains_key(&zoom.address));
     self.retire_more_menu();
-    // A row or folder being renamed keeps the keyboard until it is done, and the graph keeps it
-    // while it hides the panes.
+    // A row or folder being renamed keeps the keyboard until it is done, and the graph or
+    // a document keeps it while it hides the panes.
     if self.renaming.is_none()
-      && !self.graph_open()
+      && !self.cover_open()
       && let Some(focused) = self.layout.focused()
       && let Some(pane) = self.panes.get(focused)
     {

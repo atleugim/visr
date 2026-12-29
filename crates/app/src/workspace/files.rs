@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use ui::file_icons;
 use ui::icons::{ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT};
 
+use crate::markdown;
 use crate::tree;
 
 use super::panel::{PanelView, panel_note};
@@ -67,15 +68,19 @@ impl Workspace {
       ICON_CHEVRON_RIGHT
     });
     let path = row.path.clone();
-    // A folder opens; a file opens in the editor, when there is one.
-    let acts = row.is_dir || !self.editors.is_empty();
+    // A folder opens, and so does a Markdown file, to read it here; any other file opens in the
+    // editor, when there is one.
+    let is_document = !row.is_dir && markdown::is_markdown(&row.path);
+    let acts = row.is_dir || is_document || !self.editors.is_empty();
     let is_dir = row.is_dir;
     let id = SharedString::from(row.path.to_string_lossy().into_owned());
     let line = if acts {
       list_row(id, RowSize::Compact, false, colors).on_click(cx.listener(
-        move |workspace, _, _, cx| {
+        move |workspace, _, window, cx| {
           if is_dir {
             workspace.toggle_dir(path.clone(), cx);
+          } else if is_document {
+            workspace.open_document(path.clone(), window, cx);
           } else {
             workspace.open_in_editor(&path);
           }
@@ -136,6 +141,7 @@ impl Workspace {
           rows
         }),
       )
+      .pt_1()
       .flex_1()
       .w_full()
       .min_h_0()

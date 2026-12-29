@@ -21,6 +21,7 @@ alacritty_terminal = "0.26"
 term = { path = "crates/term" }
 theme = { path = "crates/theme" }
 ui = { path = "crates/ui" }
+pulldown-cmark = { version = "0.13.6", default-features = false }
 toml = "1.2.1"
 toml_edit = "0.25.19"
 notify = "8.2.2"

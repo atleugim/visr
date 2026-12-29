@@ -7,6 +7,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Read Markdown files inside Visr: click one in the Files tab and it opens, with its headings, lists,
+  tables and images, in place of the terminals, which keep running
+- Read the instructions your project gives its agents (`AGENTS.md`, `CLAUDE.md`) with Project
+  instructions in the More menu, or with `Cmd+Shift+A` (`Ctrl+Shift+A` on Windows)
+
+### Changed
+
+- The first row of Files and Changes no longer touches the line under the tabs
+
 ## [0.5.0] - 2026-12-28
 
 ### Added

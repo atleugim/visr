@@ -289,9 +289,8 @@ impl Workspace {
     let count = |panel| shown.count.filter(|_| panel == self.shown_panel);
     let tabs = [Panel::Files, Panel::Changes].map(|panel| self.panel_tab(panel, count(panel), cx));
     // In line with the header of the pane beside it.
-    let header = div()
+    let tabs = div()
       .h(px(PANE_HEADER_HEIGHT))
-      .flex_none()
       .flex()
       .items_center()
       .justify_between()
@@ -299,11 +298,16 @@ impl Workspace {
       // With a tab's own padding, its label starts where the rows' content does.
       .pl_1()
       .pr(px(ROW_INSET))
+      .child(div().flex().flex_none().gap_1().children(tabs))
+      .children(shown.about);
+    let header = div()
+      .flex_none()
+      // The names of the tabs are as far from the line as the name in the first row.
+      .pb_0p5()
       // The list scrolls under it.
       .border_b_1()
       .border_color(colors.border)
-      .child(div().flex().flex_none().gap_1().children(tabs))
-      .children(shown.about);
+      .child(tabs);
     let body = match &self.panel_switch {
       // Both views side by side, moving together: the old one leaves toward the side the new
       // one's tab is on, and the new one comes from there.

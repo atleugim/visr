@@ -128,9 +128,9 @@ focused pane's title, the pane body, the startup screen) takes its colors from `
 | `text`                 | The main text of the chrome, the cursor of a text field, and the picked choice's mark.                          |
 | `text_muted`           | Labels, icons and shortcuts that stay quieter than the main text.                                               |
 | `text_secondary`       | Secondary text in the setup window.                                                                             |
-| `text_link`            | A link.                                                                                                         |
+| `text_link`            | A link, and the frame of an image that is one, when it has the keyboard.                                        |
 | `text_warning`         | A warning message.                                                                                              |
-| `selection`            | The selected text of a text field.                                                                              |
+| `selection`            | The selected text of a text field, and the link with the keyboard in a document.                                |
 | `button_primary`       | The background of a primary button, a switch that is on, the dot of a waiting update, and the ring around the control the keyboard is on, the field being typed in or the picked theme. |
 | `button_primary_text`  | The label of a primary button and the knob of a switch that is on. Set it whenever you set `button_primary`, so the label stays readable. |
 | `git_modified`         | A modified file in the changes panel.                                                                           |

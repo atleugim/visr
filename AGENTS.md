@@ -228,6 +228,7 @@ What there is, and when to use it:
 | News of a session, over the window         | `notice_card::notice_card`                       |
 | Text outside a control                     | `text::{title, heading, body, group_label, note, warning, caption}` |
 | A place with nothing in it                 | `text::empty_state`                              |
+| A formatted text to read, such as Markdown | `document::document_block`, one for each part    |
 | Where a size can be dragged                | `resize_line::resize_line`                       |
 | A row of a list                            | `row::list_row`; `row::row_frame` if it isn't clicked |
 | A setting with its control                 | `row::setting_row`                               |

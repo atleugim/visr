@@ -277,7 +277,7 @@ impl Workspace {
       .zoomed()
       .filter(|zoom| zoom.tween.target() > 0.0)
       .map(|zoom| zoom.address.as_str());
-    in_sight(&self.layout, zoomed, self.graph_open())
+    in_sight(&self.layout, zoomed, self.cover_open())
   }
 
   fn notice_text_of(&self, terminal: &Terminal, kind: NoticeKind) -> (String, String) {

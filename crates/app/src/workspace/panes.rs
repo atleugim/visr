@@ -407,12 +407,12 @@ impl Workspace {
   /// Where the panes are drawn, inside their borders, for the frame around them to leave out. What
   /// it returns reads the places this frame gave them, so it is called while painting.
   pub(super) fn panes_in_sight(&self) -> impl FnOnce() -> Vec<Bounds<Pixels>> + use<> {
-    // A zoomed pane, the graph and the empty window's card take the panes' whole area. They count
-    // as doing so while they come and go, as a pane that grows is over the others.
+    // A zoomed pane, the graph, a document and the empty window's card take the panes' whole area.
+    // They count as doing so while they come and go, as a pane that grows is over the others.
     let split = self
       .layout
       .active()
-      .filter(|_| self.zoomed().is_none() && self.graph.is_none());
+      .filter(|_| self.zoomed().is_none() && self.graph.is_none() && self.document().is_none());
     let shown: Option<Vec<String>> = split.map(|tab| {
       let leaves = tab.root.leaves().into_iter();
       leaves

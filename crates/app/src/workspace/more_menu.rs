@@ -1,11 +1,13 @@
 //! The menu in a pane's header for what to do with its terminal's folder.
 
 use gpui::Anchor;
+use ui::file_icons;
 
 use super::keys_view::action_label;
 use super::panes::measure;
 use super::updates::update_dot;
 use super::*;
+use crate::instructions::{self, InstructionFile};
 
 /// The gap between the button and its menu.
 const MENU_GAP: f32 = 8.0;
@@ -17,6 +19,8 @@ pub(super) struct MoreMenu {
   /// Where it hangs from: its button's bottom right. `None` until the button is drawn.
   position: Option<Point<Pixels>>,
   folder: Option<String>,
+  /// The instructions for agents that apply in it.
+  instructions: Vec<InstructionFile>,
   /// The icon of the pane's Zoom button, which the menu offers when the header has no room for it.
   hidden_zoom: Option<&'static str>,
   /// How far open it is; heading for 0, it is closing.
@@ -88,21 +92,28 @@ impl Workspace {
     }
     self.close_menu();
     window.focus(&self.menu_focus, cx);
+    let folder = self.working_dir();
+    let instructions = folder
+      .as_ref()
+      .map(|folder| instructions::find(std::path::Path::new(folder)))
+      .unwrap_or_default();
     self.more_menu = Some(MoreMenu {
       address,
       position: None,
-      folder: self.working_dir(),
+      folder,
+      instructions,
       hidden_zoom: None,
       shown: Tween::new(0.0, 1.0, Instant::now(), motion::duration()),
     });
     cx.notify();
   }
 
-  /// Puts a menu that was just asked for under its button. When the graph covered the panes, the
+  /// Puts a menu that was just asked for under its button. When something covered the panes, the
   /// button is not drawn yet, or is still moving to its place: then it waits for the next frame.
   pub(super) fn place_more_menu(&mut self, now: Instant, window: &Window) {
-    // Opened over a menu still waiting, the graph would keep its button from ever being drawn.
-    if self.graph_open() {
+    // Opened over a menu still waiting, what covers the panes would keep its button from ever
+    // being drawn.
+    if self.cover_open() {
       self.close_more_menu();
     }
     let zoom_icon = if self.zoomed().is_some() {
@@ -242,6 +253,23 @@ impl Workspace {
           },
         )
       }))
+      .when(!menu.instructions.is_empty(), |panel| {
+        let files = menu.instructions.clone();
+        let file_icon = file_icons::file_icon(file_icons::file("AGENTS.md"));
+        panel.child(
+          menu_item_icon(
+            "instructions",
+            file_icon.into_any_element(),
+            "Project instructions",
+            true,
+            menu_colors,
+          )
+          .on_click(cx.listener(move |workspace, _, window, cx| {
+            workspace.close_more_menu();
+            workspace.open_instructions(files.clone(), window, cx);
+          })),
+        )
+      })
       .child(menu_separator(menu_colors))
       .child(
         menu_item_icon(
