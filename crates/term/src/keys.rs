@@ -1,4 +1,5 @@
-//! Keys to the bytes a program in a terminal expects (xterm encoding).
+//! Keys to the bytes a program in a terminal expects: the xterm encoding, or the kitty keyboard
+//! protocol when the program turns it on.
 
 /// A key a terminal program can receive, independent of any UI framework.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,8 +41,25 @@ impl Mods {
   }
 }
 
-/// `app_cursor` is the terminal's application cursor mode (DECCKM).
-pub fn encode(key: Key, mods: Mods, app_cursor: bool) -> Vec<u8> {
+/// How the program asked for its keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct KeyModes {
+  /// Application cursor keys (DECCKM).
+  pub app_cursor: bool,
+  /// The first level of the kitty keyboard protocol, which tells apart keys that otherwise send the
+  /// same bytes, such as enter and shift-enter.
+  pub disambiguate: bool,
+}
+
+/// The bytes for a key pressed with `mods`.
+pub fn encode(key: Key, mods: Mods, modes: KeyModes) -> Vec<u8> {
+  if modes.disambiguate
+    && let Some(bytes) = encode_disambiguated(key, mods)
+  {
+    return bytes;
+  }
+  // The protocol's cursor keys have one form, whatever DECCKM says.
+  let app_cursor = modes.app_cursor && !modes.disambiguate;
   match key {
     Key::Char(c) => encode_char(c, mods),
     Key::Enter => byte_key(b'\r', mods),
@@ -73,6 +91,29 @@ pub fn encode(key: Key, mods: Mods, app_cursor: bool) -> Vec<u8> {
       None => Vec::new(),
     },
   }
+}
+
+/// The keys the kitty protocol's first level changes; `None` for those it leaves as they were.
+/// Enter, tab and backspace on their own stay the same, so a shell is usable even if a program
+/// ends without turning the protocol off.
+fn encode_disambiguated(key: Key, mods: Mods) -> Option<Vec<u8>> {
+  let code = match key {
+    Key::Escape => 27,
+    Key::Enter if mods.any() => 13,
+    Key::Tab if mods.any() => 9,
+    Key::Backspace if mods.any() => 127,
+    Key::Char(c) if mods.ctrl || mods.alt => u32::from(c.to_ascii_lowercase()),
+    // F3 has a code of its own: its usual one reads as a report of where the cursor is.
+    Key::F(3) => return Some(tilde_key(13, mods)),
+    Key::F(n @ 1..=4) if !mods.any() => return Some(vec![0x1b, b'[', b'P' + (n - 1)]),
+    _ => return None,
+  };
+  let sequence = if mods.any() {
+    format!("\x1b[{code};{}u", mods.param())
+  } else {
+    format!("\x1b[{code}u")
+  };
+  Some(sequence.into_bytes())
 }
 
 /// Pasted text as the program should get it. In bracketed mode escapes are dropped,
@@ -151,6 +192,65 @@ fn function_code(n: u8) -> Option<u8> {
 mod tests {
   use super::*;
 
+  const LEGACY: KeyModes = KeyModes {
+    app_cursor: false,
+    disambiguate: false,
+  };
+
+  /// The expected bytes are the ones herdr-core 0.1.23 sends for the same keys (`hc keys`).
+  #[test]
+  fn a_program_can_ask_to_tell_keys_apart() {
+    let mods = |held: &str| Mods {
+      ctrl: held.contains('c'),
+      alt: held.contains('a'),
+      shift: held.contains('s'),
+    };
+    for app_cursor in [false, true] {
+      let modes = KeyModes {
+        app_cursor,
+        disambiguate: true,
+      };
+      for (key, held, expected) in [
+        (Key::Enter, "", "\r"),
+        (Key::Enter, "s", "\x1b[13;2u"),
+        (Key::Enter, "c", "\x1b[13;5u"),
+        (Key::Enter, "a", "\x1b[13;3u"),
+        (Key::Tab, "", "\t"),
+        (Key::Tab, "s", "\x1b[9;2u"),
+        (Key::Backspace, "", "\x7f"),
+        (Key::Backspace, "a", "\x1b[127;3u"),
+        (Key::Escape, "", "\x1b[27u"),
+        (Key::Escape, "a", "\x1b[27;3u"),
+        (Key::Char('a'), "", "a"),
+        (Key::Char('c'), "c", "\x1b[99;5u"),
+        (Key::Char('C'), "cs", "\x1b[99;6u"),
+        (Key::Char('x'), "a", "\x1b[120;3u"),
+        (Key::Char(' '), "c", "\x1b[32;5u"),
+        (Key::Up, "", "\x1b[A"),
+        (Key::Up, "s", "\x1b[1;2A"),
+        (Key::Home, "", "\x1b[H"),
+        (Key::Delete, "c", "\x1b[3;5~"),
+        (Key::F(1), "", "\x1b[P"),
+        (Key::F(1), "s", "\x1b[1;2P"),
+        (Key::F(3), "", "\x1b[13~"),
+        (Key::F(3), "s", "\x1b[13;2~"),
+        (Key::F(5), "", "\x1b[15~"),
+      ] {
+        let sent = encode(key, mods(held), modes);
+        assert_eq!(sent, expected.as_bytes(), "{held} {key:?}");
+      }
+    }
+  }
+
+  #[test]
+  fn shift_enter_is_enter_until_a_program_asks() {
+    let shift = Mods {
+      shift: true,
+      ..Mods::default()
+    };
+    assert_eq!(encode(Key::Enter, shift, LEGACY), b"\r");
+  }
+
   #[test]
   fn alt_puts_escape_before_the_keys_that_send_one_byte() {
     let alt = Mods {
@@ -164,14 +264,14 @@ mod tests {
       (Key::Tab, b'\t'),
       (Key::Escape, 0x1b),
     ] {
-      assert_eq!(encode(key, plain, false), [byte], "{key:?}");
-      assert_eq!(encode(key, alt, false), [0x1b, byte], "alt {key:?}");
+      assert_eq!(encode(key, plain, LEGACY), [byte], "{key:?}");
+      assert_eq!(encode(key, alt, LEGACY), [0x1b, byte], "alt {key:?}");
     }
     let ctrl = Mods {
       ctrl: true,
       ..Mods::default()
     };
-    assert_eq!(encode(Key::Backspace, ctrl, false), [0x08]);
+    assert_eq!(encode(Key::Backspace, ctrl, LEGACY), [0x08]);
   }
 
   #[test]
@@ -182,7 +282,7 @@ mod tests {
         alt,
         ..Mods::default()
       };
-      encode(Key::Char('/'), mods, false)
+      encode(Key::Char('/'), mods, LEGACY)
     };
     assert_eq!(slash(true, false), [0x1f]);
     assert_eq!(slash(true, true), [0x1b, 0x1f]);

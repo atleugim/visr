@@ -7,6 +7,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Shift+Enter adds a line in Claude Code, and in other programs that tell it apart from Enter,
+  instead of sending the message
+
 ## [0.5.1] - 2026-12-29
 
 ### Added

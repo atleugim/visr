@@ -331,7 +331,7 @@ impl TerminalView {
   }
 
   fn on_key_down(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
-    if let Some(bytes) = input::keystroke_bytes(&event.keystroke, self.screen.app_cursor()) {
+    if let Some(bytes) = input::keystroke_bytes(&event.keystroke, self.screen.key_modes()) {
       self.send(&bytes, cx);
       cx.stop_propagation();
     }
@@ -473,8 +473,8 @@ impl TerminalView {
       }
     } else if self.screen.alternate_scroll() {
       let key = if lines > 0 { Key::Up } else { Key::Down };
-      let bytes = encode(key, Mods::default(), self.screen.app_cursor())
-        .repeat(lines.unsigned_abs() as usize);
+      let bytes =
+        encode(key, Mods::default(), self.screen.key_modes()).repeat(lines.unsigned_abs() as usize);
       let _ = self.attachment.send_input(&bytes);
     } else {
       self.screen.scroll(lines);

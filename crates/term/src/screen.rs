@@ -10,6 +10,9 @@ use alacritty_terminal::term::color::Colors;
 use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::Processor;
 
+use crate::keyboard::Keyboard;
+use crate::keys::KeyModes;
+
 /// How much history a terminal keeps; the app asks the core for as much.
 pub const SCROLLBACK_LINES: usize = 10_000;
 const CLEAR_SCREEN: &[u8] = b"\x1b[2J";
@@ -48,6 +51,7 @@ pub struct Screen {
   // The core answers display queries itself, so nothing the emulator wants to write back is sent.
   term: Term<VoidListener>,
   parser: Processor,
+  keyboard: Keyboard,
   /// Where the current selection started, in grid coordinates.
   anchor: Option<Point>,
 }
@@ -66,12 +70,14 @@ impl Screen {
     Self {
       term: Term::new(config, &size, VoidListener),
       parser: Processor::new(),
+      keyboard: Keyboard::default(),
       anchor: None,
     }
   }
 
   /// Runs bytes from the program through the emulator.
   pub fn feed(&mut self, bytes: &[u8]) {
+    self.keyboard.feed(bytes);
     let mut rest = bytes;
     while let Some(at) = rest
       .windows(CLEAR_SCREEN.len())
@@ -137,9 +143,12 @@ impl Screen {
     self.term.mode().contains(TermMode::SHOW_CURSOR)
   }
 
-  /// The program turned on application cursor keys (DECCKM).
-  pub fn app_cursor(&self) -> bool {
-    self.term.mode().contains(TermMode::APP_CURSOR)
+  /// How the program wants its keys.
+  pub fn key_modes(&self) -> KeyModes {
+    KeyModes {
+      app_cursor: self.term.mode().contains(TermMode::APP_CURSOR),
+      disambiguate: self.keyboard.disambiguates(),
+    }
   }
 
   /// The program is on the alternate screen, which has no history.
@@ -230,5 +239,19 @@ impl Screen {
   /// Colors the program changed with OSC sequences.
   pub(crate) fn colors(&self) -> &Colors {
     self.term.colors()
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn endless_keyboard_requests_leave_the_screen_working() {
+    let mut screen = Screen::new(80, 24);
+    screen.feed("\x1b[>1u".repeat(10_000).as_bytes());
+    assert!(screen.key_modes().disambiguate);
+    screen.feed(b"\x1b[<65535u");
+    assert!(!screen.key_modes().disambiguate);
   }
 }

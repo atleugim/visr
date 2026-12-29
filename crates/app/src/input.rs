@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use gpui::{Keystroke, MouseButton};
-use term::keys::{Key, Mods, encode};
+use term::keys::{Key, KeyModes, Mods, encode};
 use term::mouse::Button;
 
 /// The systems whose keyboards and shells differ.
@@ -23,13 +23,13 @@ impl Platform {
 
 /// `None` when the keystroke isn't for the key-down path: platform shortcuts (cmd on macOS),
 /// a modifier on its own, or text, which the input handler types so IME and dead keys work.
-pub(crate) fn keystroke_bytes(keystroke: &Keystroke, app_cursor: bool) -> Option<Vec<u8>> {
-  keystroke_bytes_with(keystroke, app_cursor, Platform::CURRENT)
+pub(crate) fn keystroke_bytes(keystroke: &Keystroke, modes: KeyModes) -> Option<Vec<u8>> {
+  keystroke_bytes_with(keystroke, modes, Platform::CURRENT)
 }
 
 fn keystroke_bytes_with(
   keystroke: &Keystroke,
-  app_cursor: bool,
+  modes: KeyModes,
   platform: Platform,
 ) -> Option<Vec<u8>> {
   if platform == Platform::MacOs
@@ -47,7 +47,7 @@ fn keystroke_bytes_with(
     shift: modifiers.shift,
   };
   if let Some(key) = named_key(&keystroke.key) {
-    return Some(encode(key, mods, app_cursor));
+    return Some(encode(key, mods, modes));
   }
   if is_composed(keystroke, platform) {
     return None;
@@ -62,7 +62,7 @@ fn keystroke_bytes_with(
       }
     }
   };
-  Some(encode(Key::Char(c), mods, app_cursor))
+  Some(encode(Key::Char(c), mods, modes))
 }
 
 /// The keys that move and delete by word and by line in every macOS text field, as the control
@@ -329,7 +329,7 @@ mod tests {
 
   fn bytes(keystroke: &'static str, platform: Platform) -> Option<Vec<u8>> {
     let keystroke = Keystroke::parse(keystroke).expect("valid");
-    keystroke_bytes_with(&keystroke, false, platform)
+    keystroke_bytes_with(&keystroke, KeyModes::default(), platform)
   }
 
   #[test]
