@@ -25,6 +25,7 @@ mod startup;
 mod stay_above;
 mod terminal_view;
 mod tree;
+mod unshifted;
 mod wallpaper;
 mod workspace;
 
