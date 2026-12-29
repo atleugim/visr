@@ -5,7 +5,7 @@ use ui::text_field::field_frame;
 use ui::tokens::{ControlSize, SIDEBAR_ACTION_SIZE};
 
 use super::keys_view::action_label;
-use super::updates::update_dot;
+use super::update_watch::update_dot;
 use super::*;
 
 /// The name a folder starts with, until its rename ends.
@@ -861,8 +861,7 @@ impl Workspace {
       .child(self.settings_row(cx))
   }
 
-  /// Opens Settings, from the foot of the sidebar. A dot says an update of herdr-core is waiting
-  /// there.
+  /// Opens Settings, from the foot of the sidebar. A dot says an update is waiting there.
   fn settings_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
     let colors = self.colors(cx);
     let row = list_row("sidebar-settings", RowSize::Regular, false, colors)
@@ -873,9 +872,7 @@ impl Workspace {
       .text_color(colors.text_muted)
       .child(icon(ICON_SETTINGS, colors.text_muted, IconSize::Small))
       .child(div().flex_1().child("Settings"))
-      .when(self.core_update().is_some(), |row| {
-        row.child(update_dot(colors))
-      })
+      .when(self.shows_update_dot(), |row| row.child(update_dot(colors)))
       .on_click(cx.listener(|workspace, _, _, cx| workspace.open_settings_for_dot(cx)));
     // The list scrolls under it.
     div()

@@ -60,11 +60,20 @@ pub fn set_ui_font(text: &str, family: Option<&str>) -> Result<String, ConfigErr
 
 /// Writes `graph_view = false`, or removes the line for the default, which is on.
 pub fn set_graph_view(text: &str, on: bool) -> Result<String, ConfigError> {
+  set_on_by_default(text, "graph_view", on)
+}
+
+/// Writes `check_for_updates = false`, or removes the line for the default, which is on.
+pub fn set_check_for_updates(text: &str, on: bool) -> Result<String, ConfigError> {
+  set_on_by_default(text, "check_for_updates", on)
+}
+
+fn set_on_by_default(text: &str, key: &str, on: bool) -> Result<String, ConfigError> {
   let mut doc = parse(text)?;
   if on {
-    remove_keeping_comment(&mut doc, "graph_view");
+    remove_keeping_comment(&mut doc, key);
   } else {
-    set_value(doc.as_table_mut(), "graph_view", false.into());
+    set_value(doc.as_table_mut(), key, false.into());
   }
   Ok(doc.to_string())
 }
@@ -613,6 +622,21 @@ mod tests {
     let off = set_graph_view(HAND_WRITTEN, false).expect("valid");
     assert!(!Config::parse(&off).expect("valid").graph_view);
     assert_eq!(set_graph_view(&off, true).expect("valid"), HAND_WRITTEN);
+  }
+
+  #[test]
+  fn updates_are_looked_for_until_the_file_turns_it_off() {
+    assert!(
+      Config::parse(HAND_WRITTEN)
+        .expect("valid")
+        .check_for_updates
+    );
+    let off = set_check_for_updates(HAND_WRITTEN, false).expect("valid");
+    assert!(!Config::parse(&off).expect("valid").check_for_updates);
+    assert_eq!(
+      set_check_for_updates(&off, true).expect("valid"),
+      HAND_WRITTEN
+    );
   }
 
   #[test]

@@ -13,8 +13,8 @@ use toml::{Table, Value};
 mod edit;
 
 pub use edit::{
-  set_editor, set_font, set_graph_view, set_keys, set_new_terminal_folder, set_notifications,
-  set_theme_choices, set_ui_font, set_wallpaper, set_window,
+  set_check_for_updates, set_editor, set_font, set_graph_view, set_keys, set_new_terminal_folder,
+  set_notifications, set_theme_choices, set_ui_font, set_wallpaper, set_window,
 };
 
 const COMMON_DEFAULTS: &str = include_str!("../defaults/common.toml");
@@ -53,6 +53,9 @@ pub struct Config {
   /// Whether sessions and their subagents can be seen as a graph, from `graph_view`. Without it
   /// subagents are listed in the sidebar.
   pub graph_view: bool,
+  /// Whether Visr looks for newer versions of itself and of herdr-core on its own, from
+  /// `check_for_updates`.
+  pub check_for_updates: bool,
   /// What Visr tells the person about, from the `[notifications]` table.
   pub notifications: Notifications,
   /// Where a terminal starts when nothing else says so, from `new_terminal_folder`. `None` is the
@@ -341,6 +344,7 @@ struct RawConfig {
   wallpaper: Option<RawWallpaper>,
   window: Option<RawWindow>,
   graph_view: Option<bool>,
+  check_for_updates: Option<bool>,
   notifications: Option<RawNotifications>,
   new_terminal_folder: Option<PathBuf>,
   editor: Option<String>,
@@ -444,6 +448,7 @@ impl Config {
       wallpaper,
       window,
       graph_view: raw.graph_view.unwrap_or(true),
+      check_for_updates: raw.check_for_updates.unwrap_or(true),
       notifications,
       new_terminal_folder: raw
         .new_terminal_folder

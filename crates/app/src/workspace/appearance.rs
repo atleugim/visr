@@ -224,6 +224,15 @@ impl Workspace {
     self.graph_view_changed(window, cx);
   }
 
+  /// Turns looking for updates on its own on or off, and saves it right away.
+  pub(super) fn set_check_for_updates(&mut self, on: bool, cx: &mut Context<Self>) {
+    self.config.check_for_updates = on;
+    self.appearance_pending.check_for_updates = Some(on);
+    self.schedule_appearance_write(Duration::ZERO, cx);
+    self.watch_updates(cx);
+    cx.notify();
+  }
+
   /// Picks which news of a session to tell the person about, and saves it right away.
   pub(super) fn set_notifications(&mut self, on: config::Notifications, cx: &mut Context<Self>) {
     self.config.notifications = on;

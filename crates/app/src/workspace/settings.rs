@@ -21,7 +21,9 @@ use super::appearance_write::{EARLIER_CUSTOM, custom_name};
 use super::explained::Explained;
 use super::font_view::FontFamilies;
 use super::keys_view::{KeyNotice, KeySearch};
-use super::updates::{Updates, update_dot};
+use super::update_watch::update_dot;
+use super::updates::Updates;
+use super::visr_update::VisrUpdate;
 use super::*;
 #[cfg(target_os = "macos")]
 use crate::stay_above::fade_in;
@@ -208,9 +210,12 @@ pub(super) struct Handles {
   pub(super) choose_folder: FocusHandle,
   pub(super) use_home: FocusHandle,
   pub(super) editor: FocusHandle,
+  pub(super) check_for_updates: FocusHandle,
   /// The link to Visr's releases.
   pub(super) releases: FocusHandle,
-  /// The Updates section's button, whose label follows the update's state.
+  /// The button that looks for a newer Visr.
+  pub(super) visr_update: FocusHandle,
+  /// The button of herdr-core's update, whose label follows its state.
   pub(super) update: FocusHandle,
   pub(super) copy: FocusHandle,
   /// One per action in the Keyboard section, in `config::ACTIONS` order: its row, then its Reset.
@@ -245,7 +250,9 @@ impl Handles {
       choose_folder: tab_stop(cx),
       use_home: tab_stop(cx),
       editor: tab_stop(cx),
+      check_for_updates: tab_stop(cx),
       releases: tab_stop(cx),
+      visr_update: tab_stop(cx),
       update: tab_stop(cx),
       copy: tab_stop(cx),
       keys: std::array::from_fn(|_| tab_stop(cx)),
@@ -278,6 +285,7 @@ pub(super) struct Settings {
   pub(super) editing: Option<ColorEdit>,
   pub(super) handles: Handles,
   pub(super) updates: Updates,
+  pub(super) visr_update: VisrUpdate,
   /// The platform's default keys, read once, shown beside a key that was changed.
   pub(super) default_keys: config::Keymap,
   /// The action waiting for its new shortcut to be pressed.
@@ -428,6 +436,7 @@ impl Settings {
       editing: None,
       handles: Handles::new(cx),
       updates: Updates::new(),
+      visr_update: VisrUpdate::default(),
       default_keys: config::Keymap::defaults(),
       recording: None,
       key_notice: None,
@@ -788,7 +797,7 @@ impl Settings {
       }
       Section::Keyboard => !key_resets(&config.keys, &self.default_keys).is_empty(),
       Section::Notifications => config.notifications != config::Notifications::default(),
-      Section::Updates => false,
+      Section::Updates => !config.check_for_updates,
     }
   }
 
@@ -807,7 +816,7 @@ impl Settings {
       }
       Section::Keyboard => "Every shortcut you changed will go back to its default.",
       Section::Notifications => "Both notifications will be turned on, with the Chime sound.",
-      Section::Updates => return,
+      Section::Updates => "Visr will look for updates on its own again.",
     };
     let answer = window.prompt(
       PromptLevel::Warning,
@@ -856,7 +865,11 @@ impl Settings {
       Section::Notifications => {
         self.set_notifications(config::Notifications::default(), cx);
       }
-      Section::Updates => {}
+      Section::Updates => {
+        self.edit_workspace(cx, |workspace, cx| {
+          workspace.set_check_for_updates(true, cx)
+        });
+      }
     }
     cx.notify();
   }
@@ -870,7 +883,7 @@ impl Settings {
     let update_found = self
       .workspace
       .read(cx)
-      .is_ok_and(|workspace| workspace.core_update().is_some());
+      .is_ok_and(|workspace| workspace.shows_update_dot());
     let rows = Section::ALL
       .into_iter()
       .zip(&self.handles.sections)
@@ -933,7 +946,7 @@ impl Render for Settings {
       (Section::Appearance, Ok(workspace)) => self.render_appearance(workspace, colors, window, cx),
       (Section::Keyboard, Ok(workspace)) => self.render_keys(workspace, colors, window, cx),
       (Section::Notifications, Ok(workspace)) => self.render_notifications(workspace, window, cx),
-      (Section::Updates, Ok(_)) => self.render_updates(colors, window, cx),
+      (Section::Updates, Ok(workspace)) => self.render_updates(workspace, colors, window, cx),
       // The main window is closing, and this one with it.
       (_, Err(_)) => Vec::new(),
     };

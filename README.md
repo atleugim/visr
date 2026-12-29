@@ -116,6 +116,9 @@ first time you open a downloaded one:
   right-click Visr and choose Open.
 - **Windows:** if SmartScreen warns you, choose More info, then Run anyway.
 
+When a newer Visr is out, a dot shows beside Settings, and the Updates section links to what's new.
+Visr doesn't install it by itself yet: update it the way you installed it.
+
 ### herdr-core
 
 Visr needs herdr-core. If it is missing or out of date when the app opens, Visr offers to install
@@ -137,6 +140,9 @@ Changes apply as soon as you save the file, and it only needs what you want to c
 ```toml
 # Show sessions and their subagents as a graph.
 graph_view = true
+
+# Look for new versions of Visr and herdr-core when Visr opens and once a day.
+check_for_updates = true
 
 # Where new terminals open. Without it, or when the folder is gone, your home folder.
 new_terminal_folder = "~/code"

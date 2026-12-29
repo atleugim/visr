@@ -11,6 +11,7 @@ use super::*;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Explained {
   GraphView,
+  UpdateChecks,
   CustomBase,
   Dim,
 }
@@ -24,6 +25,10 @@ impl Explained {
       Explained::GraphView => {
         "Shows a session and the agents it started as a map. Turn it off to see them as a list in \
          the sidebar."
+      }
+      Explained::UpdateChecks => {
+        "Looks for new versions of Visr and herdr-core when Visr opens and once a day. A dot beside \
+         Settings says there is one. Nothing is installed without you."
       }
       Explained::CustomBase => {
         "Pick a theme to start from, then change the colors you want. Picking another one starts \

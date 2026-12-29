@@ -7,6 +7,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Visr says when a newer Visr is out, with a dot beside Settings and a link to what's new in the
+  Updates section, where you can also look for one yourself
+- Turn off looking for updates with Check for updates automatically, in the Updates section of
+  Settings, or with `check_for_updates = false`
+
+### Changed
+
+- Visr looks for a newer herdr-core once a day while it is open, not only when it opens
+
 ### Fixed
 
 - Shift+Enter adds a line in Claude Code, and in other programs that tell it apart from Enter,
