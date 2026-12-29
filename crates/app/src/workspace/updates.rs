@@ -187,6 +187,7 @@ impl Settings {
     let current = self.core_version(cx).unwrap_or_default();
     self.updates.state = State::Checking;
     self.updates.log.clear();
+    let started = Instant::now();
     self.updates._task = Some(cx.spawn(async move |this, cx| {
       let listed = cx
         .background_executor()
@@ -199,13 +200,14 @@ impl Settings {
           State::UpToDate | State::Unsupported(_) => Some(None),
           _ => None,
         };
-        // The rest of the app shows it too. After a failed look, what it knew still stands.
-        match latest {
-          Some(latest) => settings.edit_workspace(cx, |workspace, cx| {
-            workspace.looked_at_core(latest, cx);
-          }),
-          None => settings.note_core_update(cx),
+        // The rest of the app shows it too.
+        if let Some(latest) = latest {
+          settings.edit_workspace(cx, |workspace, cx| {
+            workspace.looked_at_core(latest, started, cx);
+          });
         }
+        // What the app knows still stands after a failed look, or one that a later look overtook.
+        settings.note_core_update(cx);
         cx.notify();
       });
     }));

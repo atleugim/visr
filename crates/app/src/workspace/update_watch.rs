@@ -27,12 +27,32 @@ fn latest_core() -> Result<Option<Plan>, String> {
   Ok(manifest::check(&manifest, PROTOCOL_GENERATION, os, arch).ok())
 }
 
+/// A look that worked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Looked {
+  pub(super) started: Instant,
+  pub(super) at: SystemTime,
+}
+
+impl Looked {
+  /// The look begun at `started` that worked just now. `None` when `last` began after it: one made
+  /// by hand and one made on its own can overlap, and the older answer must not win.
+  fn after(last: Option<Self>, started: Instant) -> Option<Self> {
+    last
+      .is_none_or(|last| last.started <= started)
+      .then(|| Self {
+        started,
+        at: SystemTime::now(),
+      })
+  }
+}
+
 /// Whether a look is due, `last` being when the last one that worked was. A clock set back makes it
 /// due too.
-fn is_due(last: Option<SystemTime>, now: SystemTime) -> bool {
+fn is_due(last: Option<Looked>, now: SystemTime) -> bool {
   last.is_none_or(|last| {
     now
-      .duration_since(last)
+      .duration_since(last.at)
       .map_or(true, |past| past >= LOOK_AGAIN)
   })
 }
@@ -57,24 +77,30 @@ impl Workspace {
           return;
         };
         if is_due(looked, SystemTime::now()) {
+          let started = Instant::now();
           let found = cx
             .background_executor()
             .spawn(async { latest_core() })
             .await;
           if let Ok(plan) = found {
-            let _ = this.update(cx, |workspace, cx| workspace.looked_at_core(plan, cx));
+            let _ = this.update(cx, |workspace, cx| {
+              workspace.looked_at_core(plan, started, cx)
+            });
           }
         }
         let Ok(looked) = this.read_with(cx, |workspace, _| workspace.visr_looked) else {
           return;
         };
         if is_due(looked, SystemTime::now()) {
+          let started = Instant::now();
           let found = cx
             .background_executor()
             .spawn(async { release::latest_version() })
             .await;
           if let Ok(version) = found {
-            let _ = this.update(cx, |workspace, cx| workspace.looked_at_visr(version, cx));
+            let _ = this.update(cx, |workspace, cx| {
+              workspace.looked_at_visr(version, started, cx)
+            });
           }
         }
         cx.background_executor().timer(CHECK_DUE).await;
@@ -82,18 +108,34 @@ impl Workspace {
     }));
   }
 
-  /// Notes the latest herdr-core a look found, `None` when it can't be installed here. The next
-  /// look for it is due in a day.
-  pub(super) fn looked_at_core(&mut self, latest: Option<Plan>, cx: &mut Context<Self>) {
+  /// Notes the latest herdr-core the look begun at `started` found, `None` when it can't be
+  /// installed here. The next look for it is due in a day.
+  pub(super) fn looked_at_core(
+    &mut self,
+    latest: Option<Plan>,
+    started: Instant,
+    cx: &mut Context<Self>,
+  ) {
+    let Some(looked) = Looked::after(self.core_looked, started) else {
+      return;
+    };
     self.latest_core = latest;
-    self.core_looked = Some(SystemTime::now());
+    self.core_looked = Some(looked);
     cx.notify();
   }
 
-  /// Notes the latest Visr a look found. The next look for it is due in a day.
-  pub(super) fn looked_at_visr(&mut self, latest: String, cx: &mut Context<Self>) {
+  /// Notes the latest Visr the look begun at `started` found. The next look for it is due in a day.
+  pub(super) fn looked_at_visr(
+    &mut self,
+    latest: String,
+    started: Instant,
+    cx: &mut Context<Self>,
+  ) {
+    let Some(looked) = Looked::after(self.visr_looked, started) else {
+      return;
+    };
     self.latest_visr = Some(latest);
-    self.visr_looked = Some(SystemTime::now());
+    self.visr_looked = Some(looked);
     cx.notify();
   }
 
@@ -139,10 +181,24 @@ mod tests {
 
   #[test]
   fn a_look_is_due_once_a_day() {
-    let last = SystemTime::UNIX_EPOCH + LOOK_AGAIN;
-    assert!(is_due(None, last));
-    assert!(!is_due(Some(last), last + CHECK_DUE));
-    assert!(is_due(Some(last), last + LOOK_AGAIN));
-    assert!(is_due(Some(last), SystemTime::UNIX_EPOCH));
+    let at = SystemTime::UNIX_EPOCH + LOOK_AGAIN;
+    let last = Some(Looked {
+      started: Instant::now(),
+      at,
+    });
+    assert!(is_due(None, at));
+    assert!(!is_due(last, at + CHECK_DUE));
+    assert!(is_due(last, at + LOOK_AGAIN));
+    assert!(is_due(last, SystemTime::UNIX_EPOCH));
+  }
+
+  #[test]
+  fn a_look_that_began_earlier_does_not_win() {
+    let earlier = Instant::now();
+    let later = earlier + Duration::from_secs(1);
+    let last = Looked::after(None, later);
+    assert!(last.is_some());
+    assert_eq!(Looked::after(last, earlier), None);
+    assert!(Looked::after(Looked::after(None, earlier), later).is_some());
   }
 }

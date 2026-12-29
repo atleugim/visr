@@ -1,8 +1,6 @@
 //! Visr's own rows in the Updates section of the settings window: its version, looking for a newer
 //! one, and where to get it.
 
-use std::time::SystemTime;
-
 use ui::link::Link;
 use ui::row::setting_row;
 use ui::switch::Switch;
@@ -24,8 +22,8 @@ enum State {
   UpToDate,
   Failed {
     message: String,
-    /// When the last look that worked was, as of this failure.
-    looked: Option<SystemTime>,
+    /// The last look that worked, as of this failure.
+    looked: Option<Looked>,
   },
 }
 
@@ -37,9 +35,8 @@ pub(super) struct VisrUpdate {
 }
 
 impl VisrUpdate {
-  /// Why the last look failed, until a later one works. `last_looked` is when the last that worked
-  /// was.
-  fn failure(&self, last_looked: Option<SystemTime>) -> Option<&str> {
+  /// Why the last look failed, until a later one works. `last_looked` is the last that worked.
+  fn failure(&self, last_looked: Option<Looked>) -> Option<&str> {
     match &self.state {
       State::Failed { message, looked } if *looked == last_looked => Some(message),
       _ => None,
@@ -53,6 +50,7 @@ impl Settings {
       return;
     }
     self.visr_update.state = State::Checking;
+    let started = Instant::now();
     self.visr_update._task = Some(cx.spawn(async move |this, cx| {
       let latest = cx
         .background_executor()
@@ -61,7 +59,9 @@ impl Settings {
       let _ = this.update(cx, |settings, cx| {
         settings.visr_update.state = match latest {
           Ok(version) => {
-            settings.edit_workspace(cx, |workspace, cx| workspace.looked_at_visr(version, cx));
+            settings.edit_workspace(cx, |workspace, cx| {
+              workspace.looked_at_visr(version, started, cx)
+            });
             State::UpToDate
           }
           Err(message) => State::Failed {
@@ -184,16 +184,22 @@ mod tests {
 
   #[test]
   fn a_failure_shows_until_a_later_look_works() {
-    let looked = Some(SystemTime::UNIX_EPOCH + Duration::from_secs(60));
+    let looked = Looked {
+      started: Instant::now(),
+      at: SystemTime::now(),
+    };
     let update = VisrUpdate {
       state: State::Failed {
         message: "No network.".into(),
-        looked,
+        looked: Some(looked),
       },
       _task: None,
     };
-    assert_eq!(update.failure(looked), Some("No network."));
-    // The clock was set back before the look that worked.
-    assert_eq!(update.failure(Some(SystemTime::UNIX_EPOCH)), None);
+    assert_eq!(update.failure(Some(looked)), Some("No network."));
+    let later = Looked {
+      started: looked.started + Duration::from_secs(1),
+      ..looked
+    };
+    assert_eq!(update.failure(Some(later)), None);
   }
 }

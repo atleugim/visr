@@ -108,6 +108,7 @@ use panel_keys::PanelKeys;
 use resize::{Edge, EdgeDrag};
 pub(crate) use settings::open_settings;
 use sidebar::sidebar_keys;
+use update_watch::Looked;
 
 use crate::SIDEBAR_WIDTH;
 use crate::connection::{Connection, LAYOUT_DOC, missed_snapshot, subscribe};
@@ -263,8 +264,8 @@ pub(crate) struct Workspace {
   /// The latest version of Visr, once a look found it.
   latest_visr: Option<String>,
   /// When the last look for each that worked was.
-  core_looked: Option<SystemTime>,
-  visr_looked: Option<SystemTime>,
+  core_looked: Option<Looked>,
+  visr_looked: Option<Looked>,
   /// The looks for updates, at startup and once a day.
   _update_watch: Option<Task<()>>,
   menu: Option<SidebarMenu>,
