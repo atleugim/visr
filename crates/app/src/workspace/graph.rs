@@ -582,7 +582,7 @@ impl Workspace {
   ) -> Option<AnyElement> {
     self.refresh_graph_card_width(items, window, cx);
     let view = self.graph.as_ref()?;
-    let colors = Colors::active(cx);
+    let colors = self.colors(cx);
     let open = view.open;
     let title = match view.shown.as_ref().map(|(scope, _)| scope) {
       Some(Scope::Folder(id)) => self.layout.folder(*id).map(|folder| folder.name.clone()),
@@ -708,14 +708,8 @@ impl Workspace {
         .child(self.graph_canvas(graph, items, view.camera, cx))
         .into_any_element(),
     };
-    let overlay = pane_frame(colors.border)
-      .absolute()
-      .top_0()
-      .left_0()
-      .flex()
-      .flex_col()
-      .bg(colors.surface)
-      .text_color(colors.text)
+    let overlay = self
+      .cover_frame(colors.border, cx)
       .opacity(view.fade.value(now))
       // Fading out, it lets clicks through to the panes coming back. It blocks the mouse from
       // the window's own drag handlers, so it carries the graph's drags itself.
