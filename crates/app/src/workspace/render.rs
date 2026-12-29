@@ -79,6 +79,7 @@ impl Render for Workspace {
         self.clear_model_looks();
       }
     }
+    self.retire_documents(now);
     self.open_wanted_tab_menu(now, window, cx);
     self.place_more_menu(now, window);
     self.settle_focus(window, cx);
@@ -127,7 +128,10 @@ impl Render for Workspace {
       || self
         .graph
         .as_ref()
-        .is_some_and(|graph| !graph.fade.done(now));
+        .is_some_and(|graph| !graph.fade.done(now))
+      || self
+        .document()
+        .is_some_and(|document| !document.fade.done(now));
     let fading = fading || self.notice_cards.values().any(|card| !card.shown.done(now));
     if resizing || fading {
       window.request_animation_frame();
@@ -144,12 +148,15 @@ impl Render for Workspace {
       (self.sidebar_width, self.sidebar_open),
       (self.panel_width, self.panel.is_some()),
     );
-    // Once the graph has faded in, the panes under it are not drawn. Their views live on and
-    // keep their size, as an inactive tab's do.
+    // Once the graph or a document has faded in, the panes under it are not drawn. Their views
+    // live on and keep their size, as an inactive tab's do.
     let covered = self
       .graph
       .as_ref()
-      .is_some_and(|graph| graph.open && graph.fade.done(now));
+      .is_some_and(|graph| graph.open && graph.fade.done(now))
+      || self
+        .document()
+        .is_some_and(|document| document.open && document.fade.done(now));
     let panes = match self.layout.active() {
       _ if covered => div().into_any_element(),
       Some(tab) => self.render_node(&tab.root, Vec::new(), (true, true), cx),
@@ -165,9 +172,10 @@ impl Render for Workspace {
     {
       window.focus(&self.focus_handle, cx);
     }
-    // The graph hides the panes, so the window holds the keyboard and no key reaches a hidden
-    // terminal. `is_focused`, since `contains_focused` is also true while a pane holds it.
-    if self.graph_open()
+    // The graph and a document hide the panes, so the window holds the keyboard and no key
+    // reaches a hidden terminal. `is_focused`, since `contains_focused` is also true while a pane
+    // holds it.
+    if self.cover_open()
       && self.renaming.is_none()
       && !self.focus_handle.is_focused(window)
       && !self.overlay_focused(window, cx)
@@ -237,6 +245,8 @@ impl Render for Workspace {
           )
           .child(self.measure_area())
           .when(!covered, |area| area.children(self.render_zoom(now, cx)))
+          .children(self.render_document(now, cx))
+          // Over the document, which is still there when it closes.
           .children(self.render_graph(&items, now, window, cx)),
       )
       .children(reconnecting)

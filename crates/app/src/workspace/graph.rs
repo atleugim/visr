@@ -73,7 +73,7 @@ enum GraphDrag {
   },
 }
 
-/// What a shortcut does while the graph covers the panes.
+/// What a shortcut does while the graph, or a document, covers the panes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum GraphEffect {
   /// It would act on a pane the person can't see, so it only closes the graph.
@@ -113,6 +113,7 @@ pub(super) fn graph_effect(action: Action) -> GraphEffect {
     | Action::ToggleGraph
     | Action::ToggleFiles
     | Action::ToggleChanges
+    | Action::ToggleInstructions
     | Action::OpenTabMenu
     // It closes the graph itself, and only when there is a session to open.
     | Action::OpenNotification
@@ -363,7 +364,7 @@ impl Workspace {
     if self.zoomed().is_some_and(|zoom| zoom.address != address) {
       self.zoom = None;
     }
-    self.close_graph();
+    self.close_cover();
     self.changed(window, cx);
   }
 
@@ -849,6 +850,7 @@ mod tests {
       Action::ToggleGraph,
       Action::ToggleFiles,
       Action::ToggleChanges,
+      Action::ToggleInstructions,
       Action::OpenTabMenu,
       Action::OpenNotification,
       Action::FocusNotifications,

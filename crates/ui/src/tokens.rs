@@ -111,6 +111,9 @@ pub const DROP_MARKER_HEIGHT: f32 = LINE_GAP;
 /// to read through, high enough to keep text on it legible.
 pub const GLASS_ALPHA: f32 = 0.72;
 
+/// The widest a document's text is: past it, lines are hard to follow.
+pub const DOCUMENT_WIDTH: f32 = 800.0;
+
 /// The two sizes a button or a field comes in, and the measures that go with each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ControlSize {

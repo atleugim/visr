@@ -5,6 +5,7 @@ use std::path::Path;
 use config::FontConfig;
 use hc_client::chan::Receiver;
 
+use super::document::keeps_document;
 use super::more_menu::terminal_dir;
 use super::*;
 
@@ -152,16 +153,26 @@ impl Workspace {
   }
 
   pub(super) fn run_action(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
-    // The panes are hidden behind the graph: nothing may act on one the person can't see.
-    if self.graph_open() {
+    // The panes are hidden behind the graph or a document: nothing may act on one the person
+    // can't see.
+    if self.cover_open() {
       match graph_effect(action) {
         GraphEffect::CloseGraphOnly => {
-          self.close_graph();
+          // Only what is on top.
+          if self.graph_open() {
+            self.close_graph();
+          } else {
+            self.close_document();
+          }
           self.changed(window, cx);
           return;
         }
         GraphEffect::CloseGraphFirst => {
-          self.close_graph();
+          if keeps_document(action) {
+            self.close_graph();
+          } else {
+            self.close_cover();
+          }
           // Not every action below ends in `changed`: the window redraws without the graph, and the
           // terminal takes the keyboard back.
           cx.notify();
@@ -206,6 +217,10 @@ impl Workspace {
       }
       Action::ToggleChanges => {
         self.toggle_panel(Panel::Changes, cx);
+        return;
+      }
+      Action::ToggleInstructions => {
+        self.toggle_instructions(window, cx);
         return;
       }
       Action::OpenMoreMenu => {
@@ -398,10 +413,14 @@ impl Workspace {
       shift: false,
       ..keystroke.modifiers
     };
-    if self.graph_open()
+    if self.cover_open()
       && !self.overlay_focused(window, cx)
       && !modifiers.modified()
-      && self.graph_key(&keystroke.key, window, cx)
+      && (if self.graph_open() {
+        self.graph_key(&keystroke.key, window, cx)
+      } else {
+        self.document_key(keystroke, window, cx)
+      })
     {
       cx.stop_propagation();
     }

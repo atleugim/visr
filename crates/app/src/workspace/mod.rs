@@ -66,8 +66,10 @@ mod appearance_write;
 mod changes;
 mod closing;
 mod config_watch;
+mod document;
 mod drag;
 mod explained;
+mod file_watch;
 mod files;
 mod font_view;
 mod general_view;
@@ -92,6 +94,7 @@ mod updates;
 use appearance_write::Pending;
 use changes::GitView;
 use config_watch::ConfigWatch;
+use document::DocumentView;
 use drag::{DraggedLine, DropEdge, drag_preview, drop_marker, drop_outline};
 use graph::{GraphEffect, graph_effect};
 use more_menu::MoreMenu;
@@ -281,6 +284,8 @@ pub(crate) struct Workspace {
   panel_switch: Option<PanelSwitch>,
   git: Option<GitView>,
   files: TreeState,
+  /// The Markdown files being read in place of the panes, one for a tab at most.
+  documents: Vec<DocumentView>,
   /// The look at the active terminal's folder for the open panel, which a newer one replaces.
   _refresh: Option<Task<()>>,
   /// When the panel next looks again because the active terminal printed something.
@@ -437,6 +442,7 @@ impl Workspace {
       if window.is_window_active() {
         workspace.check_config(window, cx);
         workspace.refresh_panel(cx);
+        workspace.refresh_documents(cx);
         workspace.refresh_editors(cx);
         workspace.settle_notices(window, cx);
       }
@@ -514,6 +520,7 @@ impl Workspace {
       panel_switch: None,
       git: None,
       files: TreeState::default(),
+      documents: Vec::new(),
       _refresh: None,
       output_look: OutputLook::default(),
       started_sizes: HashMap::new(),

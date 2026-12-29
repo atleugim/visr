@@ -195,6 +195,7 @@ impl Workspace {
             lines
           }),
         )
+        .pt_1()
         .flex_1()
         .w_full()
         .min_h_0()

@@ -68,7 +68,10 @@ framework from the creators of Zed.
 ### Your project
 
 - **Files and changes.** A side panel shows the files of the active terminal's folder in one tab and
-  its git changes in the other.
+  its git changes in the other. A click on a Markdown file opens it to read, formatted, in place of
+  the terminals.
+- **The instructions of your agents.** Read the `AGENTS.md` or `CLAUDE.md` of your project without
+  leaving Visr, from the More menu or with a shortcut.
 - **Your editor.** Open that folder in Zed, VS Code, Cursor, Windsurf, VSCodium or Sublime Text,
   and pick which one in Settings.
 
@@ -181,6 +184,7 @@ These are the ones to start with. The Keyboard section of Settings lists them al
 | Go to the notifications         | `Cmd+Shift+J`           | `Ctrl+Shift+I`             |
 | Show or hide the files          | `Cmd+Shift+E`           | `Ctrl+Shift+L`             |
 | Show or hide the changes        | `Cmd+Shift+G`           | `Ctrl+Shift+S`             |
+| Read the project's instructions | `Cmd+Shift+A`           | `Ctrl+Shift+A`             |
 | Open the More menu              | `Cmd+Shift+M`           | `Ctrl+Shift+M`             |
 | Open the tab's menu             | `Cmd+Shift+K`           | `Ctrl+Shift+K`             |
 | Show or hide the sidebar        | `Cmd+B`                 | `Ctrl+Shift+B`             |

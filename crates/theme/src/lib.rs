@@ -102,11 +102,11 @@ pub struct UiColors {
   pub text_muted: Rgba,
   /// Secondary text in the setup window.
   pub text_secondary: Rgba,
-  /// A link.
+  /// A link, and the frame of an image that is one, when it has the keyboard.
   pub text_link: Rgba,
   /// A warning message.
   pub text_warning: Rgba,
-  /// The selected text of a text field.
+  /// The selected text of a text field, and the link with the keyboard in a document.
   pub selection: Rgba,
   /// The background of a primary button, a switch that is on, the dot of a waiting update, and the
   /// ring around the control the keyboard is on, the field being typed in or the picked theme.

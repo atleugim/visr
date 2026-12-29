@@ -62,7 +62,7 @@ impl Workspace {
 
   /// Moves the keyboard to the active terminal, or to the window when no terminal is in sight.
   pub(super) fn focus_content(&self, window: &mut Window, cx: &mut Context<Self>) {
-    let view = self.focused_view().filter(|_| !self.graph_open());
+    let view = self.focused_view().filter(|_| !self.cover_open());
     match view {
       Some(view) => view.update(cx, |view, cx| view.focus(window, cx)),
       None => window.focus(&self.focus_handle, cx),

@@ -50,6 +50,7 @@ pub(super) fn action_label(action: Action) -> String {
     Action::ToggleGraph => "Show or hide graph",
     Action::ToggleFiles => "Show or hide files",
     Action::ToggleChanges => "Show or hide changes",
+    Action::ToggleInstructions => "Show or hide project instructions",
     Action::OpenMoreMenu => "Open the More menu",
     Action::OpenTabMenu => "Open the tab's menu",
     Action::OpenNotification => "Open latest notification",
@@ -88,6 +89,7 @@ fn group(action: Action) -> &'static str {
     | Action::ToggleGraph
     | Action::ToggleFiles
     | Action::ToggleChanges
+    | Action::ToggleInstructions
     | Action::OpenMoreMenu
     | Action::OpenTabMenu
     | Action::OpenNotification
