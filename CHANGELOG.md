@@ -13,6 +13,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   tables and images, in place of the terminals, which keep running
 - Read the instructions your project gives its agents (`AGENTS.md`, `CLAUDE.md`) with Project
   instructions in the More menu, or with `Cmd+Shift+A` (`Ctrl+Shift+A` on Windows)
+- Drag a file or a folder from Files or Changes to a terminal to type its path
+- While files are dragged, the terminal they would land on has its edge lit
 
 ### Changed
 

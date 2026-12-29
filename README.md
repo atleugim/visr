@@ -52,7 +52,8 @@ framework from the creators of Zed.
 - **Status at a glance.** The sidebar shows which terminals are working, done or blocked, and a
   collapsed folder counts the blocked ones inside it.
 - **The editing keys you expect.** Delete by word with `Alt+Backspace` and, on macOS, move by word
-  or line with Option or Cmd and the arrows. Drop files on a terminal to type their paths.
+  or line with Option or Cmd and the arrows. Drop files on a terminal, from the side panel or from
+  another app, to type their paths.
 - **Open a folder from the system.** Drop it on Visr's icon to start a terminal in it. On macOS, Open
   With in Finder does the same.
 

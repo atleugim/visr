@@ -1,15 +1,16 @@
 //! One terminal on screen: draws its grid, and turns keys, mouse and paste into input for it.
 
 use std::ops::Range;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-  App, Bounds, ClipboardItem, Context, DragMoveEvent, ElementInputHandler, EntityInputHandler,
-  EventEmitter, ExternalPaths, FocusHandle, Font, FontStyle, FontWeight, Global, Hsla,
-  KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-  PlatformInput, Point, Rgba, ScrollEvent, StyledText, Subscription, Task, TextRun, UTF16Selection,
-  UnderlineStyle, Window, canvas, div, fill, font, point, prelude::*, px, size,
+  App, Bounds, ClipboardItem, Context, ElementInputHandler, EntityInputHandler, EventEmitter,
+  FocusHandle, Font, FontStyle, FontWeight, Global, Hsla, KeyDownEvent, Modifiers, MouseButton,
+  MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Rgba, ScrollEvent, StyledText,
+  Subscription, Task, TextRun, UTF16Selection, UnderlineStyle, Window, canvas, div, fill, font,
+  point, prelude::*, px, size,
 };
 use hc_client::{Attachment, Client};
 use hc_proto::types::AttachParams;
@@ -263,10 +264,15 @@ impl TerminalView {
   }
 
   /// Files dropped on the pane: their paths are pasted, and the pane takes the keyboard.
-  fn on_drop_files(&mut self, files: &ExternalPaths, window: &mut Window, cx: &mut Context<Self>) {
+  pub(crate) fn drop_files(
+    &mut self,
+    paths: &[PathBuf],
+    window: &mut Window,
+    cx: &mut Context<Self>,
+  ) {
     self.focus_handle.focus(window, cx);
     cx.emit(PaneFocused);
-    let dropped = input::dropped_paths(files.paths());
+    let dropped = input::dropped_paths(paths);
     if !dropped.text.is_empty() {
       self.paste_text(&dropped.text, cx);
     }
@@ -744,8 +750,6 @@ impl Render for TerminalView {
       .on_mouse_up_out(MouseButton::Middle, cx.listener(Self::on_mouse_up))
       .on_mouse_up_out(MouseButton::Right, cx.listener(Self::on_mouse_up))
       .on_scroll(cx.listener(Self::on_scroll_wheel))
-      .on_drag_move(on_files_over)
-      .on_drop(cx.listener(Self::on_drop_files))
       .relative()
       .size_full()
       .overflow_hidden()
@@ -758,21 +762,6 @@ impl Render for TerminalView {
       .children(lines)
       .child(block_painter)
       .children(preedit)
-  }
-}
-
-/// Lets files be dropped right after typing. From a key press until the mouse moves, GPUI takes
-/// nothing as under the pointer, and it doesn't count a drag from another app as the mouse moving:
-/// it would ignore the drop.
-fn on_files_over(event: &DragMoveEvent<ExternalPaths>, window: &mut Window, cx: &mut App) {
-  if window.last_input_was_keyboard() {
-    let moved = PlatformInput::MouseMove(event.event.clone());
-    window.defer(cx, move |window, cx| {
-      // Every pane hears of the drag, and the first one's move is enough for all.
-      if window.last_input_was_keyboard() {
-        window.dispatch_event(moved, cx);
-      }
-    });
   }
 }
 
