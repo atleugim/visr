@@ -118,8 +118,9 @@ first time you open a downloaded one:
 
 When a newer Visr is out, a dot shows beside Settings, and the Updates section links to what's new.
 On macOS, Update downloads it there, and Restart to update opens the new version while your
-terminals keep running, however you installed Visr. On Windows, download the new version and
-install it over the old one.
+terminals keep running. If Visr can't replace itself, as when you open it from the dmg, the section
+links to the new version instead. On Windows, download the new version and install it over the old
+one.
 
 ### herdr-core
 

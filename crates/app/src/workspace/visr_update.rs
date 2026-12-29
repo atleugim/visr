@@ -119,7 +119,7 @@ impl Settings {
     let handles = &self.handles;
     let newer = workspace.visr_update();
     let install = &workspace.visr_install;
-    let installs = newer.is_some() && install.is_possible();
+    let installs = install.is_under_way() || (newer.is_some() && install.is_possible());
     // Installing doesn't depend on another look.
     let failure = self
       .visr_update
@@ -172,7 +172,8 @@ impl Settings {
       _ => failure,
     };
     let status = match newer {
-      Some(version) if installs => install_status(&install.step, version, install.version()),
+      _ if install.is_under_way() => install_status(&install.step, install.version()),
+      Some(version) if installs => install_status(&install.step, version),
       Some(version) => Some(available(version)),
       None if is_checking => Some("Looking for a newer Visr…".to_string()),
       None if failure.is_some() => None,
@@ -200,17 +201,16 @@ fn install_label(step: &Step) -> &'static str {
   }
 }
 
-/// How the install of `installing` is going, or that `newer` can be installed. A failure speaks for
-/// itself.
-fn install_status(step: &Step, newer: &str, installing: &str) -> Option<String> {
+/// How the install of `version` is going, or that it can be installed. A failure speaks for itself.
+fn install_status(step: &Step, version: &str) -> Option<String> {
   match step {
-    Step::NotStarted => Some(format!("Visr {newer} is available.")),
-    Step::Downloading(_) => Some(format!("Downloading Visr {installing}…")),
-    Step::Checking => Some(format!("Checking the download of Visr {installing}…")),
+    Step::NotStarted => Some(format!("Visr {version} is available.")),
+    Step::Downloading(_) => Some(format!("Downloading Visr {version}…")),
+    Step::Checking => Some(format!("Checking the download of Visr {version}…")),
     Step::Ready(_) => Some(format!(
-      "Visr {installing} is ready. Your terminals keep running while Visr restarts."
+      "Visr {version} is ready. Your terminals keep running while Visr restarts."
     )),
-    Step::Replacing => Some(format!("Installing Visr {installing}…")),
+    Step::Replacing => Some(format!("Installing Visr {version}…")),
     Step::Failed(_) => None,
   }
 }

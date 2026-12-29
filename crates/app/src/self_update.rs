@@ -218,16 +218,21 @@ pub(crate) fn replace(staged: Staged, app: &Path) -> Result<(), String> {
   let parent = app
     .parent()
     .ok_or_else(|| failed("it isn't in a folder.".into()))?;
-  remove_leftovers(parent, ASIDE, None);
+  // Without the app, one of them may hold the only copy there is.
+  if app.exists() {
+    remove_leftovers(parent, ASIDE, None);
+  }
   // Beside the app: a rename only works within a disk.
   let aside = private_dir(parent, ASIDE).map_err(|error| failed(error.to_string()))?;
   let new = aside.join("new.app");
+  let old = aside.join("old.app");
   // Checked again: the download may have waited for days in the temporary folder, which macOS
   // empties of what is old.
   let swapped = copy_app(&staged.scratch.0.join(APP), &new)
     .and_then(|()| check_app(&new, &staged.version))
-    .and_then(|()| swap(app, &new, &aside.join("old.app")));
-  if app.exists() {
+    .and_then(|()| swap(app, &new, &old));
+  // An old app still there after a failure couldn't be put back.
+  if swapped.is_ok() || !old.exists() {
     let _ = std::fs::remove_dir_all(&aside);
   }
   swapped.map_err(failed)
@@ -445,6 +450,20 @@ mod macos_tests {
       assert_eq!(check_app(&app, "1.0.0"), Ok(()));
       assert_eq!(names_in(&folder.0), [APP]);
     }
+  }
+
+  #[test]
+  fn an_old_app_left_aside_stays_while_the_app_is_missing() {
+    let folder = Scratch::new().expect("a folder");
+    let aside = folder.0.join(".visr-update-1");
+    let old = app_in(&aside, "old.app", APP_ID, "1.0.0");
+    let dir = File::open(&aside).expect("opened");
+    dir
+      .set_modified(SystemTime::now() - LEFT_BEHIND * 2)
+      .expect("dated");
+    assert!(replace(staged(APP_ID, "2.0.0"), &folder.0.join(APP)).is_err());
+    assert!(old.exists());
+    assert_eq!(names_in(&folder.0), [".visr-update-1"]);
   }
 
   #[test]

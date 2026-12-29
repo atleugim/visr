@@ -35,6 +35,12 @@ impl VisrInstall {
     self.app.is_some()
   }
 
+  /// Whether an install has begun and hasn't failed. It goes on even if its version stops being the
+  /// latest.
+  pub(super) fn is_under_way(&self) -> bool {
+    !matches!(self.step, Step::NotStarted | Step::Failed(_))
+  }
+
   /// The version being installed.
   pub(super) fn version(&self) -> &str {
     &self.version
