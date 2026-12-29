@@ -6,12 +6,13 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::time::{Duration, Instant};
 
 use crate::APP_ID;
 use crate::editors::no_console;
 use crate::release;
-use crate::setup::install::{CURL, curl, private_dir};
+use crate::setup::install::{self, CURL, Cancel, Event, curl, private_dir};
 
 /// The app inside the disk image and in the folders it goes through.
 const APP: &str = "Visr.app";
@@ -25,6 +26,12 @@ const ASIDE: &str = ".visr-update";
 const LEFT_BEHIND: Duration = Duration::from_secs(24 * 60 * 60);
 /// The Windows installer leaves its uninstaller beside the executable.
 const UNINSTALLER: &str = "unins000.exe";
+/// The file the Windows installer writes beside itself once it is sure to open Visr again.
+/// `scripts/windows/visr.iss` names it too.
+const READY: &str = "ready";
+/// How long the Windows installer has to write it, with an antivirus looking at it first.
+const READY_LIMIT: Duration = Duration::from_secs(30);
+const READY_POLL: Duration = Duration::from_millis(50);
 /// The start of the argument the Windows installer opens Visr with when it couldn't install, before
 /// the version. `scripts/windows/visr.iss` writes it.
 pub(crate) const FAILED_ARGUMENT: &str = "--update-failed=";
@@ -113,6 +120,15 @@ pub(crate) fn download_command(version: &str, scratch: &Scratch) -> Option<Comma
     .arg(scratch.download())
     .arg(release::file_url(version, &release::file_name(version)?));
   Some(command)
+}
+
+/// Waits for the download into `scratch` to end, and gives the folder back when it worked.
+/// Otherwise the folder goes away, which on Windows only works once the program has closed its file.
+pub(crate) fn finish_download(events: &Receiver<Event>, scratch: Scratch) -> Option<Scratch> {
+  events
+    .iter()
+    .any(|event| matches!(event, Event::Finished(Ok(status)) if status.success()))
+    .then_some(scratch)
 }
 
 /// Checks the file downloaded into `scratch` and gets it ready to install. The error is ready to
@@ -265,18 +281,42 @@ pub(crate) fn replace(staged: Staged, app: &Path) -> Result<(), String> {
   }
 }
 
-/// Starts the installer without a window. It waits for this process to end, and opens Visr again
-/// whether it could install or not.
+/// Starts the installer without a window, and returns once it is ready. It then waits for this
+/// process to end, and opens Visr again whether it could install or not.
 fn start_installer(staged: Staged, folder: &Path) -> Result<(), String> {
-  Command::new(staged.scratch.download())
-    .args(installer_args(std::process::id(), folder))
-    .stdin(Stdio::null())
-    .stdout(Stdio::null())
-    .stderr(Stdio::null())
-    .spawn()
-    .map_err(|error| format!("Couldn't start the installer: {error}"))?;
+  let mut command = Command::new(staged.scratch.download());
+  command.args(installer_args(std::process::id(), folder));
+  let (events, cancel) =
+    install::run(command).map_err(|error| format!("Couldn't start the installer: {error}"))?;
+  wait_until_ready(&staged.scratch.0.join(READY), &events, &cancel, READY_LIMIT)?;
   // The installer runs from the folder, so it stays until a later update clears what is left.
   std::mem::forget(staged.scratch);
+  Ok(())
+}
+
+/// Waits for the installer to write `ready`. Until then nothing would open Visr again, so one that
+/// ends before, or takes longer than `limit`, is a failure while Visr is still open.
+fn wait_until_ready(
+  ready: &Path,
+  events: &Receiver<Event>,
+  cancel: &Cancel,
+  limit: Duration,
+) -> Result<(), String> {
+  let deadline = Instant::now() + limit;
+  while !ready.exists() {
+    match events.recv_timeout(READY_POLL) {
+      Ok(Event::Finished(status)) => {
+        install::install_outcome(status)?;
+        return Err("The installer ended without installing.".to_string());
+      }
+      Err(RecvTimeoutError::Disconnected) => return Err("The installer was lost.".to_string()),
+      Ok(Event::Line(_)) | Err(RecvTimeoutError::Timeout) => {}
+    }
+    if Instant::now() >= deadline {
+      cancel.cancel();
+      return Err("The installer took too long to start.".to_string());
+    }
+  }
   Ok(())
 }
 
@@ -601,7 +641,6 @@ mod windows_tests {
   use std::net::TcpListener;
 
   use super::*;
-  use crate::setup::install;
 
   #[test]
   fn a_cancelled_download_leaves_nothing() {
@@ -614,7 +653,7 @@ mod windows_tests {
       .args(["-sS", "--noproxy", "*", "--no-buffer", "-o"])
       .arg(scratch.download())
       .arg(format!("http://{address}/"));
-    let (_events, cancel) = install::run(command).expect("curl starts");
+    let (events, cancel) = install::run(command).expect("curl starts");
     // Answers with part of the file and keeps the rest waiting.
     let (mut client, _) = server.accept().expect("curl asks");
     client
@@ -626,8 +665,56 @@ mod windows_tests {
     });
     assert!(begun);
     cancel.cancel();
-    drop(scratch);
+    assert!(finish_download(&events, scratch).is_none());
     assert!(!folder.exists());
+  }
+
+  /// Runs a program of Windows as the installer.
+  fn wait_for(program: &str, args: &[&str], limit: Duration) -> Result<(), String> {
+    let scratch = Scratch::new().expect("a folder");
+    let mut command = Command::new(system_program(program));
+    command.args(args);
+    let (events, cancel) = install::run(command).expect("it starts");
+    wait_until_ready(&scratch.0.join(READY), &events, &cancel, limit)
+  }
+
+  #[test]
+  fn an_installer_that_is_never_ready_is_a_failure() {
+    assert_eq!(
+      wait_for("cmd.exe", &["/c", "exit 3"], READY_LIMIT),
+      Err("The installer stopped with code 3.".into())
+    );
+    assert_eq!(
+      wait_for("cmd.exe", &["/c", "exit 0"], READY_LIMIT),
+      Err("The installer ended without installing.".into())
+    );
+    assert_eq!(
+      wait_for(
+        "ping.exe",
+        &["-n", "20", "127.0.0.1"],
+        Duration::from_millis(200)
+      ),
+      Err("The installer took too long to start.".into())
+    );
+  }
+
+  #[test]
+  fn a_ready_installer_is_left_running() {
+    let scratch = Scratch::new().expect("a folder");
+    let ready = scratch.0.join(READY);
+    std::fs::write(&ready, "").expect("a new file");
+    let mut command = Command::new(system_program("ping.exe"));
+    command.args(["-n", "20", "127.0.0.1"]);
+    let (events, cancel) = install::run(command).expect("it starts");
+    assert_eq!(
+      wait_until_ready(&ready, &events, &cancel, READY_LIMIT),
+      Ok(())
+    );
+    let ended = events
+      .try_iter()
+      .any(|event| matches!(event, Event::Finished(_)));
+    cancel.cancel();
+    assert!(!ended);
   }
 
   #[test]

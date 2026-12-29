@@ -5,7 +5,7 @@ use super::settings::{Section, open_settings_on};
 use super::*;
 use crate::about::VERSION;
 use crate::self_update::{self, Scratch, Staged};
-use crate::setup::install::{self, Cancel, Event};
+use crate::setup::install::{self, Cancel};
 
 /// Where the install of a newer Visr is.
 #[derive(Default)]
@@ -50,7 +50,6 @@ impl VisrInstall {
 
   /// Ends a download that is running.
   fn stop(&mut self) {
-    // First, as the task's folder can't be deleted on Windows while the download writes in it.
     if let Step::Downloading(cancel) = std::mem::take(&mut self.step) {
       cancel.cancel();
     }
@@ -134,14 +133,10 @@ impl Workspace {
     self.visr_install._task = Some(cx.spawn(async move |this, cx| {
       let downloaded = cx
         .background_executor()
-        .spawn(async move {
-          events
-            .into_iter()
-            .any(|event| matches!(event, Event::Finished(Ok(status)) if status.success()))
-        })
+        .spawn(async move { self_update::finish_download(&events, scratch) })
         .await;
       let going_on = this.update(cx, |workspace, cx| {
-        workspace.visr_install.step = if downloaded {
+        workspace.visr_install.step = if downloaded.is_some() {
           Step::Checking
         } else {
           Step::Failed(format!(
@@ -151,9 +146,9 @@ impl Workspace {
         cx.notify();
         downloaded
       });
-      if !going_on.unwrap_or(false) {
+      let Ok(Some(scratch)) = going_on else {
         return;
-      }
+      };
       let staged = cx
         .background_executor()
         .spawn(async move { self_update::stage(&version, scratch) })

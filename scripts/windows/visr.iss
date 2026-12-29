@@ -49,8 +49,8 @@ Filename: "{app}\{#AppExeName}"; Description: "Launch Visr"; Flags: nowait posti
 
 [Code]
 { Visr updates itself by running this installer silently with /UPDATEFROM=<its process id> and /DIR
-  (start_installer in crates/app/src/self_update.rs). Setup then waits for Visr to close, and opens
-  it again at the end, also when it couldn't install. }
+  (start_installer in crates/app/src/self_update.rs). Setup says it is ready, waits for Visr to
+  close, and opens it again at the end, also when it couldn't install. }
 
 const
   PROCESS_SYNCHRONIZE = $00100000;
@@ -79,6 +79,9 @@ begin
   Result := True;
   if UpdatingProcess = 0 then
     Exit;
+  { Visr stays open until this file is there (READY in crates/app/src/self_update.rs): from here on,
+    DeinitializeSetup opens it again. }
+  SaveStringToFile(ExpandConstant('{src}\ready'), '', False);
   { It can't be opened once it has closed. }
   Process := OpenProcess(PROCESS_SYNCHRONIZE, False, UpdatingProcess);
   if Process <> 0 then

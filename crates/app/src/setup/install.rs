@@ -222,10 +222,7 @@ impl Cancel {
         .args(["/T", "/F", "/PID", &self.pid.to_string()])
         .status();
     }
-    let mut child = self.child.lock().unwrap();
-    let _ = child.kill();
-    // Windows doesn't delete a file the program still has open, and what it wrote is removed next.
-    let _ = child.wait();
+    let _ = self.child.lock().unwrap().kill();
   }
 }
 
