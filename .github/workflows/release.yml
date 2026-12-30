@@ -60,7 +60,7 @@ jobs:
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          # visr.iss needs Inno Setup 6.3 or later (x64compatible); the wrapper looks for version 6.
+          # visr.iss needs Inno Setup 6.7 or later (RedirectionGuard); the wrapper looks for version 6.
           choco install innosetup --version 6.7.1 --yes --no-progress
           if ($env:GITHUB_REF -like 'refs/tags/*') {
             $version = $env:GITHUB_REF_NAME

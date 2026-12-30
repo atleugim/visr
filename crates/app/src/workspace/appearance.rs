@@ -433,6 +433,7 @@ impl Workspace {
         .await;
       let _ = this.update(cx, |workspace, cx| {
         workspace._appearance_write = None;
+        workspace.config_file.saved();
         let saved = std::mem::take(&mut workspace.appearance_saving);
         match written {
           Ok(()) => workspace.appearance_notice = None,

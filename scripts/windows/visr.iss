@@ -1,4 +1,4 @@
-; Inno Setup script for the Visr installer; it needs Inno Setup 6.3 or later (x64compatible).
+; Inno Setup script for the Visr installer; it needs Inno Setup 6.7 or later (RedirectionGuard).
 ; scripts/windows/build-installer.ps1 sets the environment variables below and runs it.
 ; The layout follows the Sonora installer (GPL-3.0-or-later, same as Visr):
 ; https://github.com/atleugim/sonora, scripts/windows/sonora.iss. Only the structure was
@@ -33,6 +33,10 @@ ArchitecturesAllowed={#Arch}
 ArchitecturesInstallIn64BitMode={#Arch}
 ; Per-user only: no administrator prompt, and no option to install for all users.
 PrivilegesRequired=lowest
+; The programs Setup opens inherit this protection, down to the terminals of Visr, where pnpm and
+; others then can't follow the junctions they made. It guards what Setup does as an administrator,
+; which it never asks to be. Someone who runs it as one goes without the protection.
+RedirectionGuard=no
 WizardStyle=modern
 
 [Files]
