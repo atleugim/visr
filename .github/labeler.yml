@@ -2,6 +2,10 @@
 # area gets no label. The labeler workflow owns these labels (sync-labels), so it also removes one
 # when its files are no longer part of the PR.
 
+# CodeRabbit skips the pull requests with this label.
+release:
+  - head-branch: '^chore/release-'
+
 ui:
   - changed-files:
       - any-glob-to-any-file: crates/ui/**
