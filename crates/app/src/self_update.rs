@@ -123,7 +123,8 @@ pub(crate) fn download_command(version: &str, scratch: &Scratch) -> Option<Comma
 }
 
 /// Waits for the download into `scratch` to end, and gives the folder back when it worked.
-/// Otherwise the folder goes away, which on Windows only works once the program has closed its file.
+/// Otherwise the folder goes away, which on Windows only works once the program has closed its
+/// file.
 pub(crate) fn finish_download(events: &Receiver<Event>, scratch: Scratch) -> Option<Scratch> {
   events
     .iter()
