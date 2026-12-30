@@ -13,6 +13,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Updates section, where you can also look for one yourself
 - Install a new version of Visr from the Updates section: it downloads it, and restarts when you say
   so, while your terminals keep running
+- Copy text in a terminal just by selecting it: turn on Copy on select, in the General section of
+  Settings, or with `copy_on_select = true`
 - Turn off looking for updates with Check for updates automatically, in the Updates section of
   Settings, or with `check_for_updates = false`
 

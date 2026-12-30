@@ -177,9 +177,11 @@ impl Screen {
     self.alt_screen() && self.term.mode().contains(TermMode::ALTERNATE_SCROLL)
   }
 
-  /// Positive goes back into history.
-  pub fn scroll(&mut self, lines: i32) {
+  /// Positive goes back into history. Returns whether the view moved: it stops at either end.
+  pub fn scroll(&mut self, lines: i32) -> bool {
+    let before = self.display_offset();
     self.term.scroll_display(Scroll::Delta(lines));
+    self.display_offset() != before
   }
 
   /// Returns the view to the live screen.

@@ -119,7 +119,9 @@ use crate::input;
 use crate::notice;
 use crate::opening::Opening;
 use crate::system_appearance;
-use crate::terminal_view::{FilesDropped, Output, PaneFocused, TerminalColors, TerminalView, hsla};
+use crate::terminal_view::{
+  FilesDropped, Output, PaneFocused, Selected, TerminalColors, TerminalView, hsla,
+};
 use crate::wallpaper;
 
 const RECONNECT_INTERVAL: Duration = Duration::from_secs(1);
@@ -203,6 +205,7 @@ struct Pane {
   _dropped: Subscription,
   _focused: Subscription,
   _output: Subscription,
+  _selected: Subscription,
 }
 
 /// The window's content: sidebar, tabs and panes, and side panel.

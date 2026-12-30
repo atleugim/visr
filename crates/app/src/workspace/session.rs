@@ -1,6 +1,8 @@
 //! Talking to the core: the connection's notices, saving the layout, and starting and ending
 //! terminals.
 
+use gpui::ClipboardItem;
+
 use super::*;
 use crate::agents::Agent;
 
@@ -115,11 +117,17 @@ impl Workspace {
     let dropped = cx.subscribe(&view, |workspace, _, dropped: &FilesDropped, cx| {
       workspace.note_dropped(&dropped.left_out, cx);
     });
+    let selected = cx.subscribe(&view, |workspace, _, selected: &Selected, cx| {
+      if workspace.config.copy_on_select {
+        cx.write_to_clipboard(ClipboardItem::new_string(selected.0.clone()));
+      }
+    });
     Some(Pane {
       view,
       _dropped: dropped,
       _focused: focused,
       _output: output,
+      _selected: selected,
     })
   }
 

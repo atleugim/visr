@@ -204,6 +204,7 @@ pub(super) struct Handles {
   pub(super) opacity: FocusHandle,
   pub(super) blur: FocusHandle,
   pub(super) graph_view: FocusHandle,
+  pub(super) copy_on_select: FocusHandle,
   pub(super) notify_needs_you: FocusHandle,
   pub(super) notify_done: FocusHandle,
   pub(super) notify_sound: FocusHandle,
@@ -244,6 +245,7 @@ impl Handles {
       opacity: tab_stop(cx),
       blur: tab_stop(cx),
       graph_view: tab_stop(cx),
+      copy_on_select: tab_stop(cx),
       notify_needs_you: tab_stop(cx),
       notify_done: tab_stop(cx),
       notify_sound: tab_stop(cx),
@@ -787,7 +789,10 @@ impl Settings {
     let config = &workspace.config;
     match self.section {
       Section::General => {
-        !config.graph_view || config.new_terminal_folder.is_some() || config.editor.is_some()
+        !config.graph_view
+          || config.copy_on_select
+          || config.new_terminal_folder.is_some()
+          || config.editor.is_some()
       }
       Section::Appearance => {
         config.theme != ThemeChoice::default()
@@ -810,7 +815,7 @@ impl Settings {
     let detail = match section {
       Section::General => {
         "Folders and files will open in the first code editor found, new terminals will open in \
-         your home folder, and the graph view will be on."
+         your home folder, the graph view will be on, and selecting text won't copy it."
       }
       Section::Appearance => {
         "The themes and the fonts will go back to their defaults, and the wallpaper, opacity and \
@@ -846,6 +851,7 @@ impl Settings {
         self.edit_workspace(cx, |workspace, cx| {
           workspace.set_new_terminal_folder(None, cx);
           workspace.set_editor(None, cx);
+          workspace.set_copy_on_select(false, cx);
         });
       }
       Section::Appearance => {

@@ -63,6 +63,17 @@ pub fn set_graph_view(text: &str, on: bool) -> Result<String, ConfigError> {
   set_on_by_default(text, "graph_view", on)
 }
 
+/// Writes `copy_on_select = true`, or removes the line for the default, which is off.
+pub fn set_copy_on_select(text: &str, on: bool) -> Result<String, ConfigError> {
+  let mut doc = parse(text)?;
+  if on {
+    set_value(doc.as_table_mut(), "copy_on_select", true.into());
+  } else {
+    remove_keeping_comment(&mut doc, "copy_on_select");
+  }
+  Ok(doc.to_string())
+}
+
 /// Writes `check_for_updates = false`, or removes the line for the default, which is on.
 pub fn set_check_for_updates(text: &str, on: bool) -> Result<String, ConfigError> {
   set_on_by_default(text, "check_for_updates", on)
@@ -622,6 +633,14 @@ mod tests {
     let off = set_graph_view(HAND_WRITTEN, false).expect("valid");
     assert!(!Config::parse(&off).expect("valid").graph_view);
     assert_eq!(set_graph_view(&off, true).expect("valid"), HAND_WRITTEN);
+  }
+
+  #[test]
+  fn selecting_copies_only_once_the_file_turns_it_on() {
+    assert!(!Config::parse(HAND_WRITTEN).expect("valid").copy_on_select);
+    let on = set_copy_on_select(HAND_WRITTEN, true).expect("valid");
+    assert!(Config::parse(&on).expect("valid").copy_on_select);
+    assert_eq!(set_copy_on_select(&on, false).expect("valid"), HAND_WRITTEN);
   }
 
   #[test]

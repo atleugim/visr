@@ -20,6 +20,7 @@ mod markdown;
 mod menu;
 mod opening;
 mod release;
+mod selection;
 mod self_update;
 mod setup;
 mod sounds;

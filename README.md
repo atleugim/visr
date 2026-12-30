@@ -143,6 +143,9 @@ Changes apply as soon as you save the file, and it only needs what you want to c
 # Show sessions and their subagents as a graph.
 graph_view = true
 
+# Copy the text you select in a terminal, without pressing the copy shortcut. Off by default.
+copy_on_select = true
+
 # Look for new versions of Visr and herdr-core when Visr opens and once a day.
 check_for_updates = true
 
