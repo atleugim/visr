@@ -1,6 +1,7 @@
 //! The status of a session as an icon, whose shape says it without the color, or as a dot in a
 //! row, which moves while there is work under way or a person is needed.
 
+use std::ops::Range;
 use std::time::Instant;
 
 use gpui::{
@@ -125,8 +126,8 @@ impl RenderOnce for StatusDot {
     match change.stage(now) {
       Stage::Moving(progress) => {
         window.request_animation_frame();
-        let pose = morph(change.from, change.to, progress, change.leaving);
-        let color = mix(change.from.color(colors), to, pose.tint);
+        let pose = morph(&change, progress);
+        let color = mix(change.from.color(colors)..to, pose.tint);
         draw(room, pose, color)
       }
       Stage::Holding => {
@@ -312,12 +313,12 @@ fn draw(room: Div, pose: Pose, color: Hsla) -> Div {
 fn at_rest(room: Div, mark: StatusMark, color: Hsla) -> Div {
   match mark {
     StatusMark::Working => {
-      let at = |x: f32| Part::round(x, CRAWLER).transformation();
+      let at = |x: f32| Part::round(CRAWLER).at(x).transformation();
       room
         .children(
           three_dots().map(|part| dot_mark(color).with_transformation(part.transformation())),
         )
-        .child(motion::sweeping(dot_mark(color), at(-SPREAD), at(SPREAD)))
+        .child(motion::sweeping(dot_mark(color), at(-SPREAD)..at(SPREAD)))
     }
     StatusMark::NeedsYou => room
       .child(motion::rippling(dot_mark(color), RING_SPREAD))
@@ -355,13 +356,18 @@ impl Part {
     shown: false,
   };
 
-  fn round(x: f32, scale: f32) -> Self {
+  /// A round part `scale` times a whole dot, in the middle.
+  fn round(scale: f32) -> Self {
     Self {
-      x,
+      x: 0.0,
       width: scale,
       height: scale,
       shown: true,
     }
+  }
+
+  fn at(self, x: f32) -> Self {
+    Self { x, ..self }
   }
 
   fn transformation(&self) -> Transformation {
@@ -392,9 +398,9 @@ struct Pose {
 /// for the rest.
 fn rest(mark: StatusMark) -> Pose {
   let (marks, crawler) = if mark == StatusMark::Working {
-    (three_dots(), Some(Part::round(-SPREAD, CRAWLER)))
+    (three_dots(), Some(Part::round(CRAWLER).at(-SPREAD)))
   } else {
-    ([Part::HIDDEN, Part::round(0.0, 1.0), Part::HIDDEN], None)
+    ([Part::HIDDEN, Part::round(1.0), Part::HIDDEN], None)
   };
   Pose {
     marks,
@@ -407,25 +413,29 @@ fn rest(mark: StatusMark) -> Pose {
 /// The three small dots of work under way, side by side.
 fn three_dots() -> [Part; 3] {
   [
-    Part::round(-SPREAD, SMALL),
-    Part::round(0.0, SMALL),
-    Part::round(SPREAD, SMALL),
+    Part::round(SMALL).at(-SPREAD),
+    Part::round(SMALL),
+    Part::round(SMALL).at(SPREAD),
   ]
 }
 
-/// The dot `progress` of the way, from 0 to 1, through its change from `from` to `to`. The three
+/// The dot `progress` of the way, from 0 to 1, through `change`. The three
 /// small dots of work under way are drawn in to the middle and burst into one dot, or one dot
 /// shrinks and lets them out; between two one-dot statuses the dot squashes and bounces. It
 /// starts from how the old status's loop was drawn, `leaving`, and eases out of its beat and ring
 /// early on.
-fn morph(from: StatusMark, to: StatusMark, progress: f32, leaving: Leaving) -> Pose {
-  let pose = match (from == StatusMark::Working, to == StatusMark::Working) {
-    (true, true) => rest(to),
-    (true, false) => gather(progress, leaving.sweep),
+fn morph(change: &Change, progress: f32) -> Pose {
+  let leaving = change.leaving;
+  let pose = match (
+    change.from == StatusMark::Working,
+    change.to == StatusMark::Working,
+  ) {
+    (true, true) => rest(change.to),
+    (true, false) => gather(progress, leaving),
     (false, true) => scatter(progress),
     (false, false) => bounce(progress),
   };
-  let settled = phase(progress, 0.0, 0.2);
+  let settled = phase(progress, 0.0..0.2);
   let beat = leaving.beat + (1.0 - leaving.beat) * settled;
   Pose {
     marks: pose.marks.map(|part| Part {
@@ -442,24 +452,21 @@ fn morph(from: StatusMark, to: StatusMark, progress: f32, leaving: Leaving) -> P
 }
 
 /// Three small dots drawn in to the middle, which squashes as they hit it and swells into one
-/// dot. The crawling dot, `sweep` of the way across, is drawn in with them and shrinks.
-fn gather(progress: f32, sweep: f32) -> Pose {
-  let pulled = phase(progress, 0.0, 0.31);
+/// dot. The crawling dot is drawn in with them from where it was, `leaving`, and shrinks.
+fn gather(progress: f32, leaving: Leaving) -> Pose {
+  let pulled = phase(progress, 0.0..0.31);
   let crawler = (pulled < 1.0).then(|| {
-    let x = SPREAD * (2.0 * sweep - 1.0);
-    Part::round(
-      x * (1.0 - pulled * pulled),
-      CRAWLER + (SMALL - CRAWLER) * pulled,
-    )
+    let x = SPREAD * (2.0 * leaving.sweep - 1.0);
+    Part::round(CRAWLER + (SMALL - CRAWLER) * pulled).at(x * (1.0 - pulled * pulled))
   });
   let side = |sign: f32| {
     if pulled < 1.0 {
-      Part::round(sign * SPREAD * (1.0 - pulled * pulled), SMALL)
+      Part::round(SMALL).at(sign * SPREAD * (1.0 - pulled * pulled))
     } else {
       Part::HIDDEN
     }
   };
-  let swell = phase(progress, 0.3, 0.99);
+  let swell = phase(progress, 0.3..0.99);
   let middle = Part {
     x: 0.0,
     width: track(
@@ -488,44 +495,41 @@ fn gather(progress: f32, sweep: f32) -> Pose {
     marks: [side(-1.0), middle, side(1.0)],
     crawler,
     ring: None,
-    tint: phase(progress, 0.31, 0.62),
+    tint: phase(progress, 0.31..0.62),
   }
 }
 
 /// One dot that shrinks and lets two small dots out to its sides, which fly a little past their
 /// place and settle; then the left one swells, as the crawling dot starts there.
 fn scatter(progress: f32) -> Pose {
-  let shrunk = phase(progress, 0.0, 0.2);
+  let shrunk = phase(progress, 0.0..0.2);
   let scale = if shrunk < 1.0 {
     1.0 - (1.0 - SMALL) * shrunk * shrunk
   } else {
     SMALL
   };
-  let middle = Part::round(0.0, scale);
-  let out = phase(progress, 0.2, 0.69);
+  let middle = Part::round(scale);
+  let out = phase(progress, 0.2..0.69);
   let side = |sign: f32| {
     if shrunk < 1.0 {
       Part::HIDDEN
     } else {
-      Part::round(
-        sign * track(out, &[(0.0, 0.0), (0.75, OVERSHOOT), (1.0, SPREAD)]),
-        SMALL,
-      )
+      Part::round(SMALL).at(sign * track(out, &[(0.0, 0.0), (0.75, OVERSHOOT), (1.0, SPREAD)]))
     }
   };
-  let grown = phase(progress, 0.69, 1.0);
-  let crawler = (grown > 0.0).then(|| Part::round(-SPREAD, SMALL + (CRAWLER - SMALL) * grown));
+  let grown = phase(progress, 0.69..1.0);
+  let crawler = (grown > 0.0).then(|| Part::round(SMALL + (CRAWLER - SMALL) * grown).at(-SPREAD));
   Pose {
     marks: [side(-1.0), middle, side(1.0)],
     crawler,
     ring: None,
-    tint: phase(progress, 0.0, 0.3),
+    tint: phase(progress, 0.0..0.3),
   }
 }
 
 /// One dot that squashes and bounces back as it takes the new color.
 fn bounce(progress: f32) -> Pose {
-  let squash = phase(progress, 0.0, 0.56);
+  let squash = phase(progress, 0.0..0.56);
   let middle = Part {
     x: 0.0,
     width: track(squash, &[(0.0, 1.0), (0.35, 1.3), (0.7, 0.94), (1.0, 1.0)]),
@@ -536,13 +540,13 @@ fn bounce(progress: f32) -> Pose {
     marks: [Part::HIDDEN, middle, Part::HIDDEN],
     crawler: None,
     ring: None,
-    tint: phase(progress, 0.0, 0.3),
+    tint: phase(progress, 0.0..0.3),
   }
 }
 
-/// How far `progress` is through the part of a change from `start` to `end`, from 0 to 1.
-fn phase(progress: f32, start: f32, end: f32) -> f32 {
-  ((progress - start) / (end - start)).clamp(0.0, 1.0)
+/// How far `progress` is through `part` of a change, from 0 to 1.
+fn phase(progress: f32, part: Range<f32>) -> f32 {
+  ((progress - part.start) / (part.end - part.start)).clamp(0.0, 1.0)
 }
 
 /// The value at `at`, from 0 to 1, of a track through `keys`, easing in and out between each
@@ -563,10 +567,9 @@ fn track(at: f32, keys: &[(f32, f32)]) -> f32 {
   from + (to - from) * t * t * (3.0 - 2.0 * t)
 }
 
-/// The color `t` of the way from `from` to `to`, mixed in RGB so it never passes through a
-/// third hue.
-fn mix(from: Hsla, to: Hsla, t: f32) -> Hsla {
-  let (from, to) = (Rgba::from(from), Rgba::from(to));
+/// The color `t` of the way across `colors`, mixed in RGB so it never passes through a third hue.
+fn mix(colors: Range<Hsla>, t: f32) -> Hsla {
+  let (from, to) = (Rgba::from(colors.start), Rgba::from(colors.end));
   let lerp = |a: f32, b: f32| a + (b - a) * t;
   Hsla::from(Rgba {
     r: lerp(from.r, to.r),
@@ -580,6 +583,16 @@ fn mix(from: Hsla, to: Hsla, t: f32) -> Hsla {
 mod tests {
   use super::*;
 
+  fn change(from: StatusMark, to: StatusMark, leaving: Leaving) -> Change {
+    Change {
+      from,
+      to,
+      at: None,
+      leaving,
+      settles: None,
+    }
+  }
+
   const MARKS: [StatusMark; 5] = [
     StatusMark::Idle,
     StatusMark::Working,
@@ -592,8 +605,8 @@ mod tests {
   fn a_change_of_shape_starts_and_ends_at_rest() {
     for from in MARKS {
       for to in MARKS {
-        let start = morph(from, to, 0.0, Leaving::STILL);
-        let end = morph(from, to, 1.0, Leaving::STILL);
+        let start = morph(&change(from, to, Leaving::STILL), 0.0);
+        let end = morph(&change(from, to, Leaving::STILL), 1.0);
         assert_eq!(start.marks, rest(from).marks, "{from:?} to {to:?} at 0");
         assert_eq!(start.crawler, rest(from).crawler, "{from:?} to {to:?} at 0");
         assert_eq!(end.marks, rest(to).marks, "{from:?} to {to:?} at 1");
@@ -613,10 +626,16 @@ mod tests {
         alpha: 0.3,
       }),
     };
-    let start = morph(StatusMark::NeedsYou, StatusMark::Done, 0.0, leaving);
+    let start = morph(
+      &change(StatusMark::NeedsYou, StatusMark::Done, leaving),
+      0.0,
+    );
     assert_eq!(start.marks[1].width, 1.2);
     assert_eq!(start.ring.map(|ring| ring.alpha), Some(0.3));
-    let settled = morph(StatusMark::NeedsYou, StatusMark::Done, 0.2, leaving);
+    let settled = morph(
+      &change(StatusMark::NeedsYou, StatusMark::Done, leaving),
+      0.2,
+    );
     assert_eq!(settled.marks[1].width, bounce(0.2).marks[1].width);
     assert_eq!(settled.ring.map(|ring| ring.alpha), Some(0.0));
   }
@@ -627,17 +646,17 @@ mod tests {
       sweep: 1.0,
       ..Leaving::STILL
     };
-    let start = morph(StatusMark::Working, StatusMark::Done, 0.0, across);
-    assert_eq!(start.crawler, Some(Part::round(SPREAD, CRAWLER)));
-    let met = morph(StatusMark::Working, StatusMark::Done, 0.32, across);
+    let start = morph(&change(StatusMark::Working, StatusMark::Done, across), 0.0);
+    assert_eq!(start.crawler, Some(Part::round(CRAWLER).at(SPREAD)));
+    let met = morph(&change(StatusMark::Working, StatusMark::Done, across), 0.32);
     assert_eq!(met.crawler, None);
   }
 
   #[test]
   fn gathering_dots_meet_in_the_middle_before_they_hide() {
-    let hit = gather(0.309, 0.0);
+    let hit = gather(0.309, Leaving::STILL);
     assert!(hit.marks[0].x.abs() < 0.1 && hit.marks[0].shown);
-    assert!(!gather(0.32, 0.0).marks[0].shown);
+    assert!(!gather(0.32, Leaving::STILL).marks[0].shown);
   }
 
   #[test]

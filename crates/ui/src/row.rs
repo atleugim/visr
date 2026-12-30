@@ -130,15 +130,16 @@ pub fn setting_row(name: impl IntoElement, control: impl IntoElement) -> Div {
     )
 }
 
-/// Something in a row that takes room only while `shown`, such as a button that shows on hover.
-/// Its room opens and closes over a short time, so what sits before it slides aside instead of
-/// jumping. Closed, it gives back the row's gap too, so what sits before it takes its place.
+/// Something at the end of a row that shows only while `shown`, such as a button that shows on
+/// hover, with its children before it. Hidden, the children sit in its place; shown, they slide
+/// aside over a short time. Its room is always kept, so the rest of the row never moves.
 #[derive(IntoElement)]
 pub struct RowReveal {
   id: ElementId,
   width: f32,
   shown: bool,
   child: AnyElement,
+  pushed: Vec<AnyElement>,
 }
 
 impl RowReveal {
@@ -149,7 +150,14 @@ impl RowReveal {
       width,
       shown,
       child: child.into_any_element(),
+      pushed: Vec::new(),
     }
+  }
+}
+
+impl ParentElement for RowReveal {
+  fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+    self.pushed.extend(elements);
   }
 }
 
@@ -160,11 +168,23 @@ impl RenderOnce for RowReveal {
     div()
       .flex_none()
       .flex()
-      .justify_end()
-      .overflow_hidden()
-      .w(px(self.width * open))
-      .ml(px(-ROW_GAP * (1.0 - open)))
-      .opacity(open)
-      .child(div().flex_none().w(px(self.width)).child(self.child))
+      .items_center()
+      .gap(px(ROW_GAP))
+      .child(
+        div()
+          .flex()
+          .items_center()
+          .gap(px(ROW_GAP))
+          .relative()
+          .left(px((self.width + ROW_GAP) * (1.0 - open)))
+          .children(self.pushed),
+      )
+      .child(
+        div()
+          .flex_none()
+          .w(px(self.width))
+          .opacity(open)
+          .child(self.child),
+      )
   }
 }

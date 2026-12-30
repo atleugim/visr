@@ -34,11 +34,10 @@ struct SidebarRow {
   on_open: Option<OnOpen>,
   /// Drawn before a folder's graph button.
   add_button: Option<AnyElement>,
-  /// Drawn just before a session's close button, or at the end of a folder's line.
+  /// Drawn just before a session's dot, or before a folder's.
   graph_button: Option<AnyElement>,
 }
 
-/// The status a row's dot shows for its indicator.
 fn indicator_mark(indicator: Indicator) -> StatusMark {
   match indicator {
     Indicator::Quiet => StatusMark::Idle,
@@ -360,13 +359,14 @@ impl Workspace {
       is_live,
       in_folder,
       on_open,
-      mut add_button,
-      mut graph_button,
+      add_button,
+      graph_button,
     } = content;
     let (id, row) = match &key {
       SidebarKey::Row(row) => (format!("row-{row}"), Some(row.clone())),
       SidebarKey::Folder(folder) => (format!("folder-{folder}"), None),
     };
+    let id = ElementId::Name(SharedString::from(id));
     let dim = colors.text_muted;
     let renaming = self
       .renaming
@@ -414,7 +414,10 @@ impl Workspace {
         .child(name)
         .into_any_element(),
     };
-    let end = match row {
+    let status = StatusDot::new((id.clone(), "dot"), indicator.map(indicator_mark));
+    // A session's dot and graph button sit where its close button goes while that is hidden. A
+    // folder's dot comes last, so it lines up with theirs.
+    let trailing: [Option<AnyElement>; 3] = match row {
       Some(closing) => {
         let button = icon_button_with_style(
           SharedString::from(format!("close-{closing}")),
@@ -433,23 +436,27 @@ impl Workspace {
         }));
         // A live row shows its close button on hover only; a finished one always offers it.
         let shown = !is_live || self.hovered_line.as_ref() == Some(&key);
-        RowReveal::new(
-          SharedString::from(format!("close-room-{id}")),
+        let reveal = RowReveal::new(
+          (id.clone(), "close-room"),
           SIDEBAR_ACTION_SIZE,
           shown,
           button,
         )
-        .into_any_element()
+        .children(graph_button)
+        .child(status);
+        [Some(reveal.into_any_element()), None, None]
       }
-      None => graph_button.take().unwrap_or_else(|| {
-        // The room the graph button would take goes before the +, so the dot stays where it is
-        // when an agent starts.
-        let room = self
-          .config
-          .graph_view
-          .then(|| action_slot().into_any_element());
-        std::mem::replace(&mut add_button, room).unwrap_or_else(|| action_slot().into_any_element())
-      }),
+      None => {
+        // The graph button's room is kept, so the + doesn't move when an agent starts.
+        let graph = graph_button.or_else(|| {
+          self
+            .config
+            .graph_view
+            .then(|| action_slot().into_any_element())
+        });
+        let add = add_button.unwrap_or_else(|| action_slot().into_any_element());
+        [Some(add), graph, Some(status.into_any_element())]
+      }
     };
     let blocked = matches!(key, SidebarKey::Folder(_)).then(|| {
       action_slot()
@@ -462,11 +469,7 @@ impl Workspace {
       let store = Rc::clone(&self.active_row_bounds);
       panes::measure(move |bounds| *store.borrow_mut() = Some(bounds))
     });
-    let status = StatusDot::new(
-      SharedString::from(format!("dot-{id}")),
-      indicator.map(indicator_mark),
-    );
-    list_row(SharedString::from(id), RowSize::Regular, is_active, colors)
+    list_row(id, RowSize::Regular, is_active, colors)
       .mx_2()
       .group("row")
       .when_some(on_open, |line, on_open| {
@@ -494,12 +497,7 @@ impl Workspace {
       .child(icon)
       .child(label)
       .children(blocked)
-      // A session's dot sits next to its close button's room, after the graph button, so it takes
-      // that room while the close button is hidden.
-      .children(graph_button)
-      .child(status)
-      .children(add_button)
-      .child(end)
+      .children(trailing.into_iter().flatten())
       .children(marker)
       .into_any_element()
   }

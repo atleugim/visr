@@ -1,6 +1,7 @@
 //! Values that ease from one number to another over a short time, for layout changes that should
 //! move instead of jump.
 
+use std::ops::Range;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -81,12 +82,12 @@ pub(crate) fn morph_duration() -> Duration {
   unless_reduced(MORPH)
 }
 
-/// Moves `mark` from `from` to `to` and back, easing at each end, to say there is work under way.
-pub(crate) fn sweeping(mark: Svg, from: Transformation, to: Transformation) -> Svg {
+/// Moves `mark` across `poses` and back, easing at each end, to say there is work under way.
+pub(crate) fn sweeping(mark: Svg, poses: Range<Transformation>) -> Svg {
   mark.with_timed_transformation(
     TimedTransformation::new(unless_reduced(SWEEP))
-      .from(from)
-      .to(to)
+      .from(poses.start)
+      .to(poses.end)
       .with_easing(Easing::EaseInOut)
       .alternate()
       .with_max_fps(MARK_FPS),

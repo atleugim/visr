@@ -9,10 +9,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- A session in the sidebar shows three dots that swell in turn while its agent works, and a
-  beating dot when it needs you; when its status changes, the dots gather into one or come out of it
-- The dot of a session sits where its close button goes, and slides aside when the pointer brings
-  the close button in
+- The sidebar dot moves while an agent works, beats when it needs you, and morphs between states
+- A live session's dot sits where its close button goes and slides aside on hover
 
 ## [0.6.0] - 2026-12-29
 
