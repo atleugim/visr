@@ -24,7 +24,7 @@ rm -f SHA256SUMS.minisig
 # The checksums have to be those of the files published, and of this version.
 shasum -a 256 -c SHA256SUMS
 for ending in macos-universal.dmg windows-x64.exe windows-arm64.exe; do
-  grep -qF "  visr-$tag-$ending" SHA256SUMS \
+  awk -v name="visr-$tag-$ending" '$2 == name { found = 1 } END { exit !found }' SHA256SUMS \
     || { echo "SHA256SUMS has no visr-$tag-$ending" >&2; exit 1; }
 done
 
@@ -34,13 +34,14 @@ gh release view "$tag" --repo "$repo" --json author,publishedAt,url \
 read -r -p "Sign it, so every Visr offers it as an update? [y/N] " answer
 [ "$answer" = y ] || { echo "Not signed."; exit 1; }
 
-minisign -S -s "$secret" -t "visr $tag" -x SHA256SUMS.minisig -m SHA256SUMS
+# -H: Visr doesn't take the other kind of signature, which old versions of minisign make.
+minisign -S -H -s "$secret" -t "visr $tag" -x SHA256SUMS.minisig -m SHA256SUMS
 
 # Visr only takes these two keys.
 signed=false
 for key in release spare; do
   public="$root/packaging/keys/$key.pub"
-  if minisign -V -q -p "$public" -x SHA256SUMS.minisig -m SHA256SUMS 2>/dev/null; then
+  if minisign -V -H -q -p "$public" -x SHA256SUMS.minisig -m SHA256SUMS 2>/dev/null; then
     signed=true
   fi
 done
