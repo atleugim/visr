@@ -80,6 +80,12 @@ pub(crate) fn curl(url: &str) -> Result<Vec<u8>, String> {
   Err(format!("couldn't download {url}: {reason}"))
 }
 
+/// Whether an error of `curl` says the server has no such file, rather than that it couldn't be
+/// asked. curl exits the same way for every answer that is an error, so its words tell.
+pub(crate) fn is_missing(error: &str) -> bool {
+  error.contains("returned error: 404")
+}
+
 pub(crate) fn fetch_manifest(releases: &str) -> Result<Manifest, String> {
   let bytes = curl(&manifest_url(releases))?;
   String::from_utf8(bytes)

@@ -13,6 +13,7 @@ gpui_platform.workspace = true
 hc-client.workspace = true
 hc-proto.workspace = true
 image.workspace = true
+minisign-verify.workspace = true
 notify.workspace = true
 pulldown-cmark.workspace = true
 raw-window-handle.workspace = true

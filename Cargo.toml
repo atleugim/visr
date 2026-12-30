@@ -43,6 +43,7 @@ pulldown-cmark = { version = "0.13.6", default-features = false }
 toml = "1.2.1"
 toml_edit = "0.25.19"
 notify = "8.2.2"
+minisign-verify = "0.3.2"
 raw-window-handle = "0.6.2"
 winresource = "0.1.34"
 

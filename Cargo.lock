@@ -2740,6 +2740,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "minisign-verify"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "beec7eed7f5c4e28fcd0d431e33deda1cc005573e05cf652d00039e7a8877075"
+
+[[package]]
 name = "miniz_oxide"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5043,6 +5049,7 @@ dependencies = [
  "hc-client",
  "hc-proto",
  "image",
+ "minisign-verify",
  "notify",
  "pulldown-cmark",
  "raw-window-handle",
