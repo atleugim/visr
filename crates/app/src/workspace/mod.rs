@@ -106,6 +106,7 @@ use more_menu::MoreMenu;
 use notices::NoticeCardState;
 use panel::{OutputLook, PANEL_WIDTH, Panel, PanelSwitch, TreeState};
 use panel_keys::PanelKeys;
+use reload::ConfigFile;
 use resize::{Edge, EdgeDrag};
 pub(crate) use settings::open_settings;
 use sidebar::sidebar_keys;
@@ -127,17 +128,6 @@ use crate::wallpaper;
 const RECONNECT_INTERVAL: Duration = Duration::from_secs(1);
 /// How long the message about dropped files that weren't typed stays.
 const DROP_NOTICE_TIME: Duration = Duration::from_secs(8);
-
-/// The config file's modification time when last looked at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ConfigSeen {
-  /// No look yet: the first one only records.
-  NotYet,
-  /// The file did not exist, or could not be read.
-  Missing,
-  /// Last modified at this time.
-  At(SystemTime),
-}
 
 /// What a sidebar menu was opened on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -375,7 +365,7 @@ pub(crate) struct Workspace {
   focus_handle: FocusHandle,
   /// The keyboard's place in the menu that is open.
   menu_focus: FocusHandle,
-  config_seen: ConfigSeen,
+  config_file: ConfigFile,
   /// The look at the config file in flight; a newer one replaces it.
   _config_check: Option<Task<()>>,
   /// The theme file being read for a reload; a newer one replaces it.
@@ -557,7 +547,7 @@ impl Workspace {
       started_sizes: HashMap::new(),
       panel_focus: None,
       listing_tasks: HashMap::new(),
-      config_seen: ConfigSeen::NotYet,
+      config_file: ConfigFile::new(),
       _config_check: None,
       _theme_reload: None,
       _config_watch: Self::watch_config(window, cx),

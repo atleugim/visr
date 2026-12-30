@@ -1,4 +1,4 @@
-# Builds the Windows installer for an already built visr.exe with Inno Setup 6.3 or later.
+# Builds the Windows installer for an already built visr.exe with Inno Setup 6.7 or later.
 # The structure follows the Sonora script (GPL-3.0-or-later): scripts/windows/build-installer.ps1
 # in https://github.com/atleugim/sonora.
 # Run `scripts/licenses.sh target` first (it needs bash) and build with `cargo build --release`.

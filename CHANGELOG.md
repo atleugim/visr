@@ -29,6 +29,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   instead of sending the message
 - Shortcuts with Ctrl, Shift and a symbol, such as Ctrl+Shift+/, reach the programs that tell them
   apart
+- On Windows, pnpm and other programs that use junctions work in the terminals when the installer
+  opens Visr. If Visr was already installed, restart Windows once after updating
+- A setting changed while Visr rereads `config.toml` no longer goes back to what it was
 
 ## [0.5.1] - 2026-12-29
 
