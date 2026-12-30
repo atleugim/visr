@@ -312,6 +312,8 @@ pub(crate) struct Workspace {
   editors: Vec<Editor>,
   _editors_look: Option<Task<()>>,
   renaming: Option<Renaming>,
+  /// The sidebar line under the pointer, which shows its close button.
+  hovered_line: Option<SidebarKey>,
   /// Where the line being dragged in the sidebar would land; shown only while a drag is on.
   drop_spot: Option<DropSpot>,
   /// Whether files are being dragged over the window, from the side panel or from another app. A
@@ -556,6 +558,7 @@ impl Workspace {
       editors: editors::installed(),
       _editors_look: None,
       renaming: None,
+      hovered_line: None,
       drop_spot: None,
       files_dragged: false,
       sidebar_scroll: ScrollHandle::new(),

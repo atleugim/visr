@@ -55,6 +55,17 @@ solar_icons! {
   ICON_WORKING => "loader",
 }
 
+/// A filled circle. A status dot that moves is drawn with it, as only an SVG can move without
+/// drawing its view again.
+pub const ICON_DOT: &str = "icons/dot.svg";
+const DOT_SVG: &[u8] =
+  br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="8"/></svg>"#;
+
+/// Loads one of Visr's own shapes, such as [`ICON_DOT`], by the path GPUI uses to cache it.
+pub fn shape(path: &str) -> Option<&'static [u8]> {
+  (path == ICON_DOT).then_some(DOT_SVG)
+}
+
 /// Loads a Solar icon by the path GPUI uses to cache it.
 pub fn solar(path: &str) -> Option<&'static [u8]> {
   SOLAR

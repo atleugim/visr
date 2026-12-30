@@ -1,12 +1,18 @@
 //! The rows of lists: the sidebar's, the panels' and the settings'.
 
-use gpui::{Div, ElementId, FocusHandle, FontWeight, Stateful, Window, div, prelude::*, px};
+use gpui::{
+  AnyElement, App, Div, ElementId, FocusHandle, FontWeight, Stateful, Window, div, prelude::*, px,
+};
 
 use crate::colors::Colors;
+use crate::motion;
 use crate::states::{INNER_RING, control_ring, focus_visible};
 use crate::tokens::{
   COMPACT_ROW_HEIGHT, CONTROL_HEIGHT, RADIUS_LG, RADIUS_MD, ROW_HEIGHT, TEXT_BASE, TEXT_SM,
 };
+
+/// The space between the things in a row.
+const ROW_GAP: f32 = 8.0;
 
 /// How much room a row takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,7 +43,7 @@ pub fn row_frame(size: RowSize) -> Div {
     .px_2()
     .flex()
     .items_center()
-    .gap_2()
+    .gap(px(ROW_GAP))
     .rounded(px(size.radius()))
     .text_size(px(TEXT_SM))
     .when(size == RowSize::Regular, |row| {
@@ -122,4 +128,43 @@ pub fn setting_row(name: impl IntoElement, control: impl IntoElement) -> Div {
         .min_w_0()
         .child(control),
     )
+}
+
+/// Something in a row that takes room only while `shown`, such as a button that shows on hover.
+/// Its room opens and closes over a short time, so what sits before it slides aside instead of
+/// jumping. Closed, it gives back the row's gap too, so what sits before it takes its place.
+#[derive(IntoElement)]
+pub struct RowReveal {
+  id: ElementId,
+  width: f32,
+  shown: bool,
+  child: AnyElement,
+}
+
+impl RowReveal {
+  /// `child`, `width` pixels wide, in its own room in a row. `id` stays the same for that row.
+  pub fn new(id: impl Into<ElementId>, width: f32, shown: bool, child: impl IntoElement) -> Self {
+    Self {
+      id: id.into(),
+      width,
+      shown,
+      child: child.into_any_element(),
+    }
+  }
+}
+
+impl RenderOnce for RowReveal {
+  fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    let target = if self.shown { 1.0 } else { 0.0 };
+    let open = motion::animated(self.id, target, window, cx);
+    div()
+      .flex_none()
+      .flex()
+      .justify_end()
+      .overflow_hidden()
+      .w(px(self.width * open))
+      .ml(px(-ROW_GAP * (1.0 - open)))
+      .opacity(open)
+      .child(div().flex_none().w(px(self.width)).child(self.child))
+  }
 }

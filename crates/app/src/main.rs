@@ -75,6 +75,7 @@ fn main() {
   };
 
   let app = gpui_platform::application().with_assets(assets::Assets);
+  ui::motion::start_clock();
   // macOS hands over the folders dropped on the icon, also the ones Visr was started with. Set
   // before the app runs, as those come before its first window.
   app.on_open_urls(move |urls| {

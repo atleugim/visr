@@ -28,6 +28,7 @@ pub(crate) struct Assets;
 impl AssetSource for Assets {
   fn load(&self, path: &str) -> gpui::Result<Option<Cow<'static, [u8]>>> {
     let bytes = ui::icons::solar(path)
+      .or_else(|| ui::icons::shape(path))
       .or_else(|| ui::file_icons::symbol(path))
       .or_else(|| ui::logos::logo(path))
       .or_else(|| {
@@ -54,6 +55,7 @@ mod tests {
     for path in [
       "icons/solar/folder.svg",
       "icons/solar/settings.svg",
+      ui::icons::ICON_DOT,
       "icons/editors/vscode.svg",
       "icons/editors/zed.svg",
       ui::logos::Logo::Claude.path(),

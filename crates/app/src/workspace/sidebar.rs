@@ -1,6 +1,8 @@
 //! The sidebar: its rows and folders, the context menus, renaming and reordering.
 
 use ui::button::{IconButtonStyle, icon_button_with_style};
+use ui::row::RowReveal;
+use ui::status::{StatusDot, StatusMark};
 use ui::text_field::field_frame;
 use ui::tokens::{ControlSize, SIDEBAR_ACTION_SIZE};
 
@@ -36,13 +38,14 @@ struct SidebarRow {
   graph_button: Option<AnyElement>,
 }
 
-pub(super) fn indicator_color(indicator: Indicator, colors: Colors) -> Hsla {
+/// The status a row's dot shows for its indicator.
+fn indicator_mark(indicator: Indicator) -> StatusMark {
   match indicator {
-    Indicator::Quiet => colors.status_quiet,
-    Indicator::Working => colors.status_working,
-    Indicator::NeedsYou => colors.status_blocked,
-    Indicator::Done => colors.status_done,
-    Indicator::Finished => colors.status_exited,
+    Indicator::Quiet => StatusMark::Idle,
+    Indicator::Working => StatusMark::Working,
+    Indicator::NeedsYou => StatusMark::NeedsYou,
+    Indicator::Done => StatusMark::Done,
+    Indicator::Finished => StatusMark::Ended,
   }
 }
 
@@ -387,6 +390,7 @@ impl Workspace {
       _ => None,
     };
     let over = key.clone();
+    let hovering = key.clone();
     let label = match renaming {
       Some(renaming) => {
         let field = renaming.field.clone();
@@ -411,28 +415,32 @@ impl Workspace {
         .into_any_element(),
     };
     let end = match row {
-      Some(closing) => icon_button_with_style(
-        SharedString::from(format!("close-{closing}")),
-        IconButtonStyle::Sidebar { selected: false },
-        colors,
-      )
-      // A live row shows its close button on hover only; a finished one always offers it.
-      .when(is_live, |button| {
-        button
-          .opacity(0.0)
-          .group_hover("row", |button| button.opacity(1.0))
-      })
-      .tooltip(tooltip(if is_live {
-        "Close"
-      } else {
-        "Remove from the list"
-      }))
-      .child(small_icon(ICON_CLOSE, dim, IconSize::Small))
-      .on_click(cx.listener(move |workspace, _, window, cx| {
-        cx.stop_propagation();
-        workspace.close_row(&closing, window, cx);
-      }))
-      .into_any_element(),
+      Some(closing) => {
+        let button = icon_button_with_style(
+          SharedString::from(format!("close-{closing}")),
+          IconButtonStyle::Sidebar { selected: false },
+          colors,
+        )
+        .tooltip(tooltip(if is_live {
+          "Close"
+        } else {
+          "Remove from the list"
+        }))
+        .child(small_icon(ICON_CLOSE, dim, IconSize::Small))
+        .on_click(cx.listener(move |workspace, _, window, cx| {
+          cx.stop_propagation();
+          workspace.close_row(&closing, window, cx);
+        }));
+        // A live row shows its close button on hover only; a finished one always offers it.
+        let shown = !is_live || self.hovered_line.as_ref() == Some(&key);
+        RowReveal::new(
+          SharedString::from(format!("close-room-{id}")),
+          SIDEBAR_ACTION_SIZE,
+          shown,
+          button,
+        )
+        .into_any_element()
+      }
       None => graph_button.take().unwrap_or_else(|| {
         // The room the graph button would take goes before the +, so the dot stays where it is
         // when an agent starts.
@@ -454,12 +462,19 @@ impl Workspace {
       let store = Rc::clone(&self.active_row_bounds);
       panes::measure(move |bounds| *store.borrow_mut() = Some(bounds))
     });
+    let status = StatusDot::new(
+      SharedString::from(format!("dot-{id}")),
+      indicator.map(indicator_mark),
+    );
     list_row(SharedString::from(id), RowSize::Regular, is_active, colors)
       .mx_2()
       .group("row")
       .when_some(on_open, |line, on_open| {
         line.on_click(cx.listener(move |workspace, _, window, cx| on_open(workspace, window, cx)))
       })
+      .on_hover(cx.listener(move |workspace, hovered: &bool, _, cx| {
+        workspace.hover_line(&hovering, *hovered, cx);
+      }))
       .when_some(dragged, |line, dragged| line.on_drag(dragged, drag_preview))
       .on_drag_move(cx.listener(
         move |workspace, event: &DragMoveEvent<DraggedLine>, _, cx| {
@@ -479,14 +494,24 @@ impl Workspace {
       .child(icon)
       .child(label)
       .children(blocked)
-      .child(dot(
-        indicator.map(|indicator| indicator_color(indicator, colors)),
-      ))
-      .children(add_button)
+      // A session's dot sits next to its close button's room, after the graph button, so it takes
+      // that room while the close button is hidden.
       .children(graph_button)
+      .child(status)
+      .children(add_button)
       .child(end)
       .children(marker)
       .into_any_element()
+  }
+
+  /// Records that the pointer entered or left a sidebar line, so the line shows its close button
+  /// only while the pointer is over it.
+  fn hover_line(&mut self, key: &SidebarKey, hovered: bool, cx: &mut Context<Self>) {
+    let next = hovered_after(self.hovered_line.as_ref(), key, hovered);
+    if self.hovered_line != next {
+      self.hovered_line = next;
+      cx.notify();
+    }
   }
 
   /// The dot a row shows; see `row_indicator`. A subagent that needs a person shows on its
@@ -960,6 +985,22 @@ fn action_slot() -> gpui::Div {
   div().w(px(SIDEBAR_ACTION_SIZE)).flex_none()
 }
 
+/// The line under the pointer once it enters or leaves `key`, if `current` was. Leaving a line
+/// that isn't the hovered one changes nothing, as the next line's enter can come before it.
+fn hovered_after(
+  current: Option<&SidebarKey>,
+  key: &SidebarKey,
+  hovered: bool,
+) -> Option<SidebarKey> {
+  if hovered {
+    Some(key.clone())
+  } else if current == Some(key) {
+    None
+  } else {
+    current.cloned()
+  }
+}
+
 /// An empty icon's room before a nested line's content. With the line's gap after it, the
 /// content starts right under its folder's name.
 pub(super) fn indent() -> gpui::Div {
@@ -984,5 +1025,17 @@ mod tests {
     assert_eq!(shift(120.0, 150.0), px(0.0));
     assert_eq!(shift(40.0, 70.0), px(60.0));
     assert_eq!(shift(290.0, 320.0), px(-20.0));
+  }
+
+  #[test]
+  fn the_hovered_line_survives_the_last_line_leaving_after_it_was_entered() {
+    let (a, b) = (SidebarKey::Row("a".into()), SidebarKey::Row("b".into()));
+    let entered_b = hovered_after(Some(&a), &b, true);
+    assert_eq!(entered_b, Some(b.clone()));
+    assert_eq!(
+      hovered_after(entered_b.as_ref(), &a, false),
+      Some(b.clone())
+    );
+    assert_eq!(hovered_after(Some(&b), &b, false), None);
   }
 }
