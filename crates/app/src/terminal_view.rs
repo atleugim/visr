@@ -203,8 +203,12 @@ impl TerminalView {
         let _ = view.attachment.focus(true);
         cx.notify();
       }),
-      cx.on_blur(&focus_handle, window, |view, _, cx| {
+      cx.on_blur(&focus_handle, window, |view, window, cx| {
         let _ = view.attachment.focus(false);
+        // Another tab may cover this one now, and a hidden view never hears the mouse let go.
+        if window.is_window_active() {
+          view.selecting = None;
+        }
         cx.notify();
       }),
     ];
@@ -409,6 +413,10 @@ impl TerminalView {
   ) {
     if let Some(button) = input::button(event.button) {
       self.pressed.press_elsewhere(button);
+      // The button went down again, so the selection it was making ended unheard.
+      if button == Button::Left {
+        self.selecting = None;
+      }
     }
   }
 
