@@ -33,6 +33,8 @@ pub(super) struct Pending {
   pub(super) window: Option<WindowLook>,
   /// Whether the graph view should be on.
   pub(super) graph_view: Option<bool>,
+  /// Whether selecting text should copy it.
+  pub(super) copy_on_select: Option<bool>,
   /// Whether updates should be looked for on its own.
   pub(super) check_for_updates: Option<bool>,
   /// What to tell the person about, as set in the Notifications section.
@@ -71,6 +73,9 @@ impl Pending {
     }
     if let Some(on) = self.graph_view {
       config.graph_view = on;
+    }
+    if let Some(on) = self.copy_on_select {
+      config.copy_on_select = on;
     }
     if let Some(on) = self.check_for_updates {
       config.check_for_updates = on;
@@ -132,6 +137,9 @@ impl Pending {
     }
     if self.graph_view.is_none() {
       self.graph_view = failed.graph_view;
+    }
+    if self.copy_on_select.is_none() {
+      self.copy_on_select = failed.copy_on_select;
     }
     if self.check_for_updates.is_none() {
       self.check_for_updates = failed.check_for_updates;
@@ -217,6 +225,10 @@ pub(super) fn write(
   }
   if let Some(on) = pending.graph_view {
     text = config::set_graph_view(&text, on).map_err(|error| save_failure(config_path, error))?;
+  }
+  if let Some(on) = pending.copy_on_select {
+    text =
+      config::set_copy_on_select(&text, on).map_err(|error| save_failure(config_path, error))?;
   }
   if let Some(on) = pending.check_for_updates {
     text =
@@ -386,6 +398,32 @@ mod tests {
     };
     newer.restore(failed);
     assert_eq!(newer.notifications, Some(Notifications::default()));
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn copy_on_select_is_written_reset_and_survives_a_failed_write() {
+    let dir = temp_dir("write-copy-on-select");
+    let (config, themes) = (dir.join("config.toml"), dir.join("themes"));
+    let turned = |on| Pending {
+      copy_on_select: Some(on),
+      ..Pending::default()
+    };
+    write(&turned(true), &config, &themes).expect("saves");
+    let mut loaded = Config::load(&config).expect("loads");
+    assert!(loaded.copy_on_select);
+    turned(false).overlay_config(&mut loaded);
+    assert!(!loaded.copy_on_select);
+    write(&turned(false), &config, &themes).expect("saves");
+    let text = std::fs::read_to_string(&config).expect("config file");
+    assert!(!text.contains("copy_on_select"));
+
+    let mut pending = Pending::default();
+    pending.restore(turned(true));
+    assert_eq!(pending.copy_on_select, Some(true));
+    let mut newer = turned(false);
+    newer.restore(turned(true));
+    assert_eq!(newer.copy_on_select, Some(false));
     let _ = std::fs::remove_dir_all(&dir);
   }
 

@@ -11,6 +11,7 @@ use super::*;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Explained {
   GraphView,
+  CopyOnSelect,
   UpdateChecks,
   CustomBase,
   Dim,
@@ -25,6 +26,10 @@ impl Explained {
       Explained::GraphView => {
         "Shows a session and the agents it started as a map. Turn it off to see them as a list in \
          the sidebar."
+      }
+      Explained::CopyOnSelect => {
+        "Copies the text you select in a terminal as soon as you let go of the mouse. In programs \
+         that use the mouse themselves, hold Shift while you select."
       }
       Explained::UpdateChecks => {
         "Looks for new versions of Visr and herdr-core when Visr opens and once a day. A dot beside \

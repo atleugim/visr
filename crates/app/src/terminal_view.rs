@@ -17,6 +17,7 @@ use hc_proto::types::AttachParams;
 
 use crate::SIDEBAR_WIDTH;
 use crate::input::{self, PressedButton, PressedButtons, Wheel};
+use crate::selection::SelectionDrag;
 use crate::unshifted::unshifted;
 use config::FontConfig;
 use term::keys::{Key, Mods, encode, paste};
@@ -72,6 +73,10 @@ pub(crate) struct PaneFocused;
 /// The terminal printed something: the workspace may look again at the folder it is in.
 pub(crate) struct Output;
 
+/// This text was selected with the mouse, which was just let go: the workspace copies it if the
+/// person wants that.
+pub(crate) struct Selected(pub(crate) String);
+
 /// Files were dropped on the terminal: the workspace tells the person which ones weren't typed.
 pub(crate) struct FilesDropped {
   /// The names of the files left out, none when all were typed.
@@ -93,7 +98,7 @@ pub(crate) struct TerminalView {
   cell_width: Pixels,
   focus_handle: FocusHandle,
   wheel: Wheel,
-  selecting: bool,
+  selecting: Option<SelectionDrag>,
   pressed: PressedButtons,
   blink_on: bool,
   /// IME composition in progress (a dead key's accent, a CJK candidate).
@@ -216,7 +221,7 @@ impl TerminalView {
       cell_width,
       focus_handle,
       wheel: Wheel::default(),
-      selecting: false,
+      selecting: None,
       pressed: PressedButtons::default(),
       blink_on: true,
       marked_text: None,
@@ -354,8 +359,7 @@ impl TerminalView {
     )
   }
 
-  /// Tells the program about the mouse, if it asked. Shift keeps the mouse for selecting text,
-  /// as other terminals do.
+  /// Tells the program about the mouse, if it is for the program.
   fn report(
     &self,
     button: Button,
@@ -363,12 +367,9 @@ impl TerminalView {
     position: Point<Pixels>,
     modifiers: Modifiers,
   ) -> bool {
-    let Some(mode) = self.screen.mouse() else {
+    let Some(mode) = input::mouse_for_program(&self.screen, modifiers) else {
       return false;
     };
-    if modifiers.shift {
-      return false;
-    }
     let (row, col) = self.cell_under(position);
     let event = MouseEvent {
       button,
@@ -395,8 +396,7 @@ impl TerminalView {
     let reported = self.report(button, Kind::Press, event.position, event.modifiers);
     self.pressed.press(PressedButton { button, reported }, cell);
     if !reported && button == Button::Left {
-      self.screen.select_start(cell.0, cell.1);
-      self.selecting = true;
+      self.selecting = Some(SelectionDrag::start(&mut self.screen, cell));
       cx.notify();
     }
   }
@@ -429,9 +429,11 @@ impl TerminalView {
       }
       return;
     }
-    if self.selecting && event.pressed_button == Some(MouseButton::Left) {
-      let (row, col) = self.cell_under(event.position);
-      self.screen.select_to(row, col);
+    let cell = self.cell_under(event.position);
+    if let Some(drag) = &mut self.selecting
+      && event.pressed_button == Some(MouseButton::Left)
+    {
+      drag.drag_to(&mut self.screen, cell);
       cx.notify();
     }
   }
@@ -455,9 +457,9 @@ impl TerminalView {
     if button != Button::Left {
       return;
     }
-    self.selecting = false;
-    if self.screen.selected_text().is_none() {
-      self.screen.clear_selection();
+    let drag = self.selecting.take();
+    if let Some(text) = drag.and_then(|drag| drag.finish(&mut self.screen)) {
+      cx.emit(Selected(text));
     }
     cx.notify();
   }
@@ -483,7 +485,10 @@ impl TerminalView {
         encode(key, Mods::default(), self.screen.key_modes()).repeat(lines.unsigned_abs() as usize);
       let _ = self.attachment.send_input(&bytes);
     } else {
-      self.screen.scroll(lines);
+      let moved = self.screen.scroll(lines);
+      if moved && let Some(drag) = &mut self.selecting {
+        drag.scrolled();
+      }
     }
     cx.notify();
   }
@@ -780,4 +785,5 @@ impl Drop for TerminalView {
 
 impl EventEmitter<PaneFocused> for TerminalView {}
 impl EventEmitter<Output> for TerminalView {}
+impl EventEmitter<Selected> for TerminalView {}
 impl EventEmitter<FilesDropped> for TerminalView {}

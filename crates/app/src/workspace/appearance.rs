@@ -224,6 +224,14 @@ impl Workspace {
     self.graph_view_changed(window, cx);
   }
 
+  /// Turns copying what is selected in a terminal on or off, and saves it right away.
+  pub(super) fn set_copy_on_select(&mut self, on: bool, cx: &mut Context<Self>) {
+    self.config.copy_on_select = on;
+    self.appearance_pending.copy_on_select = Some(on);
+    self.schedule_appearance_write(Duration::ZERO, cx);
+    cx.notify();
+  }
+
   /// Turns looking for updates on its own on or off, and saves it right away.
   pub(super) fn set_check_for_updates(&mut self, on: bool, cx: &mut Context<Self>) {
     self.config.check_for_updates = on;

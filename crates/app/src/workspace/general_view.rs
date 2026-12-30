@@ -19,14 +19,25 @@ impl Settings {
     window: &Window,
     cx: &Context<Self>,
   ) -> Vec<Row> {
-    let handle = &self.handles.graph_view;
+    let handles = &self.handles;
     let this = cx.entity();
     let graph_view = Switch::new(
       "general-graph-view",
       workspace.config.graph_view,
       move |on, _, cx| this.update(cx, |settings, cx| settings.set_graph_view(on, cx)),
     )
-    .track_focus(handle);
+    .track_focus(&handles.graph_view);
+    let this = cx.entity();
+    let copy_on_select = Switch::new(
+      "general-copy-on-select",
+      workspace.config.copy_on_select,
+      move |on, _, cx| {
+        this.update(cx, |settings, cx| {
+          settings.edit_workspace(cx, |workspace, cx| workspace.set_copy_on_select(on, cx));
+        });
+      },
+    )
+    .track_focus(&handles.copy_on_select);
     vec![
       self.render_editor(workspace, colors, window, cx),
       self.render_new_terminal_folder(workspace, colors, window, cx),
@@ -34,7 +45,14 @@ impl Settings {
         "Graph view",
         Explained::GraphView,
         graph_view,
-        handle.is_focused(window),
+        handles.graph_view.is_focused(window),
+        window,
+      ),
+      self.explained_row(
+        "Copy on select",
+        Explained::CopyOnSelect,
+        copy_on_select,
+        handles.copy_on_select.is_focused(window),
         window,
       ),
     ]

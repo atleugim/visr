@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use gpui::{Keystroke, Modifiers, MouseButton};
 use term::keys::{Key, KeyModes, Mods, encode};
 use term::mouse::Button;
+use term::screen::{MouseMode, Screen};
 
 /// The systems whose keyboards and shells differ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -328,6 +329,12 @@ impl PressedButtons {
   }
 }
 
+/// How to tell the program about the mouse, if it asked. Shift keeps the mouse for selecting text,
+/// as other terminals do.
+pub(crate) fn mouse_for_program(screen: &Screen, modifiers: Modifiers) -> Option<MouseMode> {
+  screen.mouse().filter(|_| !modifiers.shift)
+}
+
 fn named_key(key: &str) -> Option<Key> {
   let named = match key {
     "enter" => Key::Enter,
@@ -492,6 +499,15 @@ mod tests {
     assert_eq!(pressed.drag_to((0, 0)), None);
     assert_eq!(pressed.drag_to((0, 1)), Some(Button::Left));
     assert_eq!(pressed.drag_to((0, 1)), None);
+  }
+
+  #[test]
+  fn a_program_gets_the_mouse_it_asked_for_unless_shift_is_held() {
+    let mut screen = Screen::new(20, 3);
+    assert_eq!(mouse_for_program(&screen, Modifiers::default()), None);
+    screen.feed(b"\x1b[?1002h");
+    assert!(mouse_for_program(&screen, Modifiers::default()).is_some());
+    assert_eq!(mouse_for_program(&screen, Modifiers::shift()), None);
   }
 
   #[test]
