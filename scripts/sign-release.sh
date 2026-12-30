@@ -29,7 +29,7 @@ for ending in macos-universal.dmg windows-x64.exe windows-arm64.exe; do
 done
 
 echo
-gh release view "$tag" --repo "$repo" --json author,publishedAt,url \
+GH_PAGER="cat" gh release view "$tag" --repo "$repo" --json author,publishedAt,url \
   --jq '"Published by \(.author.login) on \(.publishedAt)\n\(.url)"'
 read -r -p "Sign it, so every Visr offers it as an update? [y/N] " answer
 [ "$answer" = y ] || { echo "Not signed."; exit 1; }
