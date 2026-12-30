@@ -304,7 +304,8 @@ fn wait_until_ready(
   limit: Duration,
 ) -> Result<(), String> {
   let deadline = Instant::now() + limit;
-  while !ready.exists() {
+  loop {
+    // Before the file: one that ended after writing it won't open Visr again.
     match events.recv_timeout(READY_POLL) {
       Ok(Event::Finished(status)) => {
         install::install_outcome(status)?;
@@ -313,12 +314,14 @@ fn wait_until_ready(
       Err(RecvTimeoutError::Disconnected) => return Err("The installer was lost.".to_string()),
       Ok(Event::Line(_)) | Err(RecvTimeoutError::Timeout) => {}
     }
+    if ready.exists() {
+      return Ok(());
+    }
     if Instant::now() >= deadline {
       cancel.cancel();
       return Err("The installer took too long to start.".to_string());
     }
   }
-  Ok(())
 }
 
 /// `/UPDATEFROM` is our own, read by `scripts/windows/visr.iss`: the process to wait for. The rest
@@ -696,6 +699,25 @@ mod windows_tests {
         Duration::from_millis(200)
       ),
       Err("The installer took too long to start.".into())
+    );
+  }
+
+  #[test]
+  fn an_installer_that_ended_after_being_ready_is_a_failure() {
+    let scratch = Scratch::new().expect("a folder");
+    let ready = scratch.0.join(READY);
+    std::fs::write(&ready, "").expect("a new file");
+    let mut command = Command::new(system_program("cmd.exe"));
+    command.args(["/c", "exit 3"]);
+    let (events, cancel) = install::run(command).expect("it starts");
+    // Passed on once it has ended, so its end is already waiting.
+    let (sender, ended) = std::sync::mpsc::channel();
+    for event in events {
+      sender.send(event).expect("still listened to");
+    }
+    assert_eq!(
+      wait_until_ready(&ready, &ended, &cancel, READY_LIMIT),
+      Err("The installer stopped with code 3.".into())
     );
   }
 
