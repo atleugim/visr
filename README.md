@@ -118,8 +118,9 @@ first time you open a downloaded one:
 
 When a newer Visr is out, a dot shows beside Settings, and the Updates section links to what's new.
 Update downloads it there, and Restart to update opens the new version while your terminals keep
-running. If Visr can't replace itself, as when you open it from the dmg on macOS or didn't install it
-with the installer on Windows, the section links to the new version instead.
+running. Visr only installs versions signed by its author. If it can't replace itself, as when you
+open it from the dmg on macOS or didn't install it with the installer on Windows, the section links to
+the new version instead.
 
 ### herdr-core
 

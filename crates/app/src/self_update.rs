@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use crate::APP_ID;
 use crate::editors::no_console;
 use crate::release;
-use crate::setup::install::{self, CURL, Cancel, Event, curl, private_dir};
+use crate::setup::install::{self, CURL, Cancel, Event, private_dir};
 
 /// The app inside the disk image and in the folders it goes through.
 const APP: &str = "Visr.app";
@@ -136,9 +136,7 @@ pub(crate) fn finish_download(events: &Receiver<Event>, scratch: Scratch) -> Opt
 /// show, and the file is gone after it.
 pub(crate) fn stage(version: &str, scratch: Scratch) -> Result<Staged, String> {
   remove_leftovers(&std::env::temp_dir(), DOWNLOAD, Some(&scratch.0));
-  let sums = curl(&release::file_url(version, release::CHECKSUMS))
-    .map_err(|_| "Couldn't reach GitHub to check the download. Try again.")?;
-  unpack(version, scratch, &String::from_utf8_lossy(&sums))
+  unpack(version, scratch, &release::signed_checksums(version)?)
 }
 
 /// Gets the file in `scratch` ready, once `sums` says it is the one released: the app is taken out
