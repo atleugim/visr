@@ -508,10 +508,11 @@ commit, `chore(release): bump visr to X.Y.Z`:
 - While on 0.x, a `feat` since the last release bumps the minor version, and fixes alone bump the
   patch, unless the maintainer names another version.
 
-The maintainer's tag on the merged commit builds and publishes the release, and then updates the
-Homebrew cask in `atleugim/homebrew-tap`. The release notes are GitHub's generated list of the PRs
-merged since the previous tag. The cask depends on the dmg's name and on the bundle identifier, so a
-PR that changes either one says so in its description.
+The maintainer's tag on the merged commit builds a draft release. It is published once the
+maintainer signs it, and only then is the Homebrew cask in `atleugim/homebrew-tap` updated. The
+release notes are GitHub's generated list of the PRs merged since the previous tag. The cask depends
+on the dmg's name and on the bundle identifier, so a PR that changes either one says so in its
+description.
 
 Signing: the macOS app is ad-hoc signed (`codesign --sign -`) and not notarized, and the Windows
 executables are unsigned. The README tells people how to open a build the first time on each
