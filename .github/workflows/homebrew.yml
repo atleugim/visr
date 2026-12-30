@@ -1,0 +1,16 @@
+name: homebrew
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  update:
+    if: ${{ github.repository == 'atleugim/visr' }}
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: gh workflow run update-visr.yml --repo atleugim/homebrew-tap
