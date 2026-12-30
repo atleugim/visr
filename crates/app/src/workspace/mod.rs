@@ -599,6 +599,9 @@ impl Workspace {
     workspace.reload_theme(window, cx);
     workspace.watch_updates(cx);
     workspace.look_for_visr_app(cx);
+    if let Some(version) = opening.failed_update {
+      workspace.visr_install_failed(version, cx);
+    }
     workspace.look_at_models(cx);
     workspace
   }

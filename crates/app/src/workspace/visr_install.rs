@@ -1,9 +1,11 @@
 //! Installing a newer Visr from Settings, from the download to the restart. It belongs to the
 //! workspace, so it goes on when the settings window closes.
 
+use super::settings::{Section, open_settings_on};
 use super::*;
+use crate::about::VERSION;
 use crate::self_update::{self, Scratch, Staged};
-use crate::setup::install::{self, Cancel, Event};
+use crate::setup::install::{self, Cancel};
 
 /// Where the install of a newer Visr is.
 #[derive(Default)]
@@ -21,7 +23,7 @@ pub(super) enum Step {
 /// The install of a newer Visr.
 #[derive(Default)]
 pub(super) struct VisrInstall {
-  /// The running app, once known to be one that can be replaced.
+  /// What the new version takes the place of, once known to be possible.
   app: Option<PathBuf>,
   version: String,
   pub(super) step: Step,
@@ -48,10 +50,10 @@ impl VisrInstall {
 
   /// Ends a download that is running.
   fn stop(&mut self) {
-    self._task = None;
     if let Step::Downloading(cancel) = std::mem::take(&mut self.step) {
       cancel.cancel();
     }
+    self._task = None;
   }
 }
 
@@ -74,6 +76,21 @@ impl Workspace {
         cx.notify();
       });
     }));
+  }
+
+  /// Says that the installer, which ran while Visr was closed, couldn't install `version`. It shows
+  /// where the person asked for it, with the button to try again.
+  pub(super) fn visr_install_failed(&mut self, version: String, cx: &mut Context<Self>) {
+    let message =
+      format!("Couldn't install Visr {version}, so this is still {VERSION}. Try again.");
+    // Known without a look, which may be turned off or fail.
+    self.latest_visr = Some(version);
+    if self.visr_update().is_none() {
+      return;
+    }
+    self.visr_install.step = Step::Failed(message);
+    // Deferred: this window is still being made.
+    cx.defer(|cx| open_settings_on(Section::Updates, cx));
   }
 
   /// Does what the button beside Visr says once there is a newer one: installs it, stops the
@@ -116,14 +133,10 @@ impl Workspace {
     self.visr_install._task = Some(cx.spawn(async move |this, cx| {
       let downloaded = cx
         .background_executor()
-        .spawn(async move {
-          events
-            .into_iter()
-            .any(|event| matches!(event, Event::Finished(Ok(status)) if status.success()))
-        })
+        .spawn(async move { self_update::finish_download(&events, scratch) })
         .await;
       let going_on = this.update(cx, |workspace, cx| {
-        workspace.visr_install.step = if downloaded {
+        workspace.visr_install.step = if downloaded.is_some() {
           Step::Checking
         } else {
           Step::Failed(format!(
@@ -133,9 +146,9 @@ impl Workspace {
         cx.notify();
         downloaded
       });
-      if !going_on.unwrap_or(false) {
+      let Ok(Some(scratch)) = going_on else {
         return;
-      }
+      };
       let staged = cx
         .background_executor()
         .spawn(async move { self_update::stage(&version, scratch) })
@@ -147,8 +160,8 @@ impl Workspace {
     }));
   }
 
-  /// Puts the new version in place of this one and opens it. The terminals run in the core, so they
-  /// keep going.
+  /// Puts the new version in place of this one and opens it. On Windows the installer does both
+  /// once Visr has quit. The terminals run in the core, so they keep going.
   fn restart_into(&mut self, staged: Staged, cx: &mut Context<Self>) {
     let Some(app) = self.visr_install.app.clone() else {
       return;
@@ -163,6 +176,7 @@ impl Workspace {
         })
         .await;
       let _ = this.update(cx, |workspace, cx| match replaced {
+        Ok(()) if cfg!(windows) => cx.quit(),
         Ok(()) => {
           // Named, as the system may still know this process by the app that was moved away.
           cx.set_restart_path(app);

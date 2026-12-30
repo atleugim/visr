@@ -67,13 +67,15 @@ fn version_in(sums: &str, ending: &str) -> Option<String> {
         .strip_prefix("visr-v")?
         .strip_suffix(ending)
     })
-    // It goes into a link and on the screen.
-    .filter(|version| {
-      version
-        .split('.')
-        .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
-    })
+    .filter(|version| is_plain_version(version))
     .map(str::to_string)
+}
+
+/// Whether it is only numbers and dots, so it can go into a link and on the screen.
+pub(crate) fn is_plain_version(version: &str) -> bool {
+  version
+    .split('.')
+    .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 #[cfg(test)]
