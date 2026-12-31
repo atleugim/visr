@@ -43,10 +43,11 @@ impl EdgeDrag {
   }
 }
 
-/// The width a drag asks for, kept within `range` and pulled onto `default` when near it.
+/// The width a drag asks for, kept within `range` and pulled onto `default` when near it and
+/// inside it.
 fn snapped(raw: f32, default: f32, range: (f32, f32)) -> f32 {
   let width = raw.clamp(range.0, range.1);
-  if (width - default).abs() <= SNAP {
+  if (range.0..=range.1).contains(&default) && (width - default).abs() <= SNAP {
     default
   } else {
     width
@@ -196,6 +197,17 @@ mod tests {
       start_width,
     };
     drag.width_at(px(500.0 + moved), 1600.0, 0.0)
+  }
+
+  #[test]
+  fn a_drag_is_not_pulled_past_the_room_the_window_has() {
+    let drag = EdgeDrag {
+      edge: Edge::Sidebar,
+      start_x: px(500.0),
+      start_width: 240.0,
+    };
+    // 870 px less the panes' 320 and a 280 px panel leaves the sidebar 270 px, short of 280.
+    assert_eq!(drag.width_at(px(530.0), 870.0, 280.0), 270.0);
   }
 
   #[test]
