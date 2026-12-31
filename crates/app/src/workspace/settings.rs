@@ -209,7 +209,6 @@ pub(super) struct Handles {
   pub(super) notify_done: FocusHandle,
   pub(super) notify_sound: FocusHandle,
   pub(super) choose_folder: FocusHandle,
-  pub(super) use_home: FocusHandle,
   pub(super) editor: FocusHandle,
   pub(super) check_for_updates: FocusHandle,
   /// The link to Visr's releases.
@@ -250,7 +249,6 @@ impl Handles {
       notify_done: tab_stop(cx),
       notify_sound: tab_stop(cx),
       choose_folder: tab_stop(cx),
-      use_home: tab_stop(cx),
       editor: tab_stop(cx),
       check_for_updates: tab_stop(cx),
       releases: tab_stop(cx),
