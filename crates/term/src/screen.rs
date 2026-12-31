@@ -53,7 +53,7 @@ pub struct Screen {
   parser: Processor,
   keyboard: Keyboard,
   /// Where the current selection started, in grid coordinates, and on which half of that cell.
-  anchor: Option<(Point, Side)>,
+  anchor: Option<(Point, Half)>,
 }
 
 /// Which half of a cell the mouse is on. A selection takes in a cell at either end only when it
@@ -213,16 +213,19 @@ impl Screen {
 
   /// Starts a selection at `half` of the view cell, replacing any previous one.
   pub fn select_start(&mut self, row: usize, col: usize, half: Half) {
-    self.anchor = Some(self.edge(row, col, half));
+    self.anchor = Some((self.point(row, col), half));
     self.term.selection = None;
   }
 
   /// Extends the selection begun by `select_start` to `half` of the view cell.
   pub fn select_to(&mut self, row: usize, col: usize, half: Half) {
-    let Some(anchor) = self.anchor else {
+    let Some((anchor, anchor_half)) = self.anchor else {
       return;
     };
-    let edge = self.edge(row, col, half);
+    // Both edges are read from the grid as it is now: output may have changed the cell pressed, and
+    // a resize may have left it outside the grid.
+    let anchor = self.edge(self.clamped(anchor), anchor_half);
+    let edge = self.edge(self.point(row, col), half);
     let key = |(point, side): (Point, Side)| (point, side == Side::Right);
     let (low, high) = if key(edge) < key(anchor) {
       (edge, anchor)
@@ -247,6 +250,15 @@ impl Screen {
       }
       _ => None,
     };
+  }
+
+  /// The nearest point in the grid.
+  fn clamped(&self, point: Point) -> Point {
+    let grid = self.term.grid();
+    let line = point
+      .line
+      .clamp(grid.topmost_line(), grid.bottommost_line());
+    Point::new(line, point.column.min(grid.last_column()))
   }
 
   /// The cell after `point` in reading order, past the room a wide character left at a line's
@@ -289,8 +301,7 @@ impl Screen {
   /// Where a selection's end is for `half` of the view cell. A wide character is one character
   /// over two cells, so its halves are its cells: its first cell is before it and its second after
   /// it. Ends never fall inside it, so what is highlighted and what is copied agree.
-  fn edge(&self, row: usize, col: usize, half: Half) -> (Point, Side) {
-    let point = self.point(row, col);
+  fn edge(&self, point: Point, half: Half) -> (Point, Side) {
     let flags = self.term.grid()[point].flags;
     let side = if flags.contains(Flags::WIDE_CHAR) {
       Side::Left
@@ -362,6 +373,26 @@ mod tests {
         assert_eq!(lit, taken, "{from} to {to}");
       }
     }
+  }
+
+  #[test]
+  fn edges_are_read_from_the_grid_as_it_is_when_the_mouse_moves() {
+    let mut screen = Screen::new(80, 2);
+    screen.feed(b"xyab");
+    screen.select_start(0, 0, Half::Right);
+    screen.feed("\r\u{754c}ab".as_bytes());
+    screen.select_to(0, 3, Half::Right);
+    assert_eq!(screen.selected_text().as_deref(), Some("\u{754c}ab"));
+    assert!(
+      screen
+        .selection_range()
+        .is_some_and(|range| range.contains(screen.point(0, 0)))
+    );
+
+    screen.select_start(1, 79, Half::Left);
+    screen.resize(40, 2);
+    screen.select_to(0, 0, Half::Left);
+    assert!(screen.selected_text().is_some());
   }
 
   fn selected(screen: &mut Screen, from: (usize, usize, Half), to: (usize, usize, Half)) -> String {
