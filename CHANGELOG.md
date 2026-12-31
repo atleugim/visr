@@ -15,6 +15,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The sidebar opens as wide as the right panel, and a drag pulls both edges onto that width
 - A new app icon, a knight's helmet, that follows the dark, clear and tinted looks of macOS 26
 - The sidebar dot moves while an agent works, beats when it needs you, and morphs between states
 - A live session's dot sits where its close button goes and slides aside on hover

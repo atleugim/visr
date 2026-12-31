@@ -27,10 +27,27 @@ pub(super) struct EdgeDrag {
   start_width: f32,
 }
 
-/// The width a drag asks for, kept within `range` and pulled onto `default` when near it.
+impl EdgeDrag {
+  /// The width the edge takes with the pointer at `x`, beside `other_side` in a window
+  /// `viewport` wide.
+  fn width_at(&self, x: Pixels, viewport: f32, other_side: f32) -> f32 {
+    let delta = f32::from(x - self.start_x);
+    // The panel's edge is its left one: dragging left makes it wider.
+    let raw = match self.edge {
+      Edge::Sidebar => self.start_width + delta,
+      Edge::Panel => self.start_width - delta,
+    };
+    let (default, range) = Workspace::edge_default_and_range(self.edge);
+    let most = widest(range, viewport, other_side);
+    snapped(raw, default, (range.0, most))
+  }
+}
+
+/// The width a drag asks for, kept within `range` and pulled onto `default` when near it and
+/// inside it.
 fn snapped(raw: f32, default: f32, range: (f32, f32)) -> f32 {
   let width = raw.clamp(range.0, range.1);
-  if (width - default).abs() <= SNAP {
+  if (range.0..=range.1).contains(&default) && (width - default).abs() <= SNAP {
     default
   } else {
     width
@@ -103,21 +120,14 @@ impl Workspace {
       cx.notify();
       return true;
     }
-    let delta = f32::from(event.position.x - drag.start_x);
-    // The panel's edge is its left one: dragging left makes it wider.
-    let raw = match drag.edge {
-      Edge::Sidebar => drag.start_width + delta,
-      Edge::Panel => drag.start_width - delta,
-    };
     let edge = drag.edge;
-    let (default, (least, most)) = Self::edge_default_and_range(edge);
     let other_side = match edge {
       Edge::Sidebar if self.panel.is_some() => self.panel_drawn,
       Edge::Panel if self.sidebar_open => self.sidebar_drawn,
       _ => 0.0,
     };
-    let most = widest((least, most), viewport, other_side);
-    self.set_edge_width(edge, snapped(raw, default, (least, most)));
+    let width = drag.width_at(event.position.x, viewport, other_side);
+    self.set_edge_width(edge, width);
     cx.notify();
     true
   }
@@ -172,5 +182,51 @@ impl Workspace {
           cx.notify();
         }),
       )
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  /// A drag of `edge` from `start_width`, with the pointer moved by `moved`, in a wide window.
+  fn dragged(edge: Edge, start_width: f32, moved: f32) -> f32 {
+    let drag = EdgeDrag {
+      edge,
+      start_x: px(500.0),
+      start_width,
+    };
+    drag.width_at(px(500.0 + moved), 1600.0, 0.0)
+  }
+
+  #[test]
+  fn a_drag_is_not_pulled_past_the_room_the_window_has() {
+    let drag = EdgeDrag {
+      edge: Edge::Sidebar,
+      start_x: px(500.0),
+      start_width: 240.0,
+    };
+    // 870 px less the panes' 320 and a 280 px panel leaves the sidebar 270 px, short of 280.
+    assert_eq!(drag.width_at(px(530.0), 870.0, 280.0), 270.0);
+  }
+
+  #[test]
+  fn both_edges_open_at_one_width_and_a_drag_pulls_both_onto_it() {
+    let (sidebar, _) = Workspace::edge_default_and_range(Edge::Sidebar);
+    let (panel, _) = Workspace::edge_default_and_range(Edge::Panel);
+    assert_eq!(sidebar, panel);
+    // The sidebar widens to the right and the panel to the left.
+    for (edge, wider) in [(Edge::Sidebar, 1.0), (Edge::Panel, -1.0)] {
+      assert_eq!(
+        dragged(edge, sidebar + 40.0, -wider * (40.0 - SNAP)),
+        sidebar
+      );
+      assert_eq!(
+        dragged(edge, sidebar - 40.0, wider * (40.0 - SNAP)),
+        sidebar
+      );
+      let past = dragged(edge, sidebar + 40.0, -wider * (40.0 - SNAP - 1.0));
+      assert_eq!(past, sidebar + SNAP + 1.0);
+    }
   }
 }
