@@ -213,20 +213,77 @@ impl Screen {
 
   /// Starts a selection at `half` of the view cell, replacing any previous one.
   pub fn select_start(&mut self, row: usize, col: usize, half: Half) {
-    let (point, side) = self.edge(row, col, half);
-    self.anchor = Some((point, side));
-    self.term.selection = Some(Selection::new(SelectionType::Simple, point, side));
+    self.anchor = Some(self.edge(row, col, half));
+    self.term.selection = None;
   }
 
   /// Extends the selection begun by `select_start` to `half` of the view cell.
   pub fn select_to(&mut self, row: usize, col: usize, half: Half) {
-    let Some((anchor, side)) = self.anchor else {
+    let Some(anchor) = self.anchor else {
       return;
     };
-    let mut selection = Selection::new(SelectionType::Simple, anchor, side);
-    let (point, side) = self.edge(row, col, half);
-    selection.update(point, side);
-    self.term.selection = Some(selection);
+    let edge = self.edge(row, col, half);
+    let key = |(point, side): (Point, Side)| (point, side == Side::Right);
+    let (low, high) = if key(edge) < key(anchor) {
+      (edge, anchor)
+    } else {
+      (anchor, edge)
+    };
+    // The cells between the two edges. They are handed over whole, as alacritty's own trimming of
+    // an edge's cell goes wrong across a wrapped line.
+    let first = match low.1 {
+      Side::Left => Some(low.0),
+      Side::Right => self.next_cell(low.0),
+    };
+    let last = match high.1 {
+      Side::Right => Some(high.0),
+      Side::Left => self.previous_cell(high.0),
+    };
+    self.term.selection = match (first, last) {
+      (Some(first), Some(last)) if first <= last => {
+        let mut selection = Selection::new(SelectionType::Simple, first, Side::Left);
+        selection.update(last, Side::Right);
+        Some(selection)
+      }
+      _ => None,
+    };
+  }
+
+  /// The cell after `point` in reading order, past the room a wide character left at a line's
+  /// end when it wrapped. `None` after the last.
+  fn next_cell(&self, mut point: Point) -> Option<Point> {
+    let grid = self.term.grid();
+    loop {
+      point = if point.column < grid.last_column() {
+        Point::new(point.line, point.column + 1)
+      } else {
+        Point::new(point.line + 1, Column(0))
+      };
+      if point.line > grid.bottommost_line() {
+        return None;
+      }
+      if !grid[point].flags.contains(Flags::LEADING_WIDE_CHAR_SPACER) {
+        return Some(point);
+      }
+    }
+  }
+
+  /// The cell before `point` in reading order, like `next_cell`. `None` before the first.
+  fn previous_cell(&self, mut point: Point) -> Option<Point> {
+    let grid = self.term.grid();
+    loop {
+      point = if point.column > Column(0) {
+        Point::new(point.line, point.column - 1)
+      } else {
+        Point::new(point.line - 1, grid.last_column())
+      };
+      if point.line < grid.topmost_line() {
+        return None;
+      }
+      if !grid[point].flags.contains(Flags::LEADING_WIDE_CHAR_SPACER) {
+        return Some(point);
+      }
+    }
   }
 
   /// Where a selection's end is for `half` of the view cell. A wide character is one character
@@ -305,5 +362,34 @@ mod tests {
         assert_eq!(lit, taken, "{from} to {to}");
       }
     }
+  }
+
+  fn selected(screen: &mut Screen, from: (usize, usize, Half), to: (usize, usize, Half)) -> String {
+    screen.select_start(from.0, from.1, from.2);
+    screen.select_to(to.0, to.1, to.2);
+    screen.selected_text().unwrap_or_default()
+  }
+
+  #[test]
+  fn edges_on_both_sides_of_a_wrap_select_nothing() {
+    let mut screen = Screen::new(4, 2);
+    screen.feed(b"abcdE");
+    let (after_d, before_e) = ((0, 3, Half::Right), (1, 0, Half::Left));
+    assert_eq!(selected(&mut screen, after_d, before_e), "");
+    assert_eq!(selected(&mut screen, before_e, after_d), "");
+    assert!(screen.selection_range().is_none());
+  }
+
+  #[test]
+  fn a_wide_character_wrapped_to_the_next_line_takes_nothing_above_it() {
+    let mut screen = Screen::new(4, 3);
+    screen.feed("Q\r\nabc\u{754c}x".as_bytes());
+    let before_a = (1, 0, Half::Left);
+    assert_eq!(selected(&mut screen, before_a, (2, 0, Half::Right)), "abc");
+    assert_eq!(selected(&mut screen, (2, 0, Half::Right), before_a), "abc");
+    assert_eq!(
+      selected(&mut screen, before_a, (2, 1, Half::Left)),
+      "abc\u{754c}"
+    );
   }
 }
