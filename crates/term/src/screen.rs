@@ -52,8 +52,25 @@ pub struct Screen {
   term: Term<VoidListener>,
   parser: Processor,
   keyboard: Keyboard,
-  /// Where the current selection started, in grid coordinates.
-  anchor: Option<Point>,
+  /// Where the current selection started, in grid coordinates, and on which half of that cell.
+  anchor: Option<(Point, Side)>,
+}
+
+/// Which half of a cell the mouse is on. A selection takes in a cell at either end only when it
+/// reaches past that cell's middle, as in other terminals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Half {
+  Left,
+  Right,
+}
+
+impl Half {
+  fn side(self) -> Side {
+    match self {
+      Half::Left => Side::Left,
+      Half::Right => Side::Right,
+    }
+  }
 }
 
 impl Screen {
@@ -194,25 +211,20 @@ impl Screen {
     self.term.grid().display_offset()
   }
 
-  /// Starts a selection at the view cell, replacing any previous one.
-  pub fn select_start(&mut self, row: usize, col: usize) {
+  /// Starts a selection at `half` of the view cell, replacing any previous one.
+  pub fn select_start(&mut self, row: usize, col: usize, half: Half) {
     let point = self.point(row, col);
-    self.anchor = Some(point);
-    self.term.selection = Some(Selection::new(SelectionType::Simple, point, Side::Left));
+    self.anchor = Some((point, half.side()));
+    self.term.selection = Some(Selection::new(SelectionType::Simple, point, half.side()));
   }
 
-  /// Extends the selection begun by `select_start` to the view cell.
-  pub fn select_to(&mut self, row: usize, col: usize) {
-    let Some(anchor) = self.anchor else { return };
-    let point = self.point(row, col);
-    // Sides say which half of a cell the edge is on; both ends are included either way.
-    let (start_side, end_side) = if point < anchor {
-      (Side::Right, Side::Left)
-    } else {
-      (Side::Left, Side::Right)
+  /// Extends the selection begun by `select_start` to `half` of the view cell.
+  pub fn select_to(&mut self, row: usize, col: usize, half: Half) {
+    let Some((anchor, side)) = self.anchor else {
+      return;
     };
-    let mut selection = Selection::new(SelectionType::Simple, anchor, start_side);
-    selection.update(point, end_side);
+    let mut selection = Selection::new(SelectionType::Simple, anchor, side);
+    selection.update(self.point(row, col), half.side());
     self.term.selection = Some(selection);
   }
 

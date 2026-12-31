@@ -1,6 +1,6 @@
 //! Selecting a terminal's text with the mouse, and whether that is worth copying on its own.
 
-use term::screen::Screen;
+use term::screen::{Half, Screen};
 
 /// Text being selected with the mouse, from the press to the release.
 #[derive(Debug)]
@@ -13,17 +13,17 @@ pub(crate) struct SelectionDrag {
 }
 
 impl SelectionDrag {
-  pub(crate) fn start(screen: &mut Screen, cell: (usize, usize)) -> Self {
-    screen.select_start(cell.0, cell.1);
+  pub(crate) fn start(screen: &mut Screen, cell: (usize, usize), half: Half) -> Self {
+    screen.select_start(cell.0, cell.1, half);
     Self {
       start: cell,
       deliberate: false,
     }
   }
 
-  pub(crate) fn drag_to(&mut self, screen: &mut Screen, cell: (usize, usize)) {
+  pub(crate) fn drag_to(&mut self, screen: &mut Screen, cell: (usize, usize), half: Half) {
     self.deliberate |= cell != self.start;
-    screen.select_to(cell.0, cell.1);
+    screen.select_to(cell.0, cell.1, half);
   }
 
   /// The wheel moved the view, so the cell under a still mouse is other text now.
@@ -54,9 +54,14 @@ mod tests {
     screen
   }
 
+  /// From the left half of `from` to the right half of `to`, so both are taken in.
   fn drag(screen: &mut Screen, from: (usize, usize), to: (usize, usize)) -> Option<String> {
-    let mut drag = SelectionDrag::start(screen, from);
-    drag.drag_to(screen, to);
+    let (start, end) = match from <= to {
+      true => (Half::Left, Half::Right),
+      false => (Half::Right, Half::Left),
+    };
+    let mut drag = SelectionDrag::start(screen, from, start);
+    drag.drag_to(screen, to, end);
     drag.finish(screen)
   }
 
@@ -80,7 +85,7 @@ mod tests {
   #[test]
   fn a_click_is_not_copied_even_with_a_shaky_hand() {
     let mut screen = screen();
-    let click = SelectionDrag::start(&mut screen, (0, 0));
+    let click = SelectionDrag::start(&mut screen, (0, 0), Half::Left);
     assert_eq!(click.finish(&mut screen), None);
     assert_eq!(drag(&mut screen, (0, 0), (0, 0)), None);
   }
@@ -88,20 +93,34 @@ mod tests {
   #[test]
   fn coming_back_to_the_first_cell_copies_it() {
     let mut screen = screen();
-    let mut drag = SelectionDrag::start(&mut screen, (0, 0));
-    drag.drag_to(&mut screen, (0, 3));
-    drag.drag_to(&mut screen, (0, 0));
+    let mut drag = SelectionDrag::start(&mut screen, (0, 0), Half::Left);
+    drag.drag_to(&mut screen, (0, 3), Half::Right);
+    drag.drag_to(&mut screen, (0, 0), Half::Right);
     assert_eq!(drag.finish(&mut screen).as_deref(), Some("l"));
   }
 
   #[test]
   fn a_selection_made_with_the_wheel_is_copied() {
     let mut screen = screen();
-    let mut drag = SelectionDrag::start(&mut screen, (0, 5));
+    let mut drag = SelectionDrag::start(&mut screen, (0, 5), Half::Left);
     assert!(screen.scroll(1));
     drag.scrolled();
-    drag.drag_to(&mut screen, (0, 5));
-    assert_eq!(drag.finish(&mut screen).as_deref(), Some("6\nline 7"));
+    // Up from the left edge of the "7", to the left edge of the "6" above it.
+    drag.drag_to(&mut screen, (0, 5), Half::Left);
+    assert_eq!(drag.finish(&mut screen).as_deref(), Some("6\nline "));
+  }
+
+  #[test]
+  fn a_letter_is_taken_in_only_past_its_middle() {
+    let mut screen = screen();
+    // "line 7": press on the right half of the "i" and drag right to the left half of the space.
+    let mut right = SelectionDrag::start(&mut screen, (0, 1), Half::Right);
+    right.drag_to(&mut screen, (0, 4), Half::Left);
+    assert_eq!(right.finish(&mut screen).as_deref(), Some("ne"));
+    // The same to the left: from the left half of the space to the right half of the "i".
+    let mut left = SelectionDrag::start(&mut screen, (0, 4), Half::Left);
+    left.drag_to(&mut screen, (0, 1), Half::Right);
+    assert_eq!(left.finish(&mut screen).as_deref(), Some("ne"));
   }
 
   #[test]

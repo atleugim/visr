@@ -250,6 +250,7 @@ pub fn row_blocks(screen: &Screen, row: usize, palette: &Palette, show_cursor: b
 #[cfg(test)]
 mod tests {
   use super::*;
+  use crate::screen::Half;
 
   fn drawn(output: &str) -> (String, Vec<Run>) {
     drawn_in(8, output)
@@ -298,8 +299,8 @@ mod tests {
     assert_eq!(drawn_in(12, "a\tb").0, "a       b   ");
     let mut screen = Screen::new(12, 1);
     screen.feed(b"a\tb");
-    screen.select_start(0, 0);
-    screen.select_to(0, 8);
+    screen.select_start(0, 0, Half::Left);
+    screen.select_to(0, 8, Half::Right);
     assert_eq!(screen.selected_text().as_deref(), Some("a\tb"));
   }
 }
