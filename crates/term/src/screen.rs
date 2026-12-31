@@ -235,12 +235,12 @@ impl Screen {
     // The cells between the two edges. They are handed over whole, as alacritty's own trimming of
     // an edge's cell goes wrong across a wrapped line.
     let first = match low.1 {
-      Side::Left => Some(low.0),
-      Side::Right => self.next_cell(low.0),
+      Side::Left if !self.is_wrap_room(low.0) => Some(low.0),
+      _ => self.next_cell(low.0),
     };
     let last = match high.1 {
-      Side::Right => Some(high.0),
-      Side::Left => self.previous_cell(high.0),
+      Side::Right if !self.is_wrap_room(high.0) => Some(high.0),
+      _ => self.previous_cell(high.0),
     };
     self.term.selection = match (first, last) {
       (Some(first), Some(last)) if first <= last => {
@@ -250,6 +250,13 @@ impl Screen {
       }
       _ => None,
     };
+  }
+
+  /// Whether `point` is the room a wide character left at a line's end when it wrapped, which
+  /// holds no character.
+  fn is_wrap_room(&self, point: Point) -> bool {
+    let flags = self.term.grid()[point].flags;
+    flags.contains(Flags::LEADING_WIDE_CHAR_SPACER)
   }
 
   /// The nearest point in the grid.
@@ -274,7 +281,7 @@ impl Screen {
       if point.line > grid.bottommost_line() {
         return None;
       }
-      if !grid[point].flags.contains(Flags::LEADING_WIDE_CHAR_SPACER) {
+      if !self.is_wrap_room(point) {
         return Some(point);
       }
     }
@@ -292,7 +299,7 @@ impl Screen {
       if point.line < grid.topmost_line() {
         return None;
       }
-      if !grid[point].flags.contains(Flags::LEADING_WIDE_CHAR_SPACER) {
+      if !self.is_wrap_room(point) {
         return Some(point);
       }
     }
@@ -422,5 +429,9 @@ mod tests {
       selected(&mut screen, before_a, (2, 1, Half::Left)),
       "abc\u{754c}"
     );
+    // Past the end of the row, on the room the wide character left there.
+    let row_end = (1, 3, Half::Right);
+    assert_eq!(selected(&mut screen, before_a, row_end), "abc");
+    assert_eq!(selected(&mut screen, row_end, before_a), "abc");
   }
 }
