@@ -825,9 +825,12 @@ impl Layout {
       self.tabs[index].focused = terminal.into();
       return;
     }
-    let same_place = self
-      .active()
-      .is_some_and(|tab| self.tab_folder(tab) == self.terminal_folder(terminal));
+    // A pin is a place too: a tab holding a pinned terminal is pinned.
+    let pinned = |terminals: &[&str]| terminals.iter().any(|t| self.pinned.iter().any(|p| p == t));
+    let same_place = self.active().is_some_and(|tab| {
+      self.tab_folder(tab) == self.terminal_folder(terminal)
+        && pinned(&tab.root.leaves()) == pinned(&[terminal])
+    });
     if !same_place {
       self.new_tab(terminal);
       return;

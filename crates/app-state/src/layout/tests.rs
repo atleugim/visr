@@ -35,6 +35,17 @@ fn showing_a_loose_terminal_from_another_place_opens_its_own_tab() {
 }
 
 #[test]
+fn showing_a_terminal_of_the_other_section_opens_its_own_tab() {
+  for (pinned, shown) in [("t2", "t2"), ("t1", "t2")] {
+    let mut layout = layout_with(&["t1"], vec![top("t1"), top("t2")]);
+    layout.pinned = vec![pinned.into()];
+    layout.show(shown);
+    assert_eq!(layout.shown(), vec!["t1", "t2"], "with {pinned} pinned");
+    assert_eq!(layout.pinned, [pinned]);
+  }
+}
+
+#[test]
 fn showing_with_no_tab_opens_one() {
   let mut layout = layout_with(&[], vec![folder(1, false, &["t1"])]);
   layout.show("t1");
