@@ -50,7 +50,9 @@ pub fn drop_spot(
 }
 
 /// Moves `dragged` to `spot`. A row moves whole, and opens a collapsed folder it lands in; a
-/// folder moves only among the top-level lines. `None` when a line is gone, the spot names the
+/// folder moves only among the top-level lines. A line that lands at the top level is pinned when
+/// the line it lands next to is, so it can cross from one section to the other, and the end is
+/// never pinned. `None` when a line is gone, the spot names the
 /// dragged line, a folder would go inside a folder, or nothing would change.
 pub fn dropped(
   items: &[SidebarItem],
@@ -95,7 +97,8 @@ fn dropped_row(items: &[SidebarItem], row: &str, spot: &DropSpot) -> Option<Vec<
       match line {
         SidebarKey::Folder(id) => {
           let at = folder_position(&items, *id)?;
-          items.insert(at + after, SidebarItem::Row(entry));
+          let pinned = items[at].pinned();
+          items.insert(at + after, SidebarItem::Row { entry, pinned });
         }
         SidebarKey::Row(next_to) => {
           let next_to = locate(&items, next_to)?;
@@ -105,7 +108,10 @@ fn dropped_row(items: &[SidebarItem], row: &str, spot: &DropSpot) -> Option<Vec<
               folder.rows.insert(at + after, entry);
               folder.collapsed = false;
             }
-            None => items.insert(next_to.top + after, SidebarItem::Row(entry)),
+            None => {
+              let pinned = items[next_to.top].pinned();
+              items.insert(next_to.top + after, SidebarItem::Row { entry, pinned });
+            }
           }
         }
       }
@@ -116,7 +122,10 @@ fn dropped_row(items: &[SidebarItem], row: &str, spot: &DropSpot) -> Option<Vec<
       folder.rows.push(entry);
       folder.collapsed = false;
     }
-    DropSpot::End => items.push(SidebarItem::Row(entry)),
+    DropSpot::End => items.push(SidebarItem::Row {
+      entry,
+      pinned: false,
+    }),
   }
   Some(items)
 }
@@ -128,7 +137,9 @@ fn dropped_folder(
 ) -> Option<Vec<SidebarItem>> {
   let from = folder_position(items, id)?;
   let mut items = items.to_vec();
-  let folder = items.remove(from);
+  let SidebarItem::Folder(mut folder) = items.remove(from) else {
+    return None;
+  };
   let at = match spot {
     DropSpot::Before(line) | DropSpot::After(line) => {
       let next_to = match line {
@@ -142,12 +153,16 @@ fn dropped_folder(
           next_to.top
         }
       };
+      folder.pinned = items[next_to].pinned();
       next_to + usize::from(matches!(spot, DropSpot::After(_)))
     }
     DropSpot::Into(_) => return None,
-    DropSpot::End => items.len(),
+    DropSpot::End => {
+      folder.pinned = false;
+      items.len()
+    }
   };
-  items.insert(at, folder);
+  items.insert(at, SidebarItem::Folder(folder));
   Some(items)
 }
 
@@ -235,10 +250,14 @@ mod tests {
       index: 0,
       terminals: vec!["t2".into(), "t3".into()],
     };
-    let items = vec![row("t1"), SidebarItem::Row(tab.clone())];
+    let tab_row = |entry: &Entry| SidebarItem::Row {
+      entry: entry.clone(),
+      pinned: false,
+    };
+    let items = vec![row("t1"), tab_row(&tab)];
     assert_eq!(
       dropped(&items, &key("t2"), &DropSpot::Before(key("t1"))),
-      Some(vec![SidebarItem::Row(tab), row("t1")])
+      Some(vec![tab_row(&tab), row("t1")])
     );
   }
 

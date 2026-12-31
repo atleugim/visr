@@ -15,14 +15,26 @@ pub struct SidebarFolder {
   pub id: FolderId,
   pub name: String,
   pub collapsed: bool,
+  pub pinned: bool,
   pub rows: Vec<Entry>,
 }
 
-/// One line at the sidebar's top level: a row, or a folder with its rows.
+/// One line at the sidebar's top level: a row, or a folder with its rows. The pinned lines come
+/// first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SidebarItem {
-  Row(Entry),
+  Row { entry: Entry, pinned: bool },
   Folder(SidebarFolder),
+}
+
+impl SidebarItem {
+  /// Whether the line is kept at the top of the sidebar.
+  pub fn pinned(&self) -> bool {
+    match self {
+      SidebarItem::Row { pinned, .. } => *pinned,
+      SidebarItem::Folder(folder) => folder.pinned,
+    }
+  }
 }
 
 /// A line of the sidebar: a row, known by its first terminal, or a folder, by its id. Rows
@@ -60,7 +72,7 @@ pub fn sidebar_items(
 /// the folders' own lines not counted.
 pub fn numbered_row(items: &[SidebarItem], number: usize) -> Option<&Entry> {
   let mut rows = items.iter().flat_map(|item| match item {
-    SidebarItem::Row(entry) => std::slice::from_ref(entry),
+    SidebarItem::Row { entry, .. } => std::slice::from_ref(entry),
     SidebarItem::Folder(folder) => folder.rows.as_slice(),
   });
   rows.nth(number)
@@ -198,6 +210,7 @@ fn build_sidebar(
           id: folder.id,
           name: folder.name.clone(),
           collapsed: folder.collapsed,
+          pinned: folder.pinned,
           rows,
         }),
       ));
@@ -207,7 +220,13 @@ fn build_sidebar(
     rows
       .into_iter()
       .filter(|(_, folder, _)| folder.is_none())
-      .map(|(rank, _, entry)| (rank, SidebarItem::Row(entry))),
+      .map(|(rank, _, entry)| {
+        let pinned = entry
+          .terminals()
+          .iter()
+          .any(|address| layout.pinned.iter().any(|known| known == address));
+        (rank, SidebarItem::Row { entry, pinned })
+      }),
   );
   items.sort_by_key(|(rank, _)| *rank);
   items.into_iter().map(|(_, item)| item).collect()
@@ -241,7 +260,7 @@ pub fn active_owner<'a>(
 pub fn find_row<'a>(items: &'a [SidebarItem], terminal: &str) -> Option<&'a Entry> {
   let holds = |entry: &&Entry| entry.terminals().contains(&terminal);
   items.iter().find_map(|item| match item {
-    SidebarItem::Row(entry) => Some(entry).filter(holds),
+    SidebarItem::Row { entry, .. } => Some(entry).filter(holds),
     SidebarItem::Folder(folder) => folder.rows.iter().find(holds),
   })
 }
@@ -270,7 +289,8 @@ pub enum Direction {
 
 /// Moves a row one step. It swaps with its neighbor, but crosses a folder's edge when it meets
 /// one: it enters an open folder, leaves a folder at its first or last row, and jumps over a
-/// collapsed one. A row moved within a collapsed folder opens it. `None` when it can't move.
+/// collapsed one. A row moved within a collapsed folder opens it. It stays among the pinned lines
+/// or among the others. `None` when it can't move.
 pub fn moved_row(
   items: &[SidebarItem],
   row: &str,
@@ -290,7 +310,11 @@ pub fn moved_row(
         }
         None => {
           let entry = rows.remove(at);
-          items.insert(spot.top + usize::from(!up), SidebarItem::Row(entry));
+          let pinned = items[spot.top].pinned();
+          items.insert(
+            spot.top + usize::from(!up),
+            SidebarItem::Row { entry, pinned },
+          );
         }
       }
     }
@@ -300,10 +324,12 @@ pub fn moved_row(
       } else {
         Some(spot.top + 1)
       };
-      let next = next.filter(|next| *next < items.len())?;
+      let next = next
+        .filter(|next| *next < items.len())
+        .filter(|next| items[*next].pinned() == items[spot.top].pinned())?;
       match &mut items[next] {
         SidebarItem::Folder(folder) if !folder.collapsed => {
-          let SidebarItem::Row(entry) = items.remove(spot.top) else {
+          let SidebarItem::Row { entry, .. } = items.remove(spot.top) else {
             return None;
           };
           let folder = folder_at(&mut items, next - usize::from(!up));
@@ -320,7 +346,8 @@ pub fn moved_row(
   Some(items)
 }
 
-/// Swaps a folder with the top-level item next to it, a row or another folder.
+/// Swaps a folder with the top-level item next to it, a row or another folder, among the pinned
+/// lines or among the others.
 pub fn moved_folder(
   items: &[SidebarItem],
   id: FolderId,
@@ -333,7 +360,8 @@ pub fn moved_folder(
     Direction::Up => at.checked_sub(1)?,
     Direction::Down => at + 1,
   };
-  (next < items.len()).then(|| {
+  let same_section = |next: &SidebarItem| next.pinned() == items[at].pinned();
+  items.get(next).filter(|next| same_section(next)).map(|_| {
     let mut items = items.to_vec();
     items.swap(at, next);
     items
@@ -343,11 +371,12 @@ pub fn moved_folder(
 /// An empty open folder at the end of the top level.
 pub fn with_new_folder(items: &[SidebarItem], id: FolderId, name: &str) -> Vec<SidebarItem> {
   let mut items = items.to_vec();
-  items.push(new_folder(id, name, Vec::new()));
+  items.push(new_folder(id, name, Vec::new(), false));
   items
 }
 
-/// Moves a row into a new open folder: in the row's place, or right after its old folder.
+/// Moves a row into a new open folder: in the row's place, or right after its old folder, and
+/// pinned if that place is.
 pub fn moved_to_new_folder(
   items: &[SidebarItem],
   row: &str,
@@ -355,9 +384,10 @@ pub fn moved_to_new_folder(
   name: &str,
 ) -> Option<Vec<SidebarItem>> {
   let spot = locate(items, row)?;
+  let pinned = items[spot.top].pinned();
   let (mut items, entry) = taken(items, row)?;
   let at = spot.top + usize::from(spot.inner.is_some());
-  items.insert(at, new_folder(id, name, vec![entry]));
+  items.insert(at, new_folder(id, name, vec![entry], pinned));
   Some(items)
 }
 
@@ -376,11 +406,12 @@ pub fn moved_to_folder(items: &[SidebarItem], row: &str, id: FolderId) -> Option
   Some(items)
 }
 
-/// Moves a row out of its folder to the top level, right below it.
+/// Moves a row out of its folder to the top level, right below it, pinned if the folder is.
 pub fn removed_from_folder(items: &[SidebarItem], row: &str) -> Option<Vec<SidebarItem>> {
   let spot = locate(items, row).filter(|spot| spot.inner.is_some())?;
+  let pinned = items[spot.top].pinned();
   let (mut items, entry) = taken(items, row)?;
-  items.insert(spot.top + 1, SidebarItem::Row(entry));
+  items.insert(spot.top + 1, SidebarItem::Row { entry, pinned });
   Some(items)
 }
 
@@ -393,7 +424,7 @@ struct Spot {
 fn locate(items: &[SidebarItem], row: &str) -> Option<Spot> {
   let holds = |entry: &Entry| entry.terminals().contains(&row);
   items.iter().enumerate().find_map(|(top, item)| match item {
-    SidebarItem::Row(entry) => holds(entry).then_some(Spot { top, inner: None }),
+    SidebarItem::Row { entry, .. } => holds(entry).then_some(Spot { top, inner: None }),
     SidebarItem::Folder(folder) => folder.rows.iter().position(holds).map(|at| Spot {
       top,
       inner: Some(at),
@@ -408,7 +439,7 @@ fn taken(items: &[SidebarItem], row: &str) -> Option<(Vec<SidebarItem>, Entry)> 
   let entry = match spot.inner {
     Some(at) => folder_at(&mut items, spot.top).rows.remove(at),
     None => match items.remove(spot.top) {
-      SidebarItem::Row(entry) => entry,
+      SidebarItem::Row { entry, .. } => entry,
       SidebarItem::Folder(_) => return None,
     },
   };
@@ -419,15 +450,16 @@ fn taken(items: &[SidebarItem], row: &str) -> Option<(Vec<SidebarItem>, Entry)> 
 fn folder_at(items: &mut [SidebarItem], top: usize) -> &mut SidebarFolder {
   match &mut items[top] {
     SidebarItem::Folder(folder) => folder,
-    SidebarItem::Row(_) => unreachable!("the index names a folder"),
+    SidebarItem::Row { .. } => unreachable!("the index names a folder"),
   }
 }
 
-fn new_folder(id: FolderId, name: &str, rows: Vec<Entry>) -> SidebarItem {
+fn new_folder(id: FolderId, name: &str, rows: Vec<Entry>, pinned: bool) -> SidebarItem {
   SidebarItem::Folder(SidebarFolder {
     id,
     name: name.to_string(),
     collapsed: false,
+    pinned,
     rows,
   })
 }
@@ -451,7 +483,10 @@ mod tests {
   }
 
   pub(super) fn row(address: &str) -> SidebarItem {
-    SidebarItem::Row(loose(address))
+    SidebarItem::Row {
+      entry: loose(address),
+      pinned: false,
+    }
   }
 
   pub(super) fn in_folder(number: u32, collapsed: bool, rows: &[&str]) -> SidebarItem {
@@ -459,6 +494,7 @@ mod tests {
       id: id(number),
       name: format!("f{number}"),
       collapsed,
+      pinned: false,
       rows: rows.iter().map(|address| loose(address)).collect(),
     })
   }
@@ -497,6 +533,7 @@ mod tests {
       id: id(1),
       name: "f1".into(),
       collapsed: false,
+      pinned: false,
       rows: vec![tab],
     };
     assert_eq!(
@@ -724,10 +761,13 @@ mod tests {
 
   #[test]
   fn a_tab_moves_by_any_of_its_terminals() {
-    let tab = SidebarItem::Row(Entry::Tab {
-      index: 0,
-      terminals: vec!["t1".into(), "t2".into()],
-    });
+    let tab = SidebarItem::Row {
+      entry: Entry::Tab {
+        index: 0,
+        terminals: vec!["t1".into(), "t2".into()],
+      },
+      pinned: false,
+    };
     assert_eq!(
       moved_row(&[tab.clone(), row("t3")], "t2", Direction::Down),
       Some(vec![row("t3"), tab])
@@ -768,7 +808,7 @@ mod subagent_tests {
     super::sidebar_items(layout, terminals, subagents, |_| true)
       .iter()
       .filter_map(|item| match item {
-        SidebarItem::Row(entry) => Some(entry.terminals().join("+")),
+        SidebarItem::Row { entry, .. } => Some(entry.terminals().join("+")),
         SidebarItem::Folder(_) => None,
       })
       .collect()
@@ -830,7 +870,7 @@ mod subagent_tests {
     assert!(
       items
         .iter()
-        .any(|item| matches!(item, SidebarItem::Row(entry) if entry.terminals() == ["t2"]))
+        .any(|item| matches!(item, SidebarItem::Row { entry, .. } if entry.terminals() == ["t2"]))
     );
     let mut layout = layout_with(&["t1", "t2"], Vec::new());
     assert_eq!(active_owner(&layout, &terminals, is_agent), None);
@@ -1024,5 +1064,122 @@ mod subagent_tests {
     assert!(!has_blocked_subagent(&entry("t4"), &terminals));
     assert!(has_subagents(&entry("t1"), &terminals));
     assert!(!has_subagents(&entry("t4"), &terminals));
+  }
+}
+
+#[cfg(test)]
+mod pin_tests {
+  use super::*;
+  use crate::layout::testing::{core, folder, id, layout_with, top};
+
+  /// The top-level lines, a pinned one marked with `*`.
+  fn lines(layout: &Layout) -> Vec<String> {
+    let terminals = core(&["a", "b", "c", "d"]);
+    sidebar_items(layout, &terminals, Subagents::Listed, |_| true)
+      .iter()
+      .map(|item| {
+        let name = match item {
+          SidebarItem::Row { entry, .. } => entry.terminals().join("+"),
+          SidebarItem::Folder(folder) => folder.name.clone(),
+        };
+        match item.pinned() {
+          true => format!("*{name}"),
+          false => name,
+        }
+      })
+      .collect()
+  }
+
+  fn line<'a>(items: &'a [SidebarItem], name: &str) -> &'a SidebarItem {
+    items
+      .iter()
+      .find(|item| match item {
+        SidebarItem::Row { entry, .. } => entry.terminals().contains(&name),
+        SidebarItem::Folder(folder) => folder.name == name,
+      })
+      .expect("the line is shown")
+  }
+
+  fn pin(layout: &mut Layout, name: &str, pinned: bool) {
+    let terminals = core(&["a", "b", "c", "d"]);
+    let items = sidebar_items(layout, &terminals, Subagents::Listed, |_| true);
+    layout.set_pinned(line(&items, name), pinned);
+  }
+
+  #[test]
+  fn a_pinned_line_goes_last_among_the_pinned_and_back_first_among_the_rest() {
+    let order = vec![top("a"), folder(1, false, &["b"]), top("c"), top("d")];
+    let mut layout = layout_with(&[], order);
+    pin(&mut layout, "c", true);
+    pin(&mut layout, "f1", true);
+    assert_eq!(lines(&layout), ["*c", "*f1", "a", "d"]);
+    // A build that doesn't know pins reads the same order.
+    assert_eq!(layout.order, ["c", "b", "a", "d"]);
+    pin(&mut layout, "c", false);
+    assert_eq!(lines(&layout), ["*f1", "c", "a", "d"]);
+  }
+
+  #[test]
+  fn a_row_the_order_does_not_list_yet_can_be_pinned() {
+    let mut layout = layout_with(&["a", "b"], Vec::new());
+    pin(&mut layout, "b", true);
+    assert_eq!(lines(&layout)[0], "*b");
+  }
+
+  #[test]
+  fn pins_are_saved_only_when_there_are_some() {
+    let mut layout = layout_with(&[], vec![top("a"), folder(1, false, &["b"])]);
+    let saved = serde_json::to_value(&layout).expect("a layout saves");
+    assert!(saved.get("pinned").is_none());
+    assert!(saved["folders"][0].get("pinned").is_none());
+    pin(&mut layout, "a", true);
+    pin(&mut layout, "f1", true);
+    let saved = serde_json::to_string(&layout).expect("a layout saves");
+    let read: Layout = serde_json::from_str(&saved).expect("it reads back");
+    assert_eq!(lines(&read), ["*a", "*f1", "c", "d"]);
+  }
+
+  #[test]
+  fn a_line_dropped_next_to_another_takes_its_section() {
+    let mut layout = layout_with(&[], vec![top("a"), top("b"), top("c")]);
+    pin(&mut layout, "a", true);
+    let terminals = core(&["a", "b", "c", "d"]);
+    let items = sidebar_items(&layout, &terminals, Subagents::Listed, |_| true);
+    let row = |address: &str| SidebarKey::Row(address.into());
+    let pinned = dropped(&items, &row("c"), &DropSpot::After(row("a"))).expect("it moves");
+    layout.arrange(&pinned, &HashSet::new());
+    assert_eq!(lines(&layout), ["*a", "*c", "b", "d"]);
+
+    let items = sidebar_items(&layout, &terminals, Subagents::Listed, |_| true);
+    let unpinned = dropped(&items, &row("c"), &DropSpot::Before(row("b"))).expect("it moves");
+    layout.arrange(&unpinned, &HashSet::new());
+    assert_eq!(lines(&layout), ["*a", "c", "b", "d"]);
+  }
+
+  #[test]
+  fn moving_up_and_down_stays_in_its_section() {
+    let mut layout = layout_with(&[], vec![top("a"), top("b"), folder(1, false, &[])]);
+    pin(&mut layout, "a", true);
+    pin(&mut layout, "f1", true);
+    let terminals = core(&["a", "b", "c", "d"]);
+    let items = sidebar_items(&layout, &terminals, Subagents::Listed, |_| true);
+    assert!(moved_folder(&items, id(1), Direction::Down).is_none());
+    assert!(moved_row(&items, "b", Direction::Up).is_none());
+    assert!(moved_folder(&items, id(1), Direction::Up).is_some());
+  }
+
+  #[test]
+  fn a_row_put_in_a_folder_loses_its_pin_and_a_deleted_folders_rows_go_to_the_rest() {
+    let mut layout = layout_with(&[], vec![top("a"), folder(1, false, &["b"]), top("c")]);
+    pin(&mut layout, "a", true);
+    pin(&mut layout, "f1", true);
+    let terminals = core(&["a", "b", "c", "d"]);
+    let items = sidebar_items(&layout, &terminals, Subagents::Listed, |_| true);
+    let moved = moved_to_folder(&items, "a", id(1)).expect("it moves");
+    layout.arrange(&moved, &HashSet::new());
+    assert_eq!(lines(&layout), ["*f1", "c", "d"]);
+    assert!(layout.pinned.is_empty());
+    layout.delete_folder(id(1));
+    assert_eq!(lines(&layout), ["b", "a", "c", "d"]);
   }
 }

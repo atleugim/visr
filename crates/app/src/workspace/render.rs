@@ -31,6 +31,13 @@ impl Workspace {
     }
     self.row_motion.retain(|_, tween| !tween.done(now));
     self.known_rows = Some(lines);
+    let target = f32::from(items.first().is_some_and(SidebarItem::pinned));
+    let pinned = self
+      .pinned_motion
+      .get_or_insert_with(|| Tween::settled(target));
+    if pinned.target() != target {
+      *pinned = pinned.retarget(target, now, motion::duration());
+    }
   }
 }
 
@@ -122,6 +129,10 @@ impl Render for Workspace {
       || self.panel_switch.is_some()
       || !self.row_motion.is_empty()
       || self.folder_motion.values().any(|tween| !tween.done(now))
+      || self
+        .pinned_motion
+        .as_ref()
+        .is_some_and(|tween| !tween.done(now))
       || self.menu.as_ref().is_some_and(|menu| !menu.shown.done(now))
       || self
         .more_menu
@@ -366,6 +377,7 @@ mod tests {
       id,
       name: "folder".into(),
       collapsed: false,
+      pinned: false,
       rows: vec![Entry::Loose("t1".into())],
     };
     let open = sidebar_keys(&[SidebarItem::Folder(folder.clone())]);
@@ -382,6 +394,7 @@ mod tests {
       id,
       name: "folder".into(),
       collapsed: false,
+      pinned: false,
       rows: Vec::new(),
     };
     let mut motions = HashMap::new();

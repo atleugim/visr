@@ -365,6 +365,11 @@ impl Workspace {
         }
         self.new_folder(window, cx);
       }
+      Action::TogglePin => {
+        if let Some(row) = self.active_row() {
+          self.toggle_pin(&SidebarKey::Row(row));
+        }
+      }
       Action::ToggleFolder => {
         if let Some(id) = self.active_folder() {
           self.layout.toggle_folder(id);
@@ -512,6 +517,7 @@ fn keeps_panel_focus(action: Action) -> bool {
   matches!(
     action,
     Action::ToggleSidebar
+      | Action::TogglePin
       | Action::ToggleFolder
       | Action::RemoveFromFolder
       | Action::MoveTabUp

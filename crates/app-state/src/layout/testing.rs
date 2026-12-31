@@ -16,6 +16,7 @@ pub(crate) fn folder(number: u32, collapsed: bool, terminals: &[&str]) -> Slot {
     id: id(number),
     name: format!("f{number}"),
     collapsed,
+    pinned: false,
     terminals: terminals
       .iter()
       .map(|address| address.to_string())

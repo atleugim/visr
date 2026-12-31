@@ -9,6 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Folders and tabs can be pinned to the top of the sidebar, in the order you like
 - A click on a file in the Changes tab shows what changed in it, side by side
 - A shortcut opens the file shown in place of the panes in your editor
 
@@ -22,6 +23,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- An open folder's buttons sit at the end of its line, and slide aside when its dot shows
+- A collapsed folder no longer shows the dot of a row that ended, which its own line shows
 - A plain shell's row no longer shows the idle dot that means an agent is there
 - The numbered tab shortcuts open the rows in the order the sidebar shows them, after any move
 - Typing in a zoomed pane no longer reaches a pane hidden behind it

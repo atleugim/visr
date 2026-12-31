@@ -53,7 +53,7 @@ pub(super) fn sidebar_keys(items: &[SidebarItem]) -> HashSet<SidebarKey> {
   let mut keys = HashSet::new();
   for item in items {
     match item {
-      SidebarItem::Row(entry) => keys.extend(row_key(entry)),
+      SidebarItem::Row { entry, .. } => keys.extend(row_key(entry)),
       SidebarItem::Folder(folder) => {
         keys.insert(SidebarKey::Folder(folder.id));
         keys.extend(folder.rows.iter().filter_map(row_key));
@@ -104,6 +104,22 @@ impl Workspace {
   pub(super) fn active_folder(&self) -> Option<FolderId> {
     let row = self.active_row()?;
     folder_of(&self.sidebar_items(), &row)
+  }
+
+  /// Pins the top-level line that is or holds `line`, so a row in a folder pins its folder, or
+  /// unpins it.
+  pub(super) fn toggle_pin(&mut self, line: &SidebarKey) {
+    let items = self.sidebar_items();
+    let holds = |entry: &Entry| matches!(line, SidebarKey::Row(row) if entry.terminals().contains(&row.as_str()));
+    let top = items.iter().find(|item| match item {
+      SidebarItem::Row { entry, .. } => holds(entry),
+      SidebarItem::Folder(folder) => {
+        *line == SidebarKey::Folder(folder.id) || folder.rows.iter().any(holds)
+      }
+    });
+    if let Some(top) = top {
+      self.layout.set_pinned(top, !top.pinned());
+    }
   }
 
   /// Moves a row one step, into and out of folders as it meets their edges; nothing when it
@@ -414,10 +430,12 @@ impl Workspace {
         .child(name)
         .into_any_element(),
     };
+    let has_dot = indicator.is_some();
     let status = StatusDot::new((id.clone(), "dot"), indicator.map(indicator_mark));
     // A session's dot and graph button sit where its close button goes while that is hidden. A
-    // folder's dot comes last, so it lines up with theirs.
-    let trailing: [Option<AnyElement>; 3] = match row {
+    // folder's dot comes last, so it lines up with theirs, and its buttons sit in its place while
+    // it has none.
+    let trailing = match row {
       Some(closing) => {
         let button = icon_button_with_style(
           SharedString::from(format!("close-{closing}")),
@@ -444,7 +462,7 @@ impl Workspace {
         )
         .children(graph_button)
         .child(status);
-        [Some(reveal.into_any_element()), None, None]
+        reveal.into_any_element()
       }
       None => {
         // The graph button's room is kept, so the + doesn't move when an agent starts.
@@ -455,7 +473,15 @@ impl Workspace {
             .then(|| action_slot().into_any_element())
         });
         let add = add_button.unwrap_or_else(|| action_slot().into_any_element());
-        [Some(add), graph, Some(status.into_any_element())]
+        let reveal = RowReveal::new(
+          (id.clone(), "dot-room"),
+          SIDEBAR_ACTION_SIZE,
+          has_dot,
+          status,
+        )
+        .child(add)
+        .children(graph);
+        reveal.into_any_element()
       }
     };
     let blocked = matches!(key, SidebarKey::Folder(_)).then(|| {
@@ -497,7 +523,7 @@ impl Workspace {
       .child(icon)
       .child(label)
       .children(blocked)
-      .children(trailing.into_iter().flatten())
+      .child(trailing)
       .children(marker)
       .into_any_element()
   }
@@ -631,8 +657,8 @@ impl Workspace {
   }
 
   /// A folder's line; a click opens or collapses it. Collapsed, it stands in for its rows: it
-  /// shows their most urgent dot (none when none of them has one), and the active tab's highlight
-  /// when that tab is one of them.
+  /// shows their most urgent dot (none when none of them has one besides ended), and the active
+  /// tab's highlight when that tab is one of them.
   fn render_folder_row(&self, folder: &SidebarFolder, cx: &mut Context<Self>) -> AnyElement {
     let colors = Colors::active(cx);
     let icon = if folder.collapsed {
@@ -640,7 +666,11 @@ impl Workspace {
     } else {
       ICON_FOLDER_OPENED
     };
-    let dots = || folder.rows.iter().filter_map(|entry| self.row_dot(entry));
+    // An ended row shows on its own line, which stays listed; it isn't news of the folder.
+    let dots = || {
+      let rows = folder.rows.iter().filter_map(|entry| self.row_dot(entry));
+      rows.filter(|dot| *dot != Indicator::Finished)
+    };
     let (dot, blocked) = match folder.collapsed && dots().next().is_some() {
       true => (Some(most_urgent(dots())), blocked_label(dots())),
       false => (None, None),
@@ -726,17 +756,36 @@ impl Workspace {
       .pt(px(TITLEBAR_NUDGE))
       .on_mouse_down(MouseButton::Left, on_titlebar_mouse_down)
       .child(self.new_shell_button(cx));
-    let label = group_label("Terminals", colors)
-      .px_4()
-      .h(px(ROW_HEIGHT))
-      .flex_none()
-      .flex()
-      .items_center()
-      .on_drag_move(
-        cx.listener(|workspace, event: &DragMoveEvent<DraggedLine>, _, cx| {
-          workspace.aim_nowhere(event, cx);
-        }),
-      );
+    let label = |text: &'static str, cx: &mut Context<Self>| {
+      group_label(text, colors)
+        .px_4()
+        .h(px(ROW_HEIGHT))
+        .flex_none()
+        .flex()
+        .items_center()
+        .on_drag_move(
+          cx.listener(|workspace, event: &DragMoveEvent<DraggedLine>, _, cx| {
+            workspace.aim_nowhere(event, cx);
+          }),
+        )
+    };
+    let now = Instant::now();
+    let shown = self
+      .pinned_motion
+      .as_ref()
+      .map_or(0.0, |tween| tween.value(now));
+    // It grows with the gap after it, so the lines under it move smoothly and nothing jumps when
+    // it goes.
+    let pinned_label = (shown > 0.0).then(|| {
+      div()
+        .flex_none()
+        .h(px(ROW_HEIGHT * shown))
+        .mb(px(-LINE_GAP * (1.0 - shown)))
+        .opacity(shown)
+        .overflow_hidden()
+        .child(label("Pinned", cx))
+    });
+    let label = label("Terminals", cx);
     let templates: Vec<AnyElement> = self
       .templates
       .iter()
@@ -757,11 +806,15 @@ impl Workspace {
           .into_any_element()
       })
       .collect();
-    let now = Instant::now();
-    let mut lines = Vec::new();
+    let (mut pinned_lines, mut lines) = (Vec::new(), Vec::new());
     for item in items {
+      let lines = if item.pinned() {
+        &mut pinned_lines
+      } else {
+        &mut lines
+      };
       match item {
-        SidebarItem::Row(entry) => {
+        SidebarItem::Row { entry, .. } => {
           if let Some((line, _)) = self.render_entry(entry, false, now, cx) {
             lines.push(line);
           }
@@ -884,6 +937,8 @@ impl Workspace {
           .on_drop(cx.listener(|workspace, line: &DraggedLine, window, cx| {
             workspace.drop_line(&line.key, window, cx);
           }))
+          .children(pinned_label)
+          .children(pinned_lines)
           .child(label)
           .children(lines)
           .child(tail),
