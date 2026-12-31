@@ -21,6 +21,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Tooltips fade and slide in
 - Copy log says "Copied" for a moment after it copies
 
+### Removed
+
+- The Use home button of the default terminal folder; choosing your home folder does the same
+
 ### Fixed
 
 - An open folder's buttons sit at the end of its line, and slide aside when its dot shows

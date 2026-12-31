@@ -137,15 +137,6 @@ impl Settings {
     .on_click(cx.listener(|settings, _, _, cx| {
       settings.edit_workspace(cx, |workspace, cx| workspace.choose_new_terminal_folder(cx));
     }));
-    let use_home = folder.map(|_| {
-      text_button("new-terminal-folder-home", "Use home", &handles.use_home).on_click(cx.listener(
-        |settings, _, _, cx| {
-          settings.edit_workspace(cx, |workspace, cx| {
-            workspace.set_new_terminal_folder(None, cx);
-          });
-        },
-      ))
-    });
     Row::new(
       setting_row(
         "Default terminal folder",
@@ -155,10 +146,9 @@ impl Settings {
           .gap_2()
           .min_w_0()
           .child(name)
-          .child(choose)
-          .children(use_home),
+          .child(choose),
       ),
-      handles.choose_folder.is_focused(window) || handles.use_home.is_focused(window),
+      handles.choose_folder.is_focused(window),
     )
   }
 }

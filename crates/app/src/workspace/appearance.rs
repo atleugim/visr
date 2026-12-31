@@ -272,7 +272,8 @@ impl Workspace {
     cx.notify();
   }
 
-  /// Asks for the folder new terminals start in.
+  /// Asks for the folder new terminals start in. The home folder is saved as no folder, which is
+  /// what new terminals use when none is set.
   pub(super) fn choose_new_terminal_folder(&mut self, cx: &mut Context<Self>) {
     let picked = cx.prompt_for_paths(PathPromptOptions {
       files: false,
@@ -287,8 +288,9 @@ impl Workspace {
       let Some(folder) = paths.into_iter().next() else {
         return;
       };
+      let folder = Some(folder).filter(|folder| std::env::home_dir().as_ref() != Some(folder));
       let _ = this.update(cx, |workspace, cx| {
-        workspace.set_new_terminal_folder(Some(folder), cx);
+        workspace.set_new_terminal_folder(folder, cx);
       });
     }));
   }
