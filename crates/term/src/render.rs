@@ -184,7 +184,9 @@ impl RowStyle {
   }
 }
 
-/// The row's text and its styled runs. Block elements become spaces here; see `row_blocks`.
+/// The row's text and its styled runs. Block elements become spaces here; see `row_blocks`. So
+/// does a tab, which the grid keeps in the first cell it skips so a copy keeps it, but which the
+/// font would draw wider than one cell.
 pub fn row_runs(
   screen: &Screen,
   row: usize,
@@ -203,7 +205,7 @@ pub fn row_runs(
     }
     let (fg, bg) = style.colors(screen, row, col, palette);
     let start = text.len();
-    if block_rects(cell.c).is_some() || shade(cell.c).is_some() {
+    if cell.c == '\t' || block_rects(cell.c).is_some() || shade(cell.c).is_some() {
       text.push(' ');
     } else {
       text.push(cell.c);
@@ -250,6 +252,10 @@ mod tests {
   use super::*;
 
   fn drawn(output: &str) -> (String, Vec<Run>) {
+    drawn_in(8, output)
+  }
+
+  fn drawn_in(cols: u16, output: &str) -> (String, Vec<Run>) {
     let color = |level| Rgb {
       r: level,
       g: level,
@@ -262,7 +268,7 @@ mod tests {
       cursor: color(200),
       selection: color(50),
     };
-    let mut screen = Screen::new(8, 1);
+    let mut screen = Screen::new(cols, 1);
     screen.feed(output.as_bytes());
     row_runs(&screen, 0, &palette, false)
   }
@@ -285,5 +291,15 @@ mod tests {
     ] {
       assert_eq!(drawn(output).0, text);
     }
+  }
+
+  #[test]
+  fn a_tab_is_drawn_as_the_cells_it_skips_and_copied_as_a_tab() {
+    assert_eq!(drawn_in(12, "a\tb").0, "a       b   ");
+    let mut screen = Screen::new(12, 1);
+    screen.feed(b"a\tb");
+    screen.select_start(0, 0);
+    screen.select_to(0, 8);
+    assert_eq!(screen.selected_text().as_deref(), Some("a\tb"));
   }
 }

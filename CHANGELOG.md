@@ -23,6 +23,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Output that lines up its columns with tabs, such as `brew list`, is drawn straight
 - An open folder's buttons sit at the end of its line, and slide aside when its dot shows
 - A collapsed folder no longer shows the dot of a row that ended, which its own line shows
 - A plain shell's row no longer shows the idle dot that means an agent is there
