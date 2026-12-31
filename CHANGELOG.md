@@ -11,6 +11,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The sidebar dot moves while an agent works, beats when it needs you, and morphs between states
 - A live session's dot sits where its close button goes and slides aside on hover
+- Buttons, rows and menu items ease into their hover color instead of switching at once
+- Tooltips fade and slide in
+- Copy log says "Copied" for a moment after it copies
 
 ### Fixed
 

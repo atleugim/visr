@@ -3,6 +3,7 @@
 use gpui::{AnyElement, Div, Hsla, SharedString, Stateful, div, prelude::*, px};
 
 use crate::colors::{Colors, glass};
+use crate::states::HoverFill;
 use crate::tokens::{MENU_ITEM_HEIGHT, RADIUS_LG, RADIUS_MD, TEXT_BASE};
 
 /// Opacity of an item that can't be used now.
@@ -92,8 +93,11 @@ fn menu_row(id: &str, enabled: bool, colors: MenuColors) -> Stateful<Div> {
         // The keyboard moves through the items that can be used, and Enter clicks one.
         .tab_index(0)
         .focus_visible(move |item| item.bg(colors.hover_background))
-        .hover(move |item| item.bg(colors.hover_background))
-        .active(move |item| item.bg(colors.pressed_background))
+        .child(HoverFill::color(
+          colors.hover_background,
+          colors.pressed_background,
+          px(RADIUS_MD),
+        ))
     })
     .when(!enabled, |item| item.opacity(DISABLED_OPACITY))
 }

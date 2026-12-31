@@ -4,7 +4,6 @@
 
 use std::path::PathBuf;
 
-use gpui::ClipboardItem;
 use hc_proto::PROTOCOL_GENERATION;
 use ui::card::log_box;
 use ui::row::setting_row;
@@ -373,8 +372,7 @@ impl Settings {
     });
     let copy = (shown_log && matches!(updates.state, State::Failed { .. })).then(|| {
       let text = updates.log.join("\n");
-      let button = text_button("updates-copy", "Copy log", &handles.copy)
-        .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.clone())));
+      let button = text_button("updates-copy", "Copy log", &handles.copy).copies(text);
       Row::new(
         div().flex().px_2().py_1().child(button),
         handles.copy.is_focused(window),
