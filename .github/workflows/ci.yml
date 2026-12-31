@@ -23,7 +23,8 @@ jobs:
         shell: bash
         run: |
           # Without renames, a source file moved into docs/ still shows as removed from crates/.
-          files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+          # Unquoted, so a non-ASCII name still matches; a name git quotes anyway counts as code.
+          files="$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD)"
           echo "$files"
           docs='^([^/]+\.md|docs/.*|LICENSE|\.github/(ISSUE_TEMPLATE/.*|pull_request_template\.md))$'
           if grep -qvE "$docs" <<< "$files"; then code=true; else code=false; fi
