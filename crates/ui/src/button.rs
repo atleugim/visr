@@ -264,8 +264,6 @@ pub fn icon_button_with_style(
       .items_center()
       .justify_center()
       .cursor_pointer()
-      // A press is the button's, so moving a little before letting go doesn't drag or open its row.
-      .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
       .child(
         div()
           .id("face")

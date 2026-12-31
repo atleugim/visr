@@ -1,7 +1,8 @@
 //! The rows of lists: the sidebar's, the panels' and the settings'.
 
 use gpui::{
-  AnyElement, App, Div, ElementId, FocusHandle, FontWeight, Stateful, Window, div, prelude::*, px,
+  AnyElement, App, Div, ElementId, FocusHandle, FontWeight, MouseButton, Stateful, Window, div,
+  prelude::*, px,
 };
 
 use crate::colors::Colors;
@@ -132,7 +133,8 @@ pub fn setting_row(name: impl IntoElement, control: impl IntoElement) -> Div {
 
 /// Something at the end of a row that shows only while `shown`, such as a button that shows on
 /// hover, with its children before it. Hidden, the children sit in its place; shown, they slide
-/// aside over a short time. Its room is always kept, so the rest of the row never moves.
+/// aside over a short time and it appears once they are out of the way. Its room is always kept,
+/// so the rest of the row never moves.
 #[derive(IntoElement)]
 pub struct RowReveal {
   id: ElementId,
@@ -183,7 +185,12 @@ impl RenderOnce for RowReveal {
         div()
           .flex_none()
           .w(px(self.width))
-          .opacity(open)
+          // Unpainted, it takes no clicks, so a click on the children it covers can't reach it
+          // before it has opened.
+          .when(open < 1.0 - f32::EPSILON, |room| room.invisible())
+          // A press is the child's, so moving a little before letting go doesn't drag or open
+          // the row.
+          .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
           .child(self.child),
       )
   }
