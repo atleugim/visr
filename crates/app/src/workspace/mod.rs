@@ -722,6 +722,7 @@ impl Workspace {
   /// After any layout change: refresh the open graph, save the layout, match the panes to the
   /// active tab, focus the right one.
   fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    self.zoom_focused();
     self.refresh_graph(window, cx);
     self.sync_panes(window, cx);
     self.save();
