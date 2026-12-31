@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="packaging/macos/dock.png" width="128" alt="Visr's icon, a helmet visor">
+  <img src="packaging/macos/dock.png" width="128" alt="Visr's icon, a knight's helmet with glowing eyes">
 </p>
 
 <h1 align="center">Visr</h1>
