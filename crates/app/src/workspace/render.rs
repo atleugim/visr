@@ -247,7 +247,7 @@ impl Render for Workspace {
           )
           .child(self.measure_area())
           .when(!covered, |area| area.children(self.render_zoom(now, cx)))
-          .children(self.render_document(now, cx))
+          .children(self.render_document(now, window, cx))
           // Over the document, which is still there when it closes.
           .children(self.render_graph(&items, now, window, cx)),
       )

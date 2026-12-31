@@ -379,11 +379,11 @@ impl Workspace {
       }
       Some(RowKey::Change { .. }) => {
         let git = self.git.as_ref();
-        let target = picked
+        let change = picked
           .zip(git)
-          .and_then(|(picked, git)| git.file_of(git.change_at(picked.index)?));
-        if let Some(target) = target {
-          self.open_in_editor(&target);
+          .and_then(|(picked, git)| git.change_at(picked.index).cloned());
+        if let Some(change) = change {
+          self.open_diff(change, window, cx);
         }
       }
       None => {}

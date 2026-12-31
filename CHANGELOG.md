@@ -7,6 +7,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- A click on a file in the Changes tab shows what changed in it, side by side
+- A shortcut opens the file shown in place of the panes in your editor
+
 ### Changed
 
 - The sidebar dot moves while an agent works, beats when it needs you, and morphs between states

@@ -51,6 +51,7 @@ pub(super) fn action_label(action: Action) -> String {
     Action::ToggleFiles => "Show or hide files",
     Action::ToggleChanges => "Show or hide changes",
     Action::ToggleInstructions => "Show or hide project instructions",
+    Action::OpenInEditor => "Open the file in the editor",
     Action::FocusPanel => "Go to the side panel",
     Action::OpenMoreMenu => "Open the More menu",
     Action::OpenTabMenu => "Open the tab's menu",
@@ -91,6 +92,7 @@ fn group(action: Action) -> &'static str {
     | Action::ToggleFiles
     | Action::ToggleChanges
     | Action::ToggleInstructions
+    | Action::OpenInEditor
     | Action::FocusPanel
     | Action::OpenMoreMenu
     | Action::OpenTabMenu

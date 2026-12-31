@@ -6,6 +6,7 @@ pub mod button;
 pub mod card;
 pub mod color_picker;
 pub mod colors;
+pub mod diff;
 pub mod document;
 mod drag;
 mod edit;

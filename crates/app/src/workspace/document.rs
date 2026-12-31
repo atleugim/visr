@@ -1,6 +1,7 @@
-//! A Markdown file to read, drawn in place of the panes: one opened from the Files tab, or the
-//! instructions the project gives its agents.
+//! A file to read, drawn in place of the panes: a Markdown file opened from the Files tab, the
+//! instructions the project gives its agents, or the change of a file from the Changes tab.
 
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
@@ -13,8 +14,13 @@ use ui::file_icons;
 use super::file_watch::FileWatch;
 use super::panes::header_left;
 use super::*;
+use crate::git::{self, diff};
 use crate::instructions::{self, InstructionFile};
 use crate::markdown;
+
+mod diff_view;
+
+use diff_view::Sides;
 
 /// The most that is read of a file: far more than anyone reads in one go.
 const MAX_BYTES: u64 = 1024 * 1024;
@@ -44,6 +50,18 @@ enum Content {
     cut: bool,
   },
   Unreadable,
+  Diff(diff::Diff),
+}
+
+/// What a document shows.
+enum Source {
+  /// A Markdown file, and the project's instructions to go between when it is one of them.
+  Markdown { choices: Vec<InstructionFile> },
+  /// The change of one file, as the Changes tab lists it, in `repo`.
+  Diff {
+    repo: git::Repo,
+    change: git::Change,
+  },
 }
 
 /// The document drawn in place of the panes of a tab, and its fade. It stays with its tab: going to
@@ -51,13 +69,19 @@ enum Content {
 pub(super) struct DocumentView {
   /// The terminal it was opened from, whose tab it covers. `None` when no terminal was open.
   owner: Option<String>,
-  /// The file shown. `None` when the project has no instructions.
+  /// The file shown. `None` when the project has no instructions, or the changed file is gone.
   path: Option<PathBuf>,
-  /// The instructions of the project, to go from one to another. Empty for any other file.
-  choices: Vec<InstructionFile>,
+  source: Source,
   content: Content,
   /// The parts are as tall as their text, so each has its own height.
   list: ListState,
+  /// What the list of a diff shows: its rows, and the unchanged runs folded away.
+  items: Vec<diff::Item>,
+  /// The folds of a diff the person opened, by the number their first line had before. They stay
+  /// open as it reloads, unless lines above them were added or taken out.
+  unfolded: HashSet<usize>,
+  /// How far each side of a diff, before and after, is scrolled sideways.
+  scroll_x: [Pixels; 2],
   /// The heading to go to once the file is read.
   anchor: Option<String>,
   /// The link that has the keyboard: the part it is in, and its place among the links there.
@@ -80,12 +104,22 @@ impl DocumentView {
       return false;
     }
     let top = self.list.logical_scroll_top();
-    let again = matches!(self.content, Content::Text { .. });
-    let count = match &content {
+    let again = matches!(
+      self.content,
+      Content::Text { .. } | Content::Diff(diff::Diff::Rows { .. })
+    );
+    self.content = content;
+    self.items = match &self.content {
+      Content::Diff(diff::Diff::Rows { rows, total, .. }) => {
+        diff::fold(rows, *total, &self.unfolded)
+      }
+      _ => Vec::new(),
+    };
+    let count = match &self.content {
       Content::Text { blocks, cut } => blocks.len() + usize::from(*cut),
+      Content::Diff(_) => self.items.len(),
       Content::Loading { .. } | Content::Unreadable => 0,
     };
-    self.content = content;
     self.list.reset(count);
     if again {
       self.list.scroll_to(top);
@@ -99,7 +133,15 @@ impl DocumentView {
   fn blocks(&self) -> &[Block] {
     match &self.content {
       Content::Text { blocks, .. } => blocks,
-      Content::Loading { .. } | Content::Unreadable => &[],
+      Content::Loading { .. } | Content::Unreadable | Content::Diff(_) => &[],
+    }
+  }
+
+  /// The project's instructions, to go from one to another. Empty for any other file.
+  fn choices(&self) -> &[InstructionFile] {
+    match &self.source {
+      Source::Markdown { choices } => choices,
+      Source::Diff { .. } => &[],
     }
   }
 
@@ -157,7 +199,8 @@ impl DocumentView {
 
   /// Whether these are the project's instructions, or the word that there are none.
   fn is_instructions(&self) -> bool {
-    self.path.is_none() || !self.choices.is_empty()
+    matches!(self.source, Source::Markdown { .. })
+      && (self.path.is_none() || !self.choices().is_empty())
   }
 }
 
@@ -167,6 +210,10 @@ fn with_target(path: &Path) -> Vec<PathBuf> {
   let target = path.canonicalize().ok();
   let target = target.filter(|target| target != path);
   std::iter::once(path.to_path_buf()).chain(target).collect()
+}
+
+fn with_targets(paths: &[PathBuf]) -> Vec<PathBuf> {
+  paths.iter().flat_map(|path| with_target(path)).collect()
 }
 
 /// Reads and parses a file: work for the background executor.
@@ -267,6 +314,18 @@ impl Workspace {
     self.close_document();
   }
 
+  /// Opens the file of the document in sight in the code editor, if it has one.
+  pub(super) fn open_document_in_editor(&self) {
+    // Under the graph, the document is out of sight.
+    if self.graph_open() {
+      return;
+    }
+    let path = self.document().filter(|view| view.open);
+    if let Some(path) = path.and_then(|view| view.path.as_deref()) {
+      self.open_in_editor(path);
+    }
+  }
+
   pub(super) fn close_document(&mut self) {
     let Some(view) = self.open_view() else {
       return;
@@ -300,7 +359,7 @@ impl Workspace {
     cx: &mut Context<Self>,
   ) {
     let first = files.first().map(|file| file.path.clone());
-    self.show_document(first, files, window, cx);
+    self.show_document(first, Source::Markdown { choices: files }, window, cx);
   }
 
   /// Opens a Markdown file to read.
@@ -310,13 +369,16 @@ impl Workspace {
     window: &mut Window,
     cx: &mut Context<Self>,
   ) {
-    self.show_document(Some(path), Vec::new(), window, cx);
+    let source = Source::Markdown {
+      choices: Vec::new(),
+    };
+    self.show_document(Some(path), source, window, cx);
   }
 
   fn show_document(
     &mut self,
     path: Option<PathBuf>,
-    choices: Vec<InstructionFile>,
+    source: Source,
     window: &mut Window,
     cx: &mut Context<Self>,
   ) {
@@ -333,15 +395,28 @@ impl Workspace {
       None => Tween::new(0.0, 1.0, now, motion::duration()),
     };
     self.close_graph();
-    let watch = path
-      .as_deref()
-      .and_then(|path| Self::watch_document(owner.clone(), path, cx));
+    let watched = match &source {
+      Source::Markdown { .. } => path.iter().cloned().collect(),
+      Source::Diff { repo, change } => {
+        // Watched even while it is gone, to notice it coming back. A folder that is gone can't
+        // be watched, and would keep the index from being watched too.
+        let file = Path::new(&repo.root).join(&change.path);
+        let file = file.parent().is_some_and(Path::is_dir).then_some(file);
+        // Staging or committing a change is a change of the index.
+        let index = Path::new(&repo.git_dir).join("index");
+        file.into_iter().chain([index]).collect()
+      }
+    };
+    let watch = Self::watch_document(owner.clone(), watched, cx);
     let view = DocumentView {
       owner: owner.clone(),
       path,
-      choices,
+      source,
       content: Content::Loading { slow: false },
       list: ListState::new(0, ListAlignment::Top, OVERDRAW),
+      items: Vec::new(),
+      unfolded: HashSet::new(),
+      scroll_x: [px(0.0); 2],
       anchor: None,
       link: None,
       open: true,
@@ -374,26 +449,28 @@ impl Workspace {
     })
   }
 
-  /// `None` when the system can't watch the folder: the file is still read again when the window
-  /// becomes active.
+  /// `None` when there is nothing to watch, or the system can't watch a folder: the files are
+  /// still read again when the window becomes active.
   fn watch_document(
     owner: Option<String>,
-    path: &Path,
+    paths: Vec<PathBuf>,
     cx: &mut Context<Self>,
   ) -> Option<Task<()>> {
-    let path = path.to_path_buf();
-    let mut watched = with_target(&path);
+    if paths.is_empty() {
+      return None;
+    }
+    let mut watched = with_targets(&paths);
     let mut watch = FileWatch::new(&watched)?;
     Some(cx.spawn(async move |this, cx| {
       loop {
         watch.changed().await;
         cx.background_executor().timer(WRITE_QUIET).await;
-        let link = path.clone();
+        let links = paths.clone();
         let files = cx
           .background_executor()
-          .spawn(async move { with_target(&link) })
+          .spawn(async move { with_targets(&links) })
           .await;
-        // The link points to another file now. This goes before the file is read, so that no
+        // A link points to another file now. This goes before the file is read, so that no
         // change is missed in between.
         if files != watched
           && let Some(new) = FileWatch::new(&files)
@@ -432,19 +509,34 @@ impl Workspace {
     let Some(view) = self.document_of(owner) else {
       return;
     };
-    let Some(path) = view.path.clone() else {
-      return;
-    };
+    // What the file says, and the file itself while it is there: a changed file can be deleted
+    // or come back.
+    let load: Box<dyn FnOnce() -> (Content, Option<PathBuf>) + Send> =
+      match (&view.source, &view.path) {
+        (Source::Markdown { .. }, None) => return,
+        (Source::Markdown { .. }, Some(path)) => {
+          let path = path.clone();
+          Box::new(move || (read(&path), Some(path)))
+        }
+        (Source::Diff { repo, change }, _) => {
+          let (root, change) = (PathBuf::from(&repo.root), change.clone());
+          Box::new(move || {
+            let file = root.join(&change.path);
+            let file = file.exists().then_some(file);
+            (Content::Diff(diff::read(&root, &change)), file)
+          })
+        }
+      };
     let owner = view.owner.clone();
     view._load = Some(cx.spawn(async move |this, cx| {
-      let content = cx
-        .background_executor()
-        .spawn(async move { read(&path) })
-        .await;
+      let (content, path) = cx.background_executor().spawn(async move { load() }).await;
       let _ = this.update(cx, |workspace, cx| {
-        if let Some(view) = workspace.document_of(owner.as_deref())
-          && view.show(content)
-        {
+        let Some(view) = workspace.document_of(owner.as_deref()) else {
+          return;
+        };
+        let moved = view.path != path;
+        view.path = path;
+        if view.show(content) || moved {
           cx.notify();
         }
       });
@@ -456,21 +548,23 @@ impl Workspace {
     let Some(view) = self.document() else {
       return;
     };
-    let next = view
-      .choices
+    let choices = view.choices();
+    let next = choices
       .iter()
       .position(|file| Some(&file.path) == view.path.as_ref())
       .and_then(|shown| shown.checked_add_signed(step))
-      .and_then(|next| view.choices.get(next));
+      .and_then(|next| choices.get(next));
     if let Some(next) = next {
-      let (path, choices) = (next.path.clone(), view.choices.clone());
-      self.show_document(Some(path), choices, window, cx);
+      let path = next.path.clone();
+      let choices = choices.to_vec();
+      self.show_document(Some(path), Source::Markdown { choices }, window, cx);
     }
   }
 
   /// The document's own keys: Esc closes it, the arrows, Space and the page keys move the text,
   /// left and right change between the project's instructions, and Tab goes from link to link.
-  /// Says whether `key` was one.
+  /// In a diff, left and right move the text sideways and Enter opens every fold. Says whether
+  /// `key` was one.
   pub(super) fn document_key(
     &mut self,
     key: &gpui::Keystroke,
@@ -481,11 +575,15 @@ impl Workspace {
       return false;
     };
     let page = view.list.viewport_bounds().size.height * PAGE_STEP;
+    let is_diff = matches!(view.source, Source::Diff { .. });
     match key.key.as_str() {
       "escape" => {
         self.close_document();
         self.changed(window, cx);
       }
+      "left" if is_diff => self.scroll_diff(Sides::Both, px(-LINE_STEP), window),
+      "right" if is_diff => self.scroll_diff(Sides::Both, px(LINE_STEP), window),
+      "enter" if is_diff => view.unfold_all(),
       "left" => self.step_document(-1, window, cx),
       "right" => self.step_document(1, window, cx),
       "tab" => view.step_link(key.modifiers.shift),
@@ -549,8 +647,12 @@ impl Workspace {
       let name = path.file_name().unwrap_or_default();
       SharedString::from(name.to_string_lossy().into_owned())
     };
-    if view.choices.len() > 1 {
-      let tabs = view.choices.iter().enumerate().map(|(index, file)| {
+    if let Source::Diff { change, .. } = &view.source {
+      return self.diff_title(change, cx);
+    }
+    let choices = view.choices();
+    if choices.len() > 1 {
+      let tabs = choices.iter().enumerate().map(|(index, file)| {
         let path = file.path.clone();
         ghost_button(
           ("document-choice", index),
@@ -568,8 +670,9 @@ impl Workspace {
           let Some(view) = workspace.open_view() else {
             return;
           };
-          let choices = view.choices.clone();
-          workspace.show_document(Some(path.clone()), choices, window, cx);
+          let choices = view.choices().to_vec();
+          let source = Source::Markdown { choices };
+          workspace.show_document(Some(path.clone()), source, window, cx);
         }))
       });
       return div()
@@ -605,10 +708,15 @@ impl Workspace {
       .into_any_element()
   }
 
-  fn document_body(&self, view: &DocumentView, cx: &mut Context<Self>) -> AnyElement {
+  fn document_body(
+    &self,
+    view: &DocumentView,
+    window: &Window,
+    cx: &mut Context<Self>,
+  ) -> AnyElement {
     let colors = self.colors(cx);
     match &view.content {
-      _ if view.path.is_none() => empty_state(
+      _ if view.path.is_none() && view.is_instructions() => empty_state(
         "No instructions for agents in this project. Visr looks for AGENTS.md, CLAUDE.md, \
          CLAUDE.local.md and .claude/CLAUDE.md.",
         colors,
@@ -621,6 +729,7 @@ impl Workspace {
         empty_state("Opening the file…", colors).into_any_element()
       }
       Content::Unreadable => empty_state("This file can't be read.", colors).into_any_element(),
+      Content::Diff(diff) => self.diff_body(view, diff, window, cx),
       Content::Text { blocks, .. } if blocks.is_empty() => {
         empty_state("This file is empty.", colors).into_any_element()
       }
@@ -662,7 +771,12 @@ impl Workspace {
     }
   }
 
-  pub(super) fn render_document(&self, now: Instant, cx: &mut Context<Self>) -> Option<AnyElement> {
+  pub(super) fn render_document(
+    &self,
+    now: Instant,
+    window: &Window,
+    cx: &mut Context<Self>,
+  ) -> Option<AnyElement> {
     let view = self.document()?;
     let colors = self.colors(cx);
     let open = view.open;
@@ -721,7 +835,7 @@ impl Workspace {
           .min_h_0()
           .flex()
           .flex_col()
-          .child(self.document_body(view, cx)),
+          .child(self.document_body(view, window, cx)),
       );
     Some(overlay.into_any_element())
   }
