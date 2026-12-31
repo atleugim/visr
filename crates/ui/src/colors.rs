@@ -1,5 +1,7 @@
 //! The active theme as GPUI colors: the bridge from `theme` to what components draw with.
 
+use std::ops::Range;
+
 use gpui::{App, Global, Hsla, Rgba};
 
 /// Every `[ui]` role of the active theme, named as in the theme file. Set once before the first
@@ -103,6 +105,18 @@ pub fn install(ui: &theme::UiColors, cx: &mut App) {
 
 /// `color` made see-through enough to show a wallpaper or the desktop behind it: no more opaque
 /// than `opacity`, nor than it already was. Used on the large surfaces that would otherwise hide
+/// The color `t` of the way across `colors`, mixed in RGB so it never passes through a third hue.
+pub(crate) fn mix(colors: Range<Hsla>, t: f32) -> Hsla {
+  let (from, to) = (Rgba::from(colors.start), Rgba::from(colors.end));
+  let lerp = |a: f32, b: f32| a + (b - a) * t;
+  Hsla::from(Rgba {
+    r: lerp(from.r, to.r),
+    g: lerp(from.g, to.g),
+    b: lerp(from.b, to.b),
+    a: lerp(from.a, to.a),
+  })
+}
+
 /// them; `GLASS_ALPHA` is the opacity over a wallpaper when the person sets none.
 pub fn glass(color: Hsla, opacity: f32) -> Hsla {
   Hsla {

@@ -3,9 +3,9 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-  App, BoxShadow, ClickEvent, ClipboardItem, Div, ElementId, FocusHandle, FontWeight, Hsla,
-  IntoElement, MouseButton, Pixels, RenderOnce, SharedString, Stateful, Task, Window, div,
-  linear_color_stop, linear_gradient, prelude::*, px,
+  App, BoxShadow, ClickEvent, Div, ElementId, FocusHandle, FontWeight, Hsla, IntoElement,
+  MouseButton, Pixels, RenderOnce, SharedString, Stateful, Task, Window, div, linear_color_stop,
+  linear_gradient, prelude::*, px,
 };
 
 use crate::colors::Colors;
@@ -52,7 +52,7 @@ pub struct Button {
   size: ControlSize,
   focus_handle: Option<FocusHandle>,
   on_click: Option<ClickHandler>,
-  copies: Option<SharedString>,
+  confirms_copy: bool,
 }
 
 /// When a copy button last copied, and the redraw that puts its label back.
@@ -75,7 +75,7 @@ impl Button {
       size: ControlSize::Base,
       focus_handle: None,
       on_click: None,
-      copies: None,
+      confirms_copy: false,
     }
   }
 
@@ -95,9 +95,9 @@ impl Button {
     self
   }
 
-  /// Puts `text` on the clipboard when clicked, and says so on the button for a moment.
-  pub fn copies(mut self, text: impl Into<SharedString>) -> Self {
-    self.copies = Some(text.into());
+  /// Says "Copied" for a moment after each click, for a button whose click copies something.
+  pub fn confirms_copy(mut self) -> Self {
+    self.confirms_copy = true;
     self
   }
 
@@ -184,8 +184,8 @@ impl RenderOnce for Button {
     };
     let mut on_click = self.on_click;
     // The longest label is laid out but not drawn, so the width is right in any font.
-    let label = match (self.copies, self.widest_label) {
-      (Some(copies), _) => {
+    let label = match (self.confirms_copy, self.widest_label) {
+      (true, _) => {
         let state = window.use_keyed_state((self.id.clone(), "copied"), cx, |_, _| Copied {
           at: None,
           _reset: None,
@@ -198,7 +198,6 @@ impl RenderOnce for Button {
         let swap = motion::animated((self.id.clone(), "copied-swap"), target, window, cx);
         let then = on_click.take();
         on_click = Some(Box::new(move |event, window, cx| {
-          cx.write_to_clipboard(ClipboardItem::new_string(copies.to_string()));
           let reset = window.spawn(cx, async move |cx| {
             cx.background_executor().timer(COPIED_HOLD).await;
             cx.update(|window, _| window.refresh()).ok();
@@ -216,7 +215,7 @@ impl RenderOnce for Button {
         }));
         swapped_label(self.label, swap)
       }
-      (None, Some(widest)) => div()
+      (false, Some(widest)) => div()
         .relative()
         .child(div().invisible().child(widest))
         .child(
@@ -227,7 +226,7 @@ impl RenderOnce for Button {
             .justify_center()
             .child(self.label),
         ),
-      (None, None) => div().relative().child(self.label),
+      (false, None) => div().relative().child(self.label),
     };
     div()
       .id(self.id)
@@ -291,7 +290,7 @@ fn swapped_label(label: SharedString, swap: f32) -> Div {
 /// keeps it filled, as while the panel it opens is open. The caller adds its icon and label, and
 /// the click.
 pub fn ghost_button(id: impl Into<ElementId>, selected: bool, colors: Colors) -> Stateful<Div> {
-  interactive_ghost_button(ghost_button_face(id, colors, selected), colors)
+  interactive_ghost_button(ghost_button_face(id, colors, selected), selected, colors)
 }
 
 /// The same layout even when a fading button is no longer interactive.
@@ -309,20 +308,25 @@ fn ghost_button_face(id: impl Into<ElementId>, colors: Colors, selected: bool) -
     .text_size(px(TEXT_XS))
     .font_weight(FontWeight::MEDIUM)
     .text_color(colors.text_muted)
-    .when(selected, |button| {
-      button.bg(colors.surface_active).text_color(colors.text)
-    })
+    .when(selected, |button| button.text_color(colors.text))
 }
 
-fn interactive_ghost_button(button: Stateful<Div>, colors: Colors) -> Stateful<Div> {
+fn interactive_ghost_button(
+  button: Stateful<Div>,
+  selected: bool,
+  colors: Colors,
+) -> Stateful<Div> {
   button
     .cursor_pointer()
     .hover(move |button| button.text_color(colors.text))
-    .child(HoverFill::color(
-      colors.surface_hover,
-      colors.surface_hover_strong,
-      px(RADIUS_MD),
-    ))
+    .child(
+      HoverFill::color(
+        colors.surface_hover,
+        colors.surface_hover_strong,
+        px(RADIUS_MD),
+      )
+      .resting(selected.then_some(colors.surface_active)),
+    )
     // A quick second click is the button's, not a double click on the title bar.
     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
@@ -351,7 +355,7 @@ pub fn icon_button_with_style(
     IconButtonStyle::Titlebar { interactive } => ghost_button_face(id, colors, false)
       .w(px(TITLEBAR_BUTTON))
       .when(interactive, |button| {
-        interactive_ghost_button(button, colors)
+        interactive_ghost_button(button, false, colors)
       }),
     IconButtonStyle::Sidebar { selected } => div()
       .id(id)
@@ -364,22 +368,13 @@ pub fn icon_button_with_style(
       .justify_center()
       .cursor_pointer()
       .child(
-        div()
-          .id("face")
-          .absolute()
-          .left_0()
-          .top(px((MIN_HIT_HEIGHT - SIDEBAR_ACTION_SIZE) / 2.0))
-          .size(px(SIDEBAR_ACTION_SIZE))
-          .rounded(px(RADIUS_SM))
-          .when(selected, |face| face.bg(colors.surface_active)),
-      )
-      .child(
         HoverFill::color(
           colors.surface_hover_strong,
           colors.surface_active,
           px(RADIUS_SM),
         )
-        .inset_y(px((MIN_HIT_HEIGHT - SIDEBAR_ACTION_SIZE) / 2.0)),
+        .inset_y(px((MIN_HIT_HEIGHT - SIDEBAR_ACTION_SIZE) / 2.0))
+        .resting(selected.then_some(colors.surface_active)),
       ),
   }
 }

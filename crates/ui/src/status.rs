@@ -5,11 +5,11 @@ use std::ops::Range;
 use std::time::Instant;
 
 use gpui::{
-  App, Div, ElementId, Hsla, Rgba, SharedString, Svg, Task, Transformation, Window, div, point,
+  App, Div, ElementId, Hsla, SharedString, Svg, Task, Transformation, Window, div, point,
   prelude::*, px, size, svg,
 };
 
-use crate::colors::Colors;
+use crate::colors::{Colors, mix};
 use crate::icons::{ICON_BLOCKED, ICON_DONE, ICON_DOT, ICON_ENDED, ICON_IDLE, ICON_WORKING};
 use crate::motion;
 use crate::tokens::SIDEBAR_ACTION_SIZE;
@@ -565,18 +565,6 @@ fn track(at: f32, keys: &[(f32, f32)]) -> f32 {
   let (start, from) = keys[previous];
   let t = (at - start) / (end - start);
   from + (to - from) * t * t * (3.0 - 2.0 * t)
-}
-
-/// The color `t` of the way across `colors`, mixed in RGB so it never passes through a third hue.
-fn mix(colors: Range<Hsla>, t: f32) -> Hsla {
-  let (from, to) = (Rgba::from(colors.start), Rgba::from(colors.end));
-  let lerp = |a: f32, b: f32| a + (b - a) * t;
-  Hsla::from(Rgba {
-    r: lerp(from.r, to.r),
-    g: lerp(from.g, to.g),
-    b: lerp(from.b, to.b),
-    a: lerp(from.a, to.a),
-  })
 }
 
 #[cfg(test)]
