@@ -392,7 +392,9 @@ impl TerminalView {
         shift: false,
       },
     };
-    let _ = self.attachment.send_input(&mouse::encode(event, mode.sgr));
+    let _ = self
+      .attachment
+      .send_input(&mouse::encode(event, mode.encoding));
     true
   }
 

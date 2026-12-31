@@ -12,6 +12,8 @@ use alacritty_terminal::vte::ansi::Processor;
 
 use crate::keyboard::Keyboard;
 use crate::keys::KeyModes;
+use crate::mouse::Encoding;
+use crate::pixel_mouse::PixelMouse;
 
 /// How much history a terminal keeps; the app asks the core for as much.
 pub const SCROLLBACK_LINES: usize = 10_000;
@@ -42,8 +44,7 @@ impl Dimensions for Size {
 pub struct MouseMode {
   /// Moves with a button held are reported too.
   pub drags: bool,
-  /// SGR encoding rather than the legacy one.
-  pub sgr: bool,
+  pub encoding: Encoding,
 }
 
 /// One terminal's emulator state: the grid, its history, the modes and the selection.
@@ -52,6 +53,7 @@ pub struct Screen {
   term: Term<VoidListener>,
   parser: Processor,
   keyboard: Keyboard,
+  pixel_mouse: PixelMouse,
   /// Where the current selection started, in grid coordinates, and on which half of that cell.
   anchor: Option<(Point, Half)>,
 }
@@ -88,6 +90,7 @@ impl Screen {
       term: Term::new(config, &size, VoidListener),
       parser: Processor::new(),
       keyboard: Keyboard::default(),
+      pixel_mouse: PixelMouse::default(),
       anchor: None,
     }
   }
@@ -95,6 +98,7 @@ impl Screen {
   /// Runs bytes from the program through the emulator.
   pub fn feed(&mut self, bytes: &[u8]) {
     self.keyboard.feed(bytes);
+    self.pixel_mouse.feed(bytes);
     let mut rest = bytes;
     while let Some(at) = rest
       .windows(CLEAR_SCREEN.len())
@@ -183,10 +187,16 @@ impl Screen {
   pub fn mouse(&self) -> Option<MouseMode> {
     let mode = self.term.mode();
     let drags = mode.intersects(TermMode::MOUSE_DRAG | TermMode::MOUSE_MOTION);
-    mode.intersects(TermMode::MOUSE_MODE).then_some(MouseMode {
-      drags,
-      sgr: mode.contains(TermMode::SGR_MOUSE),
-    })
+    let encoding = if self.pixel_mouse.on() {
+      Encoding::SgrPixels
+    } else if mode.contains(TermMode::SGR_MOUSE) {
+      Encoding::Sgr
+    } else {
+      Encoding::Legacy
+    };
+    mode
+      .intersects(TermMode::MOUSE_MODE)
+      .then_some(MouseMode { drags, encoding })
   }
 
   /// The program expects the wheel as arrow keys rather than scrolling history.
@@ -433,5 +443,17 @@ mod tests {
     let row_end = (1, 3, Half::Right);
     assert_eq!(selected(&mut screen, before_a, row_end), "abc");
     assert_eq!(selected(&mut screen, row_end, before_a), "abc");
+  }
+
+  #[test]
+  fn pixels_win_over_cells_only_while_the_program_wants_the_mouse() {
+    let mut screen = Screen::new(80, 2);
+    let encoding = |screen: &Screen| screen.mouse().map(|mode| mode.encoding);
+    screen.feed(b"\x1b[?1000;1006;1016h");
+    assert_eq!(encoding(&screen), Some(Encoding::SgrPixels));
+    screen.feed(b"\x1b[?1006h");
+    assert_eq!(encoding(&screen), Some(Encoding::Sgr));
+    screen.feed(b"\x1b[?1016h\x1b[?1000l");
+    assert_eq!(encoding(&screen), None);
   }
 }

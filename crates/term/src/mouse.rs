@@ -1,6 +1,6 @@
 //! Mouse events for programs that ask for them (vim with `mouse=a`, htop, Claude Code), in the
-//! xterm encodings: SGR (`ESC [ < b ; x ; y M`) when the program enables it, else the legacy
-//! `ESC [ M` with each value as one byte.
+//! xterm encodings: SGR (`ESC [ < b ; x ; y M`) when the program enables it, in cells or in pixels,
+//! else the legacy `ESC [ M` with each value as one byte.
 
 use crate::keys::Mods;
 
@@ -33,11 +33,25 @@ pub struct MouseEvent {
   pub mods: Mods,
 }
 
+/// How the program wants positions written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Encoding {
+  Legacy,
+  Sgr,
+  /// SGR with the position in pixels (mode 1016).
+  SgrPixels,
+}
+
 /// The legacy encoding's values are one byte each, offset by 32.
 const LEGACY_MAX: usize = 255 - 32;
+/// The size of a cell in pixels, `(width, height)`, that the core gives programs when no viewer has
+/// told it one, and Visr doesn't. A position in pixels has to use the same size, or the program
+/// finds another cell.
+const CORE_CELL_PIXELS: (usize, usize) = (10, 20);
 
-/// The bytes to send the program for `event`: SGR when `sgr` is set, else the legacy encoding.
-pub fn encode(event: MouseEvent, sgr: bool) -> Vec<u8> {
+/// The bytes to send the program for `event`.
+pub fn encode(event: MouseEvent, encoding: Encoding) -> Vec<u8> {
+  let sgr = encoding != Encoding::Legacy;
   let mut code = match event.button {
     Button::Left => 0,
     Button::Middle => 1,
@@ -61,7 +75,14 @@ pub fn encode(event: MouseEvent, sgr: bool) -> Vec<u8> {
   if event.mods.ctrl {
     code += 16;
   }
-  let (col, row) = (event.col + 1, event.row + 1);
+  // Positions count from 1. In pixels, the cell's first pixel is sent.
+  let (col, row) = match encoding {
+    Encoding::SgrPixels => (
+      event.col * CORE_CELL_PIXELS.0 + 1,
+      event.row * CORE_CELL_PIXELS.1 + 1,
+    ),
+    Encoding::Legacy | Encoding::Sgr => (event.col + 1, event.row + 1),
+  };
   if sgr {
     let end = if event.kind == Kind::Release {
       'm'
@@ -72,4 +93,28 @@ pub fn encode(event: MouseEvent, sgr: bool) -> Vec<u8> {
   }
   let byte = |value: usize| (value.min(LEGACY_MAX) + 32) as u8;
   vec![0x1b, b'[', b'M', byte(code), byte(col), byte(row)]
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  fn press(col: usize, row: usize) -> MouseEvent {
+    MouseEvent {
+      button: Button::Left,
+      kind: Kind::Press,
+      col,
+      row,
+      mods: Mods::default(),
+    }
+  }
+
+  #[test]
+  fn a_position_is_sent_in_cells_or_in_the_cores_pixels() {
+    assert_eq!(encode(press(3, 50), Encoding::Sgr), b"\x1b[<0;4;51M");
+    assert_eq!(
+      encode(press(3, 50), Encoding::SgrPixels),
+      b"\x1b[<0;31;1001M"
+    );
+  }
 }
