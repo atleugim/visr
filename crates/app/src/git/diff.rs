@@ -48,7 +48,7 @@ pub(crate) struct Row {
 pub(crate) enum Diff {
   Rows {
     rows: Vec<Row>,
-    /// The longest line of each side, in characters: how far that side scrolls.
+    /// The longest line of each side, in columns: how far that side scrolls.
     widest: [usize; 2],
   },
   Binary,
@@ -79,6 +79,20 @@ pub(crate) enum Item {
 /// Reads the change: blocking work, for the background executor. `root` is the repository's top
 /// folder, which the change's paths are relative to.
 pub(crate) fn read(root: &Path, change: &Change) -> Diff {
+  // It may have moved since it was listed: staged, committed or resolved.
+  let paths: Vec<&str> = change
+    .from
+    .iter()
+    .chain([&change.path])
+    .map(String::as_str)
+    .collect();
+  let Ok(now) = super::changes_in(root, &paths) else {
+    return Diff::Failed;
+  };
+  let same = |now: &&Change| now.path == change.path && now.staged == change.staged;
+  let Some(change) = now.iter().find(same) else {
+    return Diff::Gone;
+  };
   match change.status {
     Status::Conflicted => Diff::Conflict,
     Status::Untracked => read_new(&root.join(&change.path)),
@@ -93,7 +107,6 @@ pub(crate) fn read(root: &Path, change: &Change) -> Diff {
 /// `context` is git's option for how many unchanged lines come with each change.
 fn run(root: &Path, change: &Change, context: &str) -> Diff {
   let mut git = command(root);
-  // A path is a name, not a pattern: `a[1].txt` is that one file.
   git.args(["--literal-pathspecs", "diff", "--no-color", "--no-ext-diff"]);
   git.args(["--no-textconv", context]);
   if change.staged {
@@ -128,8 +141,18 @@ fn run(root: &Path, change: &Change, context: &str) -> Diff {
 
 /// A file git does not track yet: all of it is new.
 fn read_new(path: &Path) -> Diff {
+  let Ok(metadata) = path.symlink_metadata() else {
+    return Diff::Failed;
+  };
+  // git keeps a link as the path it points to, not as what is there.
+  if metadata.is_symlink() {
+    let Ok(target) = std::fs::read_link(path) else {
+      return Diff::Failed;
+    };
+    return with_widest(vec![added(1, &target.to_string_lossy())]);
+  }
   // Anything else, such as a pipe, could keep the read waiting forever.
-  if !path.is_file() {
+  if !metadata.is_file() {
     return Diff::Failed;
   }
   let mut bytes = Vec::new();
@@ -144,16 +167,23 @@ fn read_new(path: &Path) -> Diff {
     return Diff::Binary;
   }
   let text = String::from_utf8_lossy(&bytes);
-  let rows = text.lines().enumerate().map(|(index, text)| Row {
+  let rows = text
+    .lines()
+    .enumerate()
+    .map(|(index, text)| added(index + 1, text));
+  with_widest(rows.collect())
+}
+
+fn added(number: usize, text: &str) -> Row {
+  Row {
     before: None,
     after: Some(Line {
-      number: index + 1,
+      number,
       text: expand(text),
       changed: None,
     }),
     changed: true,
-  });
-  with_widest(rows.collect())
+  }
 }
 
 /// `git diff` of one file. All before the first hunk is its header.
@@ -288,10 +318,7 @@ fn with_widest(rows: Vec<Row>) -> Diff {
     return Diff::NoLines;
   }
   let widest = |side: fn(&Row) -> Option<&Line>| {
-    let lengths = rows
-      .iter()
-      .filter_map(side)
-      .map(|line| line.text.chars().count());
+    let lengths = rows.iter().filter_map(side).map(|line| columns(&line.text));
     lengths.max().unwrap_or(0)
   };
   let widest = [
@@ -299,6 +326,26 @@ fn with_widest(rows: Vec<Row>) -> Diff {
     widest(|row| row.after.as_ref()),
   ];
   Diff::Rows { rows, widest }
+}
+
+/// How many columns `text` takes in a monospace font, where most East Asian characters take two.
+fn columns(text: &str) -> usize {
+  let wide = |c: char| {
+    matches!(
+      c,
+      '\u{1100}'..='\u{115f}'
+        | '\u{2e80}'..='\u{a4cf}'
+        | '\u{ac00}'..='\u{d7a3}'
+        | '\u{f900}'..='\u{faff}'
+        | '\u{fe30}'..='\u{fe4f}'
+        | '\u{ff00}'..='\u{ff60}'
+        | '\u{ffe0}'..='\u{ffe6}'
+        | '\u{1f300}'..='\u{1f64f}'
+        | '\u{1f900}'..='\u{1f9ff}'
+        | '\u{20000}'..='\u{3fffd}'
+    )
+  };
+  text.chars().map(|c| if wide(c) { 2 } else { 1 }).sum()
 }
 
 /// What tells the fold that starts at `row` from the others, even after lines changed below it:
@@ -468,6 +515,11 @@ mod tests {
       panic!("no rows");
     };
     assert_eq!(widest, [2, 4]);
+  }
+
+  #[test]
+  fn east_asian_characters_take_two_columns() {
+    assert_eq!(columns("ab漢字"), 6);
   }
 
   #[test]

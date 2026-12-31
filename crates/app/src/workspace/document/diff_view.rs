@@ -1,6 +1,6 @@
 //! The change of one file from the Changes tab, drawn side by side in place of the panes.
 
-use ui::diff::{DiffLine, DiffStyle, char_width, diff_row, gutter_width};
+use ui::diff::{DiffLine, DiffRow, DiffStyle, char_width, diff_row, gutter_width};
 
 use super::super::changes::{split_path, status_mark};
 use super::*;
@@ -109,7 +109,7 @@ impl Workspace {
     let Content::Diff(diff::Diff::Rows { rows, widest }) = &view.content else {
       return;
     };
-    let limits = scroll_limits(&view.list, rows.len(), *widest, char_width, size);
+    let limits = scroll_limits(&view.list, rows, *widest, char_width, size);
     for (index, scroll) in view.scroll_x.iter_mut().enumerate() {
       if sides.has(index) {
         *scroll = (*scroll + by).max(px(0.0)).min(limits[index]);
@@ -203,13 +203,13 @@ impl Workspace {
     let family = SharedString::from(font.family);
     let char_width = char_width(family.clone(), size, window);
     // The window may have grown, or the longest line gone, since the sides were moved.
-    let limits = scroll_limits(&view.list, rows.len(), widest, char_width, size);
+    let limits = scroll_limits(&view.list, rows, widest, char_width, size);
     let style = DiffStyle {
       colors,
       font: family,
       size,
       line_height: px(font.line_height),
-      gutter: gutter_width(digits(rows.len()), char_width, size),
+      gutter: gutter_width(digits(last_number(rows)), char_width, size),
       scroll: [0, 1].map(|index| view.scroll_x[index].min(limits[index])),
     };
     let list = gpui::list(
@@ -223,13 +223,14 @@ impl Workspace {
         };
         match view.items.get(index) {
           Some(diff::Item::Row(row)) => match rows.get(*row) {
-            Some(row) => diff_row(
-              row.before.as_ref().map(diff_line),
-              row.after.as_ref().map(diff_line),
-              row.changed,
-              &style,
-            )
-            .into_any_element(),
+            Some(row) => {
+              let row = DiffRow {
+                before: row.before.as_ref().map(diff_line),
+                after: row.after.as_ref().map(diff_line),
+                changed: row.changed,
+              };
+              diff_row(row, &style).into_any_element()
+            }
             None => div().into_any_element(),
           },
           Some(&diff::Item::Fold { start, len }) => {
@@ -297,12 +298,12 @@ fn diff_line(line: &diff::Line) -> DiffLine {
 /// so that it doesn't touch the edge.
 fn scroll_limits(
   list: &ListState,
-  lines: usize,
+  rows: &[diff::Row],
   widest: [usize; 2],
   char_width: Pixels,
   size: Pixels,
 ) -> [Pixels; 2] {
-  let gutter = gutter_width(digits(lines), char_width, size);
+  let gutter = gutter_width(digits(last_number(rows)), char_width, size);
   let room = list.viewport_bounds().size.width / 2.0 - gutter;
   widest.map(|widest| (char_width * (widest + 1) as f32 - room).max(px(0.0)))
 }
@@ -314,7 +315,20 @@ fn skipped_label(count: usize) -> String {
   }
 }
 
-/// How many digits the biggest of `count` line numbers has.
-fn digits(count: usize) -> usize {
-  count.max(1).ilog10() as usize + 1
+/// The biggest line number of either side. Rows are in order, so it is in the last row that has
+/// a line on that side.
+fn last_number(rows: &[diff::Row]) -> usize {
+  let last = |side: fn(&diff::Row) -> Option<&diff::Line>| {
+    rows
+      .iter()
+      .rev()
+      .find_map(side)
+      .map_or(0, |line| line.number)
+  };
+  last(|row| row.before.as_ref()).max(last(|row| row.after.as_ref()))
+}
+
+/// How many digits `number` has.
+fn digits(number: usize) -> usize {
+  number.max(1).ilog10() as usize + 1
 }

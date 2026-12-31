@@ -25,6 +25,14 @@ pub struct DiffLine {
   pub changed: Option<Range<usize>>,
 }
 
+/// A row of the diff. In a `changed` row the line before was taken out and the line after put in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DiffRow {
+  pub before: Option<DiffLine>,
+  pub after: Option<DiffLine>,
+  pub changed: bool,
+}
+
 /// What every row of one diff shares.
 #[derive(Clone)]
 pub struct DiffStyle {
@@ -46,14 +54,13 @@ enum Side {
   After,
 }
 
-/// A row of the diff. In a `changed` row the line before was taken out and the line after put in,
-/// and a side without a line is shaded as empty.
-pub fn diff_row(
-  before: Option<DiffLine>,
-  after: Option<DiffLine>,
-  changed: bool,
-  style: &DiffStyle,
-) -> Div {
+/// Draws a row of the diff. A side without a line is shaded as empty.
+pub fn diff_row(row: DiffRow, style: &DiffStyle) -> Div {
+  let DiffRow {
+    before,
+    after,
+    changed,
+  } = row;
   div()
     .flex()
     .w_full()

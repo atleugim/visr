@@ -78,28 +78,7 @@ fn command(dir: &Path) -> Command {
 /// `repo` is where the repository is when it is already known for `dir`: it only changes with
 /// the directory, so a later look need not ask for it again.
 pub(crate) fn status(dir: &Path, repo: Option<Repo>) -> Result<Snapshot, Error> {
-  let output = command(dir)
-    .args([
-      "-c",
-      "core.quotepath=off",
-      "status",
-      "--porcelain=v2",
-      "-z",
-      "--branch",
-      // Every file, not the folder holding untracked ones.
-      "--untracked-files=all",
-    ])
-    .output()
-    .map_err(|_| Error::Unavailable)?;
-  if !output.status.success() {
-    let said = String::from_utf8_lossy(&output.stderr);
-    return Err(if said.contains("not a git repository") {
-      Error::NotARepository
-    } else {
-      Error::Failed
-    });
-  }
-  let mut snapshot = parse(&String::from_utf8_lossy(&output.stdout));
+  let mut snapshot = porcelain(dir, &[])?;
   // The paths above are from the repository's root, wherever `dir` is inside it.
   snapshot.repo = repo.or_else(|| {
     let output = command(dir)
@@ -115,6 +94,41 @@ pub(crate) fn status(dir: &Path, repo: Option<Repo>) -> Result<Snapshot, Error> 
     })
   });
   Ok(snapshot)
+}
+
+/// The changes git sees now in `paths` alone, which are relative to `dir`.
+pub(crate) fn changes_in(dir: &Path, paths: &[&str]) -> Result<Vec<Change>, Error> {
+  Ok(porcelain(dir, paths)?.changes)
+}
+
+/// `git status` of `paths`, or of all of `dir` when there are none.
+fn porcelain(dir: &Path, paths: &[&str]) -> Result<Snapshot, Error> {
+  let output = command(dir)
+    // A path is a name, not a pattern: `a[1].txt` is that one file.
+    .arg("--literal-pathspecs")
+    .args([
+      "-c",
+      "core.quotepath=off",
+      "status",
+      "--porcelain=v2",
+      "-z",
+      "--branch",
+      // Every file, not the folder holding untracked ones.
+      "--untracked-files=all",
+      "--",
+    ])
+    .args(paths)
+    .output()
+    .map_err(|_| Error::Unavailable)?;
+  if !output.status.success() {
+    let said = String::from_utf8_lossy(&output.stderr);
+    return Err(if said.contains("not a git repository") {
+      Error::NotARepository
+    } else {
+      Error::Failed
+    });
+  }
+  Ok(parse(&String::from_utf8_lossy(&output.stdout)))
 }
 
 fn status_of(code: char) -> Option<Status> {

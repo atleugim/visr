@@ -314,6 +314,10 @@ impl Workspace {
 
   /// Opens the file of the document in sight in the code editor, if it has one.
   pub(super) fn open_document_in_editor(&self) {
+    // Under the graph, the document is out of sight.
+    if self.graph_open() {
+      return;
+    }
     let path = self.document().filter(|view| view.open);
     if let Some(path) = path.and_then(|view| view.path.as_deref()) {
       self.open_in_editor(path);
@@ -389,11 +393,18 @@ impl Workspace {
       None => Tween::new(0.0, 1.0, now, motion::duration()),
     };
     self.close_graph();
-    let mut watched: Vec<PathBuf> = path.iter().cloned().collect();
-    // Staging or committing a change is a change of the index.
-    if let Source::Diff { repo, .. } = &source {
-      watched.push(Path::new(&repo.git_dir).join("index"));
-    }
+    let watched = match &source {
+      Source::Markdown { .. } => path.iter().cloned().collect(),
+      Source::Diff { repo, change } => {
+        // Watched even while it is gone, to notice it coming back. A folder that is gone can't
+        // be watched, and would keep the index from being watched too.
+        let file = Path::new(&repo.root).join(&change.path);
+        let file = file.parent().is_some_and(Path::is_dir).then_some(file);
+        // Staging or committing a change is a change of the index.
+        let index = Path::new(&repo.git_dir).join("index");
+        file.into_iter().chain([index]).collect()
+      }
+    };
     let watch = Self::watch_document(owner.clone(), watched, cx);
     let view = DocumentView {
       owner: owner.clone(),
