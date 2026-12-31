@@ -355,6 +355,8 @@ pub(crate) struct Workspace {
   row_motion: HashMap<SidebarKey, Tween>,
   /// Each folder's expansion, kept while it closes and retargeted if it is reopened.
   folder_motion: HashMap<FolderId, Tween>,
+  /// How far the "Pinned" label is shown. `None` until the first frame, which shows it as it is.
+  pinned_motion: Option<Tween>,
   /// News of sessions the person has not seen yet.
   notices: Notices,
   /// How far in each notice's card is and what takes it away, by address.
@@ -585,6 +587,7 @@ impl Workspace {
       known_rows: None,
       row_motion: HashMap::new(),
       folder_motion: HashMap::new(),
+      pinned_motion: None,
       _tasks: vec![events, folders],
     };
     workspace.remove_clean_exits();

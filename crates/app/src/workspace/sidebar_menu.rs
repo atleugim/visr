@@ -66,7 +66,8 @@ impl Workspace {
       .children(entries)
   }
 
-  /// A session row's items: rename, move up and down, move into or out of folders, and close.
+  /// A session row's items: rename, pin at the top level, move up and down, move into or out of
+  /// folders, and close.
   fn session_menu(
     &self,
     items: &[SidebarItem],
@@ -82,7 +83,12 @@ impl Workspace {
       _ => "tab",
     };
     let current_folder = folder_of(items, row);
+    let pinned = items.iter().find_map(|item| match item {
+      SidebarItem::Row { entry, pinned } if entry.terminals().contains(&row) => Some(*pinned),
+      _ => None,
+    });
     let row: Rc<str> = row.into();
+    let pin_row = row.clone();
     let rename_row = row.clone();
     let up_row = row.clone();
     let down_row = row.clone();
@@ -97,6 +103,20 @@ impl Workspace {
         }))
         .into_any_element(),
       menu_separator(colors).into_any_element(),
+    ];
+    // In a folder, the folder is what gets pinned.
+    if let Some(pinned) = pinned {
+      let label = format!("{} {noun}", pin_label(pinned));
+      menu.push(
+        menu_item("pin", &label, true, colors)
+          .on_click(menu_edit(
+            move |workspace, _, _| workspace.toggle_pin(&SidebarKey::Row(pin_row.to_string())),
+            cx,
+          ))
+          .into_any_element(),
+      );
+    }
+    menu.extend([
       menu_item("up", &format!("Move {noun} up"), can_move_up, colors)
         .when(can_move_up, |item| {
           item.on_click(menu_edit(
@@ -120,7 +140,7 @@ impl Workspace {
           cx,
         ))
         .into_any_element(),
-    ];
+    ]);
     let other_folders = items.iter().filter_map(|item| match item {
       SidebarItem::Folder(folder) if Some(folder.id) != current_folder => Some(folder),
       _ => None,
@@ -164,8 +184,8 @@ impl Workspace {
     menu
   }
 
-  /// A folder's items: rename, move up and down, and delete, which leaves its sessions where it
-  /// was.
+  /// A folder's items: rename, pin, move up and down, and delete, which leaves its sessions where
+  /// it was.
   fn folder_menu(
     &self,
     items: &[SidebarItem],
@@ -175,6 +195,9 @@ impl Workspace {
   ) -> Vec<AnyElement> {
     let can_move_up = moved_folder(items, id, Direction::Up).is_some();
     let can_move_down = moved_folder(items, id, Direction::Down).is_some();
+    let pinned = items
+      .iter()
+      .any(|item| matches!(item, SidebarItem::Folder(folder) if folder.id == id && folder.pinned));
     vec![
       menu_item("rename", "Rename folder…", true, colors)
         .on_click(cx.listener(move |workspace, _, window, cx| {
@@ -183,6 +206,17 @@ impl Workspace {
         }))
         .into_any_element(),
       menu_separator(colors).into_any_element(),
+      menu_item(
+        "pin",
+        &format!("{} folder", pin_label(pinned)),
+        true,
+        colors,
+      )
+      .on_click(menu_edit(
+        move |workspace, _, _| workspace.toggle_pin(&SidebarKey::Folder(id)),
+        cx,
+      ))
+      .into_any_element(),
       menu_item("up", "Move folder up", can_move_up, colors)
         .when(can_move_up, |item| {
           item.on_click(menu_edit(
@@ -208,6 +242,11 @@ impl Workspace {
         .into_any_element(),
     ]
   }
+}
+
+/// What the menu item that toggles a line's pin starts with.
+fn pin_label(pinned: bool) -> &'static str {
+  if pinned { "Unpin" } else { "Pin" }
 }
 
 /// A menu item's click: closes the menu, makes the edit, then runs `changed`, which saves the

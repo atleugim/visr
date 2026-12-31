@@ -53,7 +53,7 @@ pub(super) fn sidebar_keys(items: &[SidebarItem]) -> HashSet<SidebarKey> {
   let mut keys = HashSet::new();
   for item in items {
     match item {
-      SidebarItem::Row(entry) => keys.extend(row_key(entry)),
+      SidebarItem::Row { entry, .. } => keys.extend(row_key(entry)),
       SidebarItem::Folder(folder) => {
         keys.insert(SidebarKey::Folder(folder.id));
         keys.extend(folder.rows.iter().filter_map(row_key));
@@ -104,6 +104,22 @@ impl Workspace {
   pub(super) fn active_folder(&self) -> Option<FolderId> {
     let row = self.active_row()?;
     folder_of(&self.sidebar_items(), &row)
+  }
+
+  /// Pins the top-level line that is or holds `line`, so a row in a folder pins its folder, or
+  /// unpins it.
+  pub(super) fn toggle_pin(&mut self, line: &SidebarKey) {
+    let items = self.sidebar_items();
+    let holds = |entry: &Entry| matches!(line, SidebarKey::Row(row) if entry.terminals().contains(&row.as_str()));
+    let top = items.iter().find(|item| match item {
+      SidebarItem::Row { entry, .. } => holds(entry),
+      SidebarItem::Folder(folder) => {
+        *line == SidebarKey::Folder(folder.id) || folder.rows.iter().any(holds)
+      }
+    });
+    if let Some(top) = top {
+      self.layout.set_pinned(top, !top.pinned());
+    }
   }
 
   /// Moves a row one step, into and out of folders as it meets their edges; nothing when it
@@ -726,17 +742,36 @@ impl Workspace {
       .pt(px(TITLEBAR_NUDGE))
       .on_mouse_down(MouseButton::Left, on_titlebar_mouse_down)
       .child(self.new_shell_button(cx));
-    let label = group_label("Terminals", colors)
-      .px_4()
-      .h(px(ROW_HEIGHT))
-      .flex_none()
-      .flex()
-      .items_center()
-      .on_drag_move(
-        cx.listener(|workspace, event: &DragMoveEvent<DraggedLine>, _, cx| {
-          workspace.aim_nowhere(event, cx);
-        }),
-      );
+    let label = |text: &'static str, cx: &mut Context<Self>| {
+      group_label(text, colors)
+        .px_4()
+        .h(px(ROW_HEIGHT))
+        .flex_none()
+        .flex()
+        .items_center()
+        .on_drag_move(
+          cx.listener(|workspace, event: &DragMoveEvent<DraggedLine>, _, cx| {
+            workspace.aim_nowhere(event, cx);
+          }),
+        )
+    };
+    let now = Instant::now();
+    let shown = self
+      .pinned_motion
+      .as_ref()
+      .map_or(0.0, |tween| tween.value(now));
+    // It grows with the gap after it, so the lines under it move smoothly and nothing jumps when
+    // it goes.
+    let pinned_label = (shown > 0.0).then(|| {
+      div()
+        .flex_none()
+        .h(px(ROW_HEIGHT * shown))
+        .mb(px(-LINE_GAP * (1.0 - shown)))
+        .opacity(shown)
+        .overflow_hidden()
+        .child(label("Pinned", cx))
+    });
+    let label = label("Terminals", cx);
     let templates: Vec<AnyElement> = self
       .templates
       .iter()
@@ -757,11 +792,15 @@ impl Workspace {
           .into_any_element()
       })
       .collect();
-    let now = Instant::now();
-    let mut lines = Vec::new();
+    let (mut pinned_lines, mut lines) = (Vec::new(), Vec::new());
     for item in items {
+      let lines = if item.pinned() {
+        &mut pinned_lines
+      } else {
+        &mut lines
+      };
       match item {
-        SidebarItem::Row(entry) => {
+        SidebarItem::Row { entry, .. } => {
           if let Some((line, _)) = self.render_entry(entry, false, now, cx) {
             lines.push(line);
           }
@@ -884,6 +923,8 @@ impl Workspace {
           .on_drop(cx.listener(|workspace, line: &DraggedLine, window, cx| {
             workspace.drop_line(&line.key, window, cx);
           }))
+          .children(pinned_label)
+          .children(pinned_lines)
           .child(label)
           .children(lines)
           .child(tail),

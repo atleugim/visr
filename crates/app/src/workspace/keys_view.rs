@@ -35,6 +35,7 @@ pub(super) fn action_label(action: Action) -> String {
     Action::CloseTab => "Close tab",
     Action::MoveTabUp => "Move tab up",
     Action::MoveTabDown => "Move tab down",
+    Action::TogglePin => "Pin or unpin tab",
     Action::SelectTab(index) => return format!("Go to tab {}", index + 1),
     Action::SplitRight => "Split right",
     Action::SplitDown => "Split down",
@@ -76,6 +77,7 @@ fn group(action: Action) -> &'static str {
     | Action::CloseTab
     | Action::MoveTabUp
     | Action::MoveTabDown
+    | Action::TogglePin
     | Action::SelectTab(_) => "Tabs",
     Action::SplitRight
     | Action::SplitDown

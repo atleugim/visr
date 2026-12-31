@@ -258,6 +258,9 @@ pub struct Folder {
   pub name: String,
   #[serde(default)]
   pub collapsed: bool,
+  /// Kept at the top of the sidebar, with the other pinned lines.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub pinned: bool,
   /// Where in `Layout::order` its terminals start, which is also where an empty folder sits.
   /// Rewritten on every edit, so callers don't set it.
   #[serde(default)]
@@ -276,6 +279,7 @@ pub(crate) enum Slot {
     id: FolderId,
     name: String,
     collapsed: bool,
+    pinned: bool,
     terminals: Vec<String>,
   },
 }
@@ -306,6 +310,10 @@ pub struct Layout {
   /// The user's names for terminals shown in no tab, by address.
   #[serde(default)]
   pub names: BTreeMap<String, String>,
+  /// The top-level terminals kept at the top of the sidebar. `order` lists them first, so a
+  /// build that doesn't know pins shows the same order.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub pinned: Vec<String>,
 }
 
 impl Layout {
@@ -410,6 +418,9 @@ impl Layout {
         if let Some(index) = slots.iter().position(slot) {
           slots.insert(index + 1, Slot::Terminal(terminal.into()));
         }
+        if self.pinned.contains(&after) {
+          self.pinned.push(terminal.into());
+        }
       }
       Some(id) => {
         for known in &mut slots {
@@ -450,6 +461,7 @@ impl Layout {
           id: folder.id,
           name: folder.name.clone(),
           collapsed: folder.collapsed,
+          pinned: folder.pinned,
           terminals: Vec::new(),
         }),
         (
@@ -465,8 +477,19 @@ impl Layout {
     slots
   }
 
-  /// Writes slots to `order` and `folders`, so both views agree.
+  /// Writes slots to `order` and `folders`, so both views agree. Pinned slots go first, each
+  /// section in its own order, and only a top-level terminal stays pinned.
   pub(crate) fn set_slots(&mut self, slots: Vec<Slot>) {
+    let is_pinned = |slot: &Slot| match slot {
+      Slot::Terminal(address) => self.pinned.contains(address),
+      Slot::Folder { pinned, .. } => *pinned,
+    };
+    let (mut slots, unpinned): (Vec<_>, Vec<_>) = slots.into_iter().partition(is_pinned);
+    slots.extend(unpinned);
+    self.pinned.retain(|address| {
+      let top_level = |slot: &Slot| matches!(slot, Slot::Terminal(known) if known == address);
+      slots.iter().any(top_level)
+    });
     self.order.clear();
     self.folders.clear();
     for slot in slots {
@@ -476,6 +499,7 @@ impl Layout {
           id,
           name,
           collapsed,
+          pinned,
           terminals,
         } => {
           let position = self.order.len();
@@ -484,12 +508,50 @@ impl Layout {
             id,
             name,
             collapsed,
+            pinned,
             position,
             terminals,
           });
         }
       }
     }
+  }
+
+  /// Pins a sidebar line, which moves it to the end of the pinned lines, or unpins it, which
+  /// moves it to the top of the others. A row pins all its terminals, listing any that the order
+  /// doesn't know yet.
+  pub fn set_pinned(&mut self, line: &SidebarItem, pinned: bool) {
+    let mut slots = self.slots();
+    match line {
+      SidebarItem::Row { entry, .. } => {
+        for address in entry.terminals() {
+          self.pinned.retain(|known| known != address);
+          if !pinned {
+            continue;
+          }
+          self.pinned.push(address.to_string());
+          let listed = |slot: &Slot| match slot {
+            Slot::Terminal(known) => known == address,
+            Slot::Folder { terminals, .. } => terminals.iter().any(|known| known == address),
+          };
+          if !slots.iter().any(listed) {
+            slots.push(Slot::Terminal(address.to_string()));
+          }
+        }
+      }
+      SidebarItem::Folder(folder) => {
+        for slot in &mut slots {
+          if let Slot::Folder {
+            id, pinned: known, ..
+          } = slot
+            && *id == folder.id
+          {
+            *known = pinned;
+          }
+        }
+      }
+    }
+    self.set_slots(slots);
   }
 
   /// The folder with this id.
@@ -539,7 +601,8 @@ impl Layout {
     self.set_slots(slots);
   }
 
-  /// Writes edited rows back to `order` and `folders`, keeping old slots for graph-hidden rows.
+  /// Writes edited rows back to `order` and `folders`, keeping old slots and pins for graph-hidden
+  /// rows.
   pub(crate) fn arrange(&mut self, items: &[SidebarItem], hidden: &HashSet<String>) {
     let addresses = |entry: &Entry| {
       entry
@@ -551,11 +614,14 @@ impl Layout {
     let mut slots: Vec<_> = items
       .iter()
       .flat_map(|item| match item {
-        SidebarItem::Row(entry) => addresses(entry).into_iter().map(Slot::Terminal).collect(),
+        SidebarItem::Row { entry, .. } => {
+          addresses(entry).into_iter().map(Slot::Terminal).collect()
+        }
         SidebarItem::Folder(folder) => vec![Slot::Folder {
           id: folder.id,
           name: folder.name.clone(),
           collapsed: folder.collapsed,
+          pinned: folder.pinned,
           terminals: folder.rows.iter().flat_map(addresses).collect(),
         }],
       })
@@ -564,12 +630,22 @@ impl Layout {
       let visible: HashSet<_> = items
         .iter()
         .flat_map(|item| match item {
-          SidebarItem::Row(entry) => std::slice::from_ref(entry),
+          SidebarItem::Row { entry, .. } => std::slice::from_ref(entry),
           SidebarItem::Folder(folder) => &folder.rows,
         })
         .flat_map(Entry::terminals)
         .collect();
       self.restore_hidden_slots(&mut slots, hidden, &visible);
+    }
+    self.pinned.retain(|address| hidden.contains(address));
+    for item in items {
+      if let SidebarItem::Row {
+        entry,
+        pinned: true,
+      } = item
+      {
+        self.pinned.extend(addresses(entry));
+      }
     }
     self.set_slots(slots);
   }

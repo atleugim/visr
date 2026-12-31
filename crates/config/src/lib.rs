@@ -780,6 +780,9 @@ pub enum Action {
   SelectTab(usize),
   MoveTabUp,
   MoveTabDown,
+  /// Pins the active tab's line to the top of the sidebar, its folder's when it is in one, or
+  /// unpins it.
+  TogglePin,
   MoveToNewFolder,
   NewFolder,
   ToggleFolder,
@@ -819,11 +822,12 @@ pub enum Action {
 
 /// Every action with its name under `[keys]`, grouped as the settings window lists them: tabs,
 /// panes, folders, then the rest.
-pub const ACTIONS: [(&str, Action); 42] = [
+pub const ACTIONS: [(&str, Action); 43] = [
   ("new_tab", Action::NewTab),
   ("close_tab", Action::CloseTab),
   ("move_tab_up", Action::MoveTabUp),
   ("move_tab_down", Action::MoveTabDown),
+  ("toggle_pin", Action::TogglePin),
   ("select_tab_1", Action::SelectTab(0)),
   ("select_tab_2", Action::SelectTab(1)),
   ("select_tab_3", Action::SelectTab(2)),

@@ -107,6 +107,7 @@ pub(super) fn graph_effect(action: Action) -> GraphEffect {
     Action::Copy | Action::Paste => GraphEffect::Ignored,
     Action::MoveToNewFolder
     | Action::NewFolder
+    | Action::TogglePin
     | Action::ToggleFolder
     | Action::RemoveFromFolder
     | Action::ToggleSidebar

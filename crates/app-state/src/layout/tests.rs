@@ -225,6 +225,7 @@ fn a_folder_without_its_optional_fields_reads() {
       id: id(2),
       name: "api".into(),
       collapsed: false,
+      pinned: false,
       terminals: Vec::new(),
     }]
   );
@@ -245,6 +246,7 @@ fn places_heal_a_layout_whose_views_disagree() {
         id: id(1),
         name: "a".into(),
         collapsed: false,
+        pinned: false,
         terminals: vec!["t3".into()],
       },
     ]
@@ -261,6 +263,7 @@ fn places_read_depth_first_and_skip_a_terminal_listed_again() {
     id: id(1),
     name: "f1".into(),
     collapsed: false,
+    pinned: false,
     position: 1,
     terminals: vec!["t2".into(), "t1".into()],
   };
