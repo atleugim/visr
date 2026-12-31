@@ -14,7 +14,7 @@ use crate::colors::Colors;
 use crate::icons::{ICON_CHECK, ICON_SELECT, IconSize, icon};
 use crate::menu::{PopupSide, menu_panel, popup};
 use crate::motion;
-use crate::states::field_ring;
+use crate::states::{HoverFill, field_ring};
 use crate::tokens::{CONTROL_HEIGHT, MENU_ITEM_HEIGHT, RADIUS_LG, RADIUS_MD, TEXT_BASE};
 
 /// The tallest the open list grows before it scrolls.
@@ -228,7 +228,11 @@ impl RenderOnce for Select {
           .border_color(colors.border_input)
           .bg(colors.surface_input)
           .shadow_xs()
-          .hover(move |face| face.bg(colors.surface_hover)),
+          .child(HoverFill::color(
+            colors.surface_hover,
+            colors.surface_hover,
+            px(RADIUS_LG - 1.0),
+          )),
       )
       .children(field_ring(focused || open, RADIUS_LG, colors))
       .child(label)
@@ -284,8 +288,11 @@ impl RenderOnce for Select {
           .items_center()
           .gap_2()
           .cursor_pointer()
-          .hover(move |row| row.bg(colors.surface_raised_hover))
-          .active(move |row| row.bg(colors.surface_active))
+          .child(HoverFill::color(
+            colors.surface_raised_hover,
+            colors.surface_active,
+            px(RADIUS_MD),
+          ))
           .child(choice(option, colors))
           .when(Some(index) == selected, |row| {
             row.child(icon(ICON_CHECK, colors.text, IconSize::Small))

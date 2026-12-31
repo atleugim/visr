@@ -4,6 +4,7 @@
 use gpui::{Div, ElementId, FontWeight, SharedString, Stateful, div, prelude::*, px, svg};
 
 use crate::colors::Colors;
+use crate::states::HoverFill;
 use crate::status::{StatusMark, status_icon};
 use crate::tokens::{RADIUS_LG, RADIUS_MD, TEXT_SM, TEXT_XS};
 
@@ -112,10 +113,11 @@ pub fn node_card(
     .text_color(colors.text)
     .when(card.interactive, |node| {
       if card.opens {
-        node
-          .cursor_pointer()
-          .hover(move |node| node.bg(colors.surface_raised_hover))
-          .active(move |node| node.bg(colors.surface_active))
+        node.cursor_pointer().child(HoverFill::color(
+          colors.surface_raised_hover,
+          colors.surface_active,
+          scaled(RADIUS_LG),
+        ))
       } else {
         node.cursor_grab()
       }

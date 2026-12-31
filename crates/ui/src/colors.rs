@@ -1,5 +1,7 @@
 //! The active theme as GPUI colors: the bridge from `theme` to what components draw with.
 
+use std::ops::Range;
+
 use gpui::{App, Global, Hsla, Rgba};
 
 /// Every `[ui]` role of the active theme, named as in the theme file. Set once before the first
@@ -99,6 +101,18 @@ impl Colors {
 /// Makes `ui` the colors every component draws with. Call it before opening the first window.
 pub fn install(ui: &theme::UiColors, cx: &mut App) {
   cx.set_global(Colors::from_theme(ui));
+}
+
+/// The color `t` of the way across `colors`, mixed in RGB so it never passes through a third hue.
+pub(crate) fn mix(colors: Range<Hsla>, t: f32) -> Hsla {
+  let (from, to) = (Rgba::from(colors.start), Rgba::from(colors.end));
+  let lerp = |a: f32, b: f32| a + (b - a) * t;
+  Hsla::from(Rgba {
+    r: lerp(from.r, to.r),
+    g: lerp(from.g, to.g),
+    b: lerp(from.b, to.b),
+    a: lerp(from.a, to.a),
+  })
 }
 
 /// `color` made see-through enough to show a wallpaper or the desktop behind it: no more opaque

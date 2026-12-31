@@ -8,7 +8,7 @@ use gpui::{
 use crate::button::icon_button;
 use crate::colors::Colors;
 use crate::icons::{ICON_CLOSE, IconSize, icon};
-use crate::states::{control_ring, focus_visible};
+use crate::states::{HoverFill, control_ring, focus_visible};
 use crate::status::{StatusMark, status_icon};
 use crate::tokens::{RADIUS_MD, RADIUS_XL, TEXT_BASE, TEXT_LG};
 use crate::tooltip::tooltip;
@@ -108,8 +108,11 @@ pub fn notice_card(
     .text_color(colors.text)
     .occlude()
     .cursor_pointer()
-    .hover(move |card| card.bg(colors.surface_raised_hover))
-    .active(move |card| card.bg(colors.surface_active))
+    .child(HoverFill::color(
+      colors.surface_raised_hover,
+      colors.surface_active,
+      px(RADIUS_XL - 1.0),
+    ))
     .child(status_icon(card.mark, STATUS_SIZE, colors))
     .child(text)
     .child(close)

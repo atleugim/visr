@@ -7,7 +7,7 @@ use gpui::{
 
 use crate::colors::Colors;
 use crate::motion;
-use crate::states::{INNER_RING, control_ring, focus_visible};
+use crate::states::{HoverFill, INNER_RING, control_ring, focus_visible};
 use crate::tokens::{
   COMPACT_ROW_HEIGHT, CONTROL_HEIGHT, RADIUS_LG, RADIUS_MD, ROW_HEIGHT, TEXT_BASE, TEXT_SM,
 };
@@ -63,12 +63,19 @@ pub fn list_row(
     .id(id)
     .relative()
     .cursor_pointer()
-    .when(selected, |row| row.bg(colors.surface_active))
+    .when(selected, |row| {
+      row
+        .bg(colors.surface_active)
+        .active(move |row| row.bg(colors.surface_hover_strong))
+    })
     // The row picked keeps its fill, so the pointer never makes it look less picked.
     .when(!selected, |row| {
-      row.hover(move |row| row.bg(colors.surface_hover))
+      row.child(HoverFill::color(
+        colors.surface_hover,
+        colors.surface_hover_strong,
+        px(size.radius()),
+      ))
     })
-    .active(move |row| row.bg(colors.surface_hover_strong))
 }
 
 /// A [`list_row`] the keyboard can reach: a ring shows where it is.

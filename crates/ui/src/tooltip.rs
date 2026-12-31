@@ -1,23 +1,38 @@
 //! A small tooltip for hover hints. It is a view rather than a `RenderOnce` because GPUI's
 //! tooltip API takes an `AnyView`.
 
+use std::time::Instant;
+
 use gpui::{
   AnyView, App, Bounds, Context, Div, FontWeight, IntoElement, PathBuilder, Pixels, Render,
   SharedString, Window, div, point, prelude::*, px,
 };
 
 use crate::colors::Colors;
+use crate::menu::{PopupSide, popup};
+use crate::motion::{self, Tween};
 use crate::tokens::{MENU_MAX_WIDTH, RADIUS_MD, TEXT_SM};
 
-/// The view a hovered element shows.
+/// The view a hovered element shows. It fades and slides in as it comes; GPUI takes it away at
+/// once.
 struct Tooltip {
   text: SharedString,
+  shown: Tween,
 }
 
 impl Render for Tooltip {
-  fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+  fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
     let colors = Colors::active(cx);
-    tooltip_card(self.text.clone(), colors)
+    let now = Instant::now();
+    if !self.shown.done(now) {
+      window.request_animation_frame();
+    }
+    popup(
+      tooltip_card(self.text.clone(), colors),
+      self.shown.value(now),
+      false,
+      PopupSide::Below,
+    )
   }
 }
 
@@ -97,5 +112,12 @@ pub fn tooltip(
   text: impl Into<SharedString>,
 ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
   let text = text.into();
-  move |_window, cx| cx.new(|_| Tooltip { text: text.clone() }).into()
+  move |_window, cx| {
+    let shown = Tween::new(0.0, 1.0, Instant::now(), motion::control_duration());
+    cx.new(|_| Tooltip {
+      text: text.clone(),
+      shown,
+    })
+    .into()
+  }
 }

@@ -374,6 +374,7 @@ impl Settings {
     let copy = (shown_log && matches!(updates.state, State::Failed { .. })).then(|| {
       let text = updates.log.join("\n");
       let button = text_button("updates-copy", "Copy log", &handles.copy)
+        .confirms_copy()
         .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.clone())));
       Row::new(
         div().flex().px_2().py_1().child(button),

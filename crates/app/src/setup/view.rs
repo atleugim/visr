@@ -667,9 +667,13 @@ impl Render for Setup {
           );
           let mut row = actions().child(try_again);
           if !self.log.is_empty() {
-            row = row.child(secondary("copy", "Copy log").on_click(cx.listener(
-              move |_, _, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.clone())),
-            )));
+            row = row.child(
+              secondary("copy", "Copy log")
+                .confirms_copy()
+                .on_click(cx.listener(move |_, _, _, cx| {
+                  cx.write_to_clipboard(ClipboardItem::new_string(text.clone()))
+                })),
+            );
           }
           column()
             .child(introduction("That didn't work", message.clone(), colors))

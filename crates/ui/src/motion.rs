@@ -77,6 +77,11 @@ pub fn spinning(icon: Svg) -> Svg {
   ))
 }
 
+/// How long a control takes now to change state: none when the system asks for less motion.
+pub(crate) fn control_duration() -> Duration {
+  unless_reduced(CONTROL_DURATION)
+}
+
 /// How long a status dot's change of shape takes now: none when the system asks for less motion.
 pub(crate) fn morph_duration() -> Duration {
   unless_reduced(MORPH)
