@@ -512,13 +512,20 @@ impl Workspace {
     }
   }
 
-  /// The dot a row shows; see `row_indicator`. A subagent that needs a person shows on its
-  /// session's row while it has none of its own.
-  fn row_dot(&self, entry: &Entry) -> Indicator {
+  /// The dot a row shows; see `row_indicator` and `shown_dot`. A subagent that needs a person
+  /// shows on its session's row while it has none of its own.
+  fn row_dot(&self, entry: &Entry) -> Option<Indicator> {
     if self.subagents() == Subagents::InGraph && has_blocked_subagent(entry, &self.terminals) {
-      return Indicator::NeedsYou;
+      return Some(Indicator::NeedsYou);
     }
-    row_indicator(entry, &self.terminals)
+    let indicator = row_indicator(entry, &self.terminals);
+    let runs_agent = || {
+      let members = entry.terminals().into_iter();
+      members
+        .filter_map(|address| self.terminals.get(address))
+        .any(graph::runs_agent)
+    };
+    shown_dot(indicator, runs_agent)
   }
 
   /// Whether the row is the active tab's, or the session's whose subagent is open.
@@ -575,7 +582,7 @@ impl Workspace {
       ),
       icon,
       name: entry_label(&self.layout, &self.terminals, entry),
-      dot: Some(self.row_dot(entry)),
+      dot: self.row_dot(entry),
       blocked: None,
       is_active: self.is_active_row(entry),
       is_live: true,
@@ -605,7 +612,7 @@ impl Workspace {
       key: SidebarKey::Row(address.clone()),
       icon: shell_icon(shell_colors(colors)).into_any_element(),
       name: entry_label(&self.layout, &self.terminals, entry),
-      dot: Some(self.row_dot(entry)),
+      dot: self.row_dot(entry),
       blocked: None,
       is_active: self.is_active_row(entry),
       is_live,
@@ -624,7 +631,8 @@ impl Workspace {
   }
 
   /// A folder's line; a click opens or collapses it. Collapsed, it stands in for its rows: it
-  /// shows their most urgent dot (none when empty), and the active tab's highlight when that tab is one of them.
+  /// shows their most urgent dot (none when none of them has one), and the active tab's highlight
+  /// when that tab is one of them.
   fn render_folder_row(&self, folder: &SidebarFolder, cx: &mut Context<Self>) -> AnyElement {
     let colors = Colors::active(cx);
     let icon = if folder.collapsed {
@@ -632,11 +640,10 @@ impl Workspace {
     } else {
       ICON_FOLDER_OPENED
     };
-    let (dot, blocked) = if folder.collapsed && !folder.rows.is_empty() {
-      let dots = || folder.rows.iter().map(|entry| self.row_dot(entry));
-      (Some(most_urgent(dots())), blocked_label(dots()))
-    } else {
-      (None, None)
+    let dots = || folder.rows.iter().filter_map(|entry| self.row_dot(entry));
+    let (dot, blocked) = match folder.collapsed && dots().next().is_some() {
+      true => (Some(most_urgent(dots())), blocked_label(dots())),
+      false => (None, None),
     };
     let holds_active_tab = folder.rows.iter().any(|entry| self.is_active_row(entry));
     let id = folder.id;
@@ -983,6 +990,12 @@ fn action_slot() -> gpui::Div {
   div().w(px(SIDEBAR_ACTION_SIZE)).flex_none()
 }
 
+/// The dot of a row whose terminals show `indicator`. A quiet row shows none unless an agent runs
+/// in it: the idle dot says an agent is there, which a plain shell is not.
+fn shown_dot(indicator: Indicator, runs_agent: impl FnOnce() -> bool) -> Option<Indicator> {
+  (indicator != Indicator::Quiet || runs_agent()).then_some(indicator)
+}
+
 /// The line under the pointer once it enters or leaves `key`, if `current` was. Leaving a line
 /// that isn't the hovered one changes nothing, as the next line's enter can come before it.
 fn hovered_after(
@@ -1016,6 +1029,20 @@ fn shell_colors(colors: Colors) -> ShellColors {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn only_a_row_with_an_agent_shows_the_idle_dot() {
+    assert_eq!(shown_dot(Indicator::Quiet, || false), None);
+    assert_eq!(shown_dot(Indicator::Quiet, || true), Some(Indicator::Quiet));
+    assert_eq!(
+      shown_dot(Indicator::Working, || false),
+      Some(Indicator::Working)
+    );
+    assert_eq!(
+      shown_dot(Indicator::Finished, || false),
+      Some(Indicator::Finished)
+    );
+  }
 
   #[test]
   fn a_row_out_of_view_moves_just_enough_to_be_seen() {
