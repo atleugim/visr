@@ -152,6 +152,21 @@ impl Workspace {
     self.panes.get(focused).map(|pane| pane.view.clone())
   }
 
+  /// The row a numbered shortcut opens, if it opens one: as a click on it, an ended terminal's
+  /// row opens nothing.
+  fn numbered_row(&self, number: usize) -> Option<Entry> {
+    let items = self.sidebar_items();
+    let entry = app_state::sidebar::numbered_row(&items, number)?;
+    let opens = match entry {
+      Entry::Tab { .. } => true,
+      Entry::Loose(address) => self
+        .terminals
+        .get(address)
+        .is_some_and(|terminal| terminal.state == TerminalState::Live),
+    };
+    opens.then(|| entry.clone())
+  }
+
   /// Does what a shortcut or a button asks for. With the keyboard in the side panel, it stays there
   /// unless `action` is about being somewhere else.
   pub(super) fn run_action(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
@@ -165,6 +180,12 @@ impl Workspace {
   }
 
   fn act(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
+    // A number with no row to open changes nothing, not even the graph over the panes.
+    if let Action::SelectTab(number) = action
+      && self.numbered_row(number).is_none()
+    {
+      return;
+    }
     // The panes are hidden behind the graph or a document: nothing may act on one the person
     // can't see.
     if self.cover_open() {
@@ -307,22 +328,11 @@ impl Workspace {
       }
       Action::FocusNext => self.layout.focus_next(),
       Action::FocusPrev => self.layout.focus_prev(),
-      Action::SelectTab(number) => {
-        let items = self.sidebar_items();
-        // As a click on the row: an ended terminal's row opens nothing.
-        match app_state::sidebar::numbered_row(&items, number) {
-          Some(Entry::Tab { index, .. }) => self.layout.select_tab(*index),
-          Some(Entry::Loose(address))
-            if self
-              .terminals
-              .get(address)
-              .is_some_and(|terminal| terminal.state == TerminalState::Live) =>
-          {
-            self.layout.show(address);
-          }
-          Some(Entry::Loose(_)) | None => {}
-        }
-      }
+      Action::SelectTab(number) => match self.numbered_row(number) {
+        Some(Entry::Tab { index, .. }) => self.layout.select_tab(index),
+        Some(Entry::Loose(address)) => self.layout.show(&address),
+        None => {}
+      },
       Action::ToggleSidebar => self.toggle_sidebar(),
       Action::ToggleGraph => self.toggle_graph(window, cx),
       Action::ZoomPane => {
