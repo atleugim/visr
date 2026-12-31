@@ -50,6 +50,8 @@ pub(crate) enum Diff {
     rows: Vec<Row>,
     /// The longest line of each side, in columns: how far that side scrolls.
     widest: [usize; 2],
+    /// How many lines the file has after, when git gave only the lines around each change.
+    total: Option<usize>,
   },
   Binary,
   TooLarge,
@@ -97,7 +99,14 @@ pub(crate) fn read(root: &Path, change: &Change) -> Diff {
     Status::Conflicted => Diff::Conflict,
     Status::Untracked => read_new(&root.join(&change.path)),
     _ => match run(root, change, WHOLE_FILE) {
-      Diff::TooLarge => run(root, change, AROUND_CHANGES),
+      Diff::TooLarge => match run(root, change, AROUND_CHANGES) {
+        Diff::Rows { rows, widest, .. } => Diff::Rows {
+          rows,
+          widest,
+          total: lines_after(root, change),
+        },
+        diff => diff,
+      },
       diff => diff,
     },
   }
@@ -137,6 +146,42 @@ fn run(root: &Path, change: &Change, context: &str) -> Diff {
     return Diff::Failed;
   }
   parse(&String::from_utf8_lossy(&bytes))
+}
+
+/// How many lines the file has after the change: in the index for a staged change, in the folder
+/// for any other.
+fn lines_after(root: &Path, change: &Change) -> Option<usize> {
+  if !change.staged {
+    return count_lines(File::open(root.join(&change.path)).ok()?);
+  }
+  let mut git = command(root);
+  git
+    .args(["cat-file", "blob"])
+    .arg(format!(":{}", change.path));
+  let mut child = git
+    .stdin(Stdio::null())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null())
+    .spawn()
+    .ok()?;
+  let count = child.stdout.take().and_then(count_lines);
+  let succeeded = child.wait().is_ok_and(|status| status.success());
+  count.filter(|_| succeeded)
+}
+
+/// Counts lines without keeping them: the last one may have no line break.
+fn count_lines(mut reader: impl Read) -> Option<usize> {
+  let mut buffer = [0; 64 * 1024];
+  let (mut breaks, mut last) = (0, b'\n');
+  loop {
+    let read = reader.read(&mut buffer).ok()?;
+    let Some(&end) = buffer[..read].last() else {
+      break;
+    };
+    breaks += buffer[..read].iter().filter(|&&byte| byte == b'\n').count();
+    last = end;
+  }
+  Some(breaks + usize::from(last != b'\n'))
 }
 
 /// A file git does not track yet: all of it is new.
@@ -325,7 +370,11 @@ fn with_widest(rows: Vec<Row>) -> Diff {
     widest(|row| row.before.as_ref()),
     widest(|row| row.after.as_ref()),
   ];
-  Diff::Rows { rows, widest }
+  Diff::Rows {
+    rows,
+    widest,
+    total: None,
+  }
 }
 
 /// How many columns `text` takes in a monospace font, where most East Asian characters take two.
@@ -356,8 +405,8 @@ pub(crate) fn fold_key(row: &Row) -> Option<usize> {
 
 /// The rows to show: each change with a few unchanged lines around it, and the rest of each
 /// unchanged run folded, unless the fold's key is in `unfolded`. Where git left lines out, it
-/// says how many.
-pub(crate) fn fold(rows: &[Row], unfolded: &HashSet<usize>) -> Vec<Item> {
+/// says how many, up to `total`, the lines the file has after.
+pub(crate) fn fold(rows: &[Row], total: Option<usize>, unfolded: &HashSet<usize>) -> Vec<Item> {
   let mut items = Vec::with_capacity(rows.len());
   let mut index = 0;
   while index < rows.len() {
@@ -388,11 +437,11 @@ pub(crate) fn fold(rows: &[Row], unfolded: &HashSet<usize>) -> Vec<Item> {
     }
     index = end;
   }
-  with_skipped(rows, items)
+  with_skipped(rows, total, items)
 }
 
 /// Puts a mark where the numbers before jump, as git gave only the lines around each change.
-fn with_skipped(rows: &[Row], items: Vec<Item>) -> Vec<Item> {
+fn with_skipped(rows: &[Row], total: Option<usize>, items: Vec<Item>) -> Vec<Item> {
   let before = |row: usize| rows.get(row).and_then(fold_key);
   let mut marked = Vec::with_capacity(items.len());
   let mut next = 1;
@@ -409,6 +458,12 @@ fn with_skipped(rows: &[Row], items: Vec<Item>) -> Vec<Item> {
     }
     marked.push(item);
     next = before(last).map_or(next, |number| number + 1);
+  }
+  let shown = rows.iter().rev().find_map(|row| row.after.as_ref());
+  if let (Some(total), Some(shown)) = (total, shown)
+    && total > shown.number
+  {
+    marked.push(Item::Skipped(total - shown.number));
   }
   marked
 }
@@ -537,7 +592,7 @@ mod tests {
         changed: index == 10 || index == 21,
       })
       .collect();
-    let items = fold(&rows, &HashSet::new());
+    let items = fold(&rows, None, &HashSet::new());
     let folds: Vec<_> = items
       .iter()
       .filter(|item| matches!(item, Item::Fold { .. }))
@@ -552,7 +607,7 @@ mod tests {
     // The last run keeps 3 lines and would fold 1, so it shows whole.
     assert_eq!(items.last(), Some(&Item::Row(25)));
     // Folds are opened by the number of their first line, rows 0 and 14 here.
-    let unfolded = fold(&rows, &HashSet::from([1, 15]));
+    let unfolded = fold(&rows, None, &HashSet::from([1, 15]));
     assert_eq!(unfolded.len(), rows.len());
   }
 
@@ -562,7 +617,7 @@ mod tests {
     let Diff::Rows { rows, .. } = parse(output) else {
       panic!("no rows");
     };
-    let items = fold(&rows, &HashSet::new());
+    let items = fold(&rows, Some(100), &HashSet::new());
     assert_eq!(
       items,
       [
@@ -570,8 +625,16 @@ mod tests {
         Item::Row(1),
         Item::Skipped(37),
         Item::Row(2),
-        Item::Row(3)
+        Item::Row(3),
+        Item::Skipped(59)
       ]
     );
+  }
+
+  #[test]
+  fn lines_are_counted_with_or_without_a_last_break() {
+    assert_eq!(count_lines(&b"a\nb\n"[..]), Some(2));
+    assert_eq!(count_lines(&b"a\nb"[..]), Some(2));
+    assert_eq!(count_lines(&b""[..]), Some(0));
   }
 }

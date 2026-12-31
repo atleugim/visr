@@ -54,9 +54,9 @@ impl DocumentView {
     diff::fold_key(rows.get(start)?)
   }
 
-  /// Lays the rows out again after a fold opened, keeping the row at the top where it is.
+  /// Lays the rows out again after a fold opened, keeping what is at the top where it is.
   fn refold(&mut self) {
-    let Content::Diff(diff::Diff::Rows { rows, .. }) = &self.content else {
+    let Content::Diff(diff::Diff::Rows { rows, total, .. }) = &self.content else {
       return;
     };
     let top = self.list.logical_scroll_top();
@@ -65,11 +65,15 @@ impl DocumentView {
       diff::Item::Fold { start, .. } => Some(*start),
       diff::Item::Skipped(_) => None,
     });
-    self.items = diff::fold(rows, &self.unfolded);
+    self.items = diff::fold(rows, *total, &self.unfolded);
     self.list.reset(self.items.len());
+    // The row, or the fold it is still the first of.
     let index = row.and_then(|row| {
       let mut items = self.items.iter();
-      items.position(|item| *item == diff::Item::Row(row))
+      items.position(|item| match item {
+        diff::Item::Row(other) | diff::Item::Fold { start: other, .. } => *other == row,
+        diff::Item::Skipped(_) => false,
+      })
     });
     if let Some(item_ix) = index {
       self.list.scroll_to(ListOffset {
@@ -106,7 +110,7 @@ impl Workspace {
     let Some(view) = self.open_view() else {
       return;
     };
-    let Content::Diff(diff::Diff::Rows { rows, widest }) = &view.content else {
+    let Content::Diff(diff::Diff::Rows { rows, widest, .. }) = &view.content else {
       return;
     };
     let limits = scroll_limits(&view.list, rows, *widest, char_width, size);
@@ -178,7 +182,7 @@ impl Workspace {
         .into_any_element()
     };
     let (rows, widest) = match diff {
-      diff::Diff::Rows { rows, widest } => (rows, *widest),
+      diff::Diff::Rows { rows, widest, .. } => (rows, *widest),
       diff::Diff::Binary => return message("Binary file, no lines to show."),
       diff::Diff::TooLarge => {
         return message(

@@ -110,7 +110,9 @@ impl DocumentView {
     );
     self.content = content;
     self.items = match &self.content {
-      Content::Diff(diff::Diff::Rows { rows, .. }) => diff::fold(rows, &self.unfolded),
+      Content::Diff(diff::Diff::Rows { rows, total, .. }) => {
+        diff::fold(rows, *total, &self.unfolded)
+      }
       _ => Vec::new(),
     };
     let count = match &self.content {
