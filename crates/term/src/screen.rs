@@ -5,7 +5,7 @@ use alacritty_terminal::grid::Scroll;
 use alacritty_terminal::grid::{Dimensions, GridCell};
 use alacritty_terminal::index::{Column, Line, Point, Side};
 use alacritty_terminal::selection::{Selection, SelectionRange, SelectionType};
-use alacritty_terminal::term::cell::Cell;
+use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::color::Colors;
 use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::Processor;
@@ -213,9 +213,9 @@ impl Screen {
 
   /// Starts a selection at `half` of the view cell, replacing any previous one.
   pub fn select_start(&mut self, row: usize, col: usize, half: Half) {
-    let point = self.point(row, col);
-    self.anchor = Some((point, half.side()));
-    self.term.selection = Some(Selection::new(SelectionType::Simple, point, half.side()));
+    let (point, side) = self.edge(row, col, half);
+    self.anchor = Some((point, side));
+    self.term.selection = Some(Selection::new(SelectionType::Simple, point, side));
   }
 
   /// Extends the selection begun by `select_start` to `half` of the view cell.
@@ -224,8 +224,25 @@ impl Screen {
       return;
     };
     let mut selection = Selection::new(SelectionType::Simple, anchor, side);
-    selection.update(self.point(row, col), half.side());
+    let (point, side) = self.edge(row, col, half);
+    selection.update(point, side);
     self.term.selection = Some(selection);
+  }
+
+  /// Where a selection's end is for `half` of the view cell. A wide character is one character
+  /// over two cells, so its halves are its cells: its first cell is before it and its second after
+  /// it. Ends never fall inside it, so what is highlighted and what is copied agree.
+  fn edge(&self, row: usize, col: usize, half: Half) -> (Point, Side) {
+    let point = self.point(row, col);
+    let flags = self.term.grid()[point].flags;
+    let side = if flags.contains(Flags::WIDE_CHAR) {
+      Side::Left
+    } else if flags.contains(Flags::WIDE_CHAR_SPACER) {
+      Side::Right
+    } else {
+      half.side()
+    };
+    (point, side)
   }
 
   /// Drops the selection.
@@ -268,5 +285,25 @@ mod tests {
     assert!(screen.key_modes().disambiguate);
     screen.feed(b"\x1b[<65535u");
     assert!(!screen.key_modes().disambiguate);
+  }
+
+  #[test]
+  fn a_wide_character_is_highlighted_when_it_is_copied() {
+    let mut screen = Screen::new(20, 1);
+    screen.feed("\u{754c}ab".as_bytes());
+    // Its first cell is before it and its second after it, as the start and as the end.
+    for (cell, taken) in [(0, true), (1, false)] {
+      for (from, to) in [(cell, 3), (3, cell)] {
+        // On the wide character the half doesn't count; on the "b" the right one takes it in.
+        screen.select_start(0, from, Half::Right);
+        screen.select_to(0, to, Half::Right);
+        let copied = screen.selected_text().unwrap_or_default();
+        let lit = screen
+          .selection_range()
+          .is_some_and(|range| range.contains(screen.point(0, 0)));
+        assert_eq!(copied.contains('\u{754c}'), taken, "{from} to {to}");
+        assert_eq!(lit, taken, "{from} to {to}");
+      }
+    }
   }
 }

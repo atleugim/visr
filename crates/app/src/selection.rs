@@ -124,6 +124,21 @@ mod tests {
   }
 
   #[test]
+  fn a_wide_character_is_taken_in_by_the_cell_pressed() {
+    let mut screen = Screen::new(20, 1);
+    screen.feed("\u{754c}ab".as_bytes());
+    for (cell, half, copied) in [(0, Half::Right, "\u{754c}ab"), (1, Half::Left, "ab")] {
+      let mut drag = SelectionDrag::start(&mut screen, (0, cell), half);
+      drag.drag_to(&mut screen, (0, 3), Half::Right);
+      assert_eq!(
+        drag.finish(&mut screen).as_deref(),
+        Some(copied),
+        "from {cell}"
+      );
+    }
+  }
+
+  #[test]
   fn blank_lines_are_not_copied() {
     let mut screen = Screen::new(20, 5);
     assert_eq!(drag(&mut screen, (0, 0), (4, 3)), None);
