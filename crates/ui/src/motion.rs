@@ -1,10 +1,15 @@
 //! Values that ease from one number to another over a short time, for layout changes that should
 //! move instead of jump.
 
+use std::ops::Range;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use gpui::{App, ElementId, Svg, TimedTransformation, Transformation, Window};
+use gpui::{
+  App, Easing, ElementId, Svg, TimedTransformation, Transformation, Window, ease_in_out,
+  ease_out_quint, heartbeat, size,
+};
 
 /// How long layout changes take: quick enough not to wait on, slow enough to follow.
 const DURATION: Duration = Duration::from_millis(200);
@@ -12,9 +17,25 @@ const DURATION: Duration = Duration::from_millis(200);
 const CONTROL_DURATION: Duration = Duration::from_millis(150);
 /// How long an icon that says there is work under way takes to turn once.
 const SPIN: Duration = Duration::from_millis(1200);
+/// One sweep of a mark that crawls to say there is work under way: across and back.
+const SWEEP: Duration = Duration::from_millis(1400);
+/// How long a status dot takes to turn from one state's shape into the next one's.
+const MORPH: Duration = Duration::from_millis(800);
+/// One heartbeat of a mark that asks for a person: two beats and a rest.
+const HEARTBEAT: Duration = Duration::from_millis(1200);
+/// How strong the ring around a beating mark is as it starts to spread.
+const RIPPLE_ALPHA: f32 = 0.5;
+/// The most frames a second that a crawling or beating mark asks for. A sidebar can hold many of
+/// them all day, and their motion reads as smooth well below the display's rate.
+const MARK_FPS: f32 = 30.0;
 
 /// The system asks for less motion: changes happen at once.
 static REDUCED: AtomicBool = AtomicBool::new(false);
+
+/// When GPUI's shared clock of looping SVG motion started, which sets where in its loop every
+/// crawling or beating mark is. GPUI doesn't say, so [`start_clock`] notes the time right after it
+/// starts its own, close enough that a loop can be picked up where it rests.
+static CLOCK: OnceLock<Instant> = OnceLock::new();
 
 /// How long a change takes now: none when the system asks for less motion.
 pub fn duration() -> Duration {
@@ -54,6 +75,106 @@ pub fn spinning(icon: Svg) -> Svg {
     period,
     Transformation::default(),
   ))
+}
+
+/// How long a status dot's change of shape takes now: none when the system asks for less motion.
+pub(crate) fn morph_duration() -> Duration {
+  unless_reduced(MORPH)
+}
+
+/// Moves `mark` across `poses` and back, easing at each end, to say there is work under way.
+pub(crate) fn sweeping(mark: Svg, poses: Range<Transformation>) -> Svg {
+  mark.with_timed_transformation(
+    TimedTransformation::new(unless_reduced(SWEEP))
+      .from(poses.start)
+      .to(poses.end)
+      .with_easing(Easing::EaseInOut)
+      .alternate()
+      .with_max_fps(MARK_FPS),
+  )
+}
+
+/// Makes `mark` beat like a heart, to ask for a person: it grows by `grow` at the first beat.
+pub(crate) fn beating(mark: Svg, grow: f32) -> Svg {
+  mark.with_timed_transformation(
+    TimedTransformation::new(unless_reduced(HEARTBEAT))
+      .to(Transformation::scale(size(grow, grow)))
+      .with_easing(Easing::Heartbeat)
+      .with_max_fps(MARK_FPS),
+  )
+}
+
+/// Spreads `mark` out to `spread` times its size as it fades, once a heartbeat, as a ring around
+/// a [`beating`] mark. It shows nothing when the system asks for less motion.
+pub(crate) fn rippling(mark: Svg, spread: f32) -> Svg {
+  let period = unless_reduced(HEARTBEAT);
+  let start = if period.is_zero() { 0.0 } else { RIPPLE_ALPHA };
+  mark.with_timed_transformation(
+    TimedTransformation::new(period)
+      .from(Transformation::alpha(start))
+      .to(Transformation::scale(size(spread, spread)).with_alpha(0.0))
+      .with_easing(Easing::EaseOutQuint)
+      .with_max_fps(MARK_FPS),
+  )
+}
+
+/// Notes when GPUI's shared clock of looping motion started. Call it right after the app is made,
+/// as GPUI starts that clock then.
+pub fn start_clock() {
+  CLOCK.get_or_init(Instant::now);
+}
+
+/// How far through a loop of `period` the shared clock is at `now`, from 0 to 1.
+fn loop_phase(now: Instant, period: Duration) -> f32 {
+  let Some(clock) = CLOCK.get().filter(|_| !period.is_zero()) else {
+    return 0.0;
+  };
+  let elapsed = now.saturating_duration_since(*clock).as_nanos() % period.as_nanos();
+  elapsed as f32 / period.as_nanos() as f32
+}
+
+/// The first instant at or after `after` when a loop of `period` is back at its start.
+fn loop_start(after: Instant, period: Duration) -> Instant {
+  let phase = loop_phase(after, period);
+  if phase == 0.0 {
+    return after;
+  }
+  after + period.mul_f32(1.0 - phase)
+}
+
+/// The first instant at or after `after` when a [`sweeping`] mark is at its start, so one that
+/// starts moving then doesn't jump.
+pub(crate) fn sweep_starts(after: Instant) -> Instant {
+  loop_start(after, unless_reduced(SWEEP))
+}
+
+/// The first instant at or after `after` when a [`beating`] mark and its [`rippling`] ring are
+/// at rest, so they can start without a jump.
+pub(crate) fn beat_starts(after: Instant) -> Instant {
+  loop_start(after, unless_reduced(HEARTBEAT))
+}
+
+/// How far a [`sweeping`] mark is from its start toward its end at `now`, from 0 to 1.
+pub(crate) fn sweep_at(now: Instant) -> f32 {
+  let phase = loop_phase(now, unless_reduced(SWEEP));
+  ease_in_out(1.0 - (2.0 * phase - 1.0).abs())
+}
+
+/// How much a [`beating`] mark that grows by `grow` has grown at `now`, 1 at rest.
+pub(crate) fn beat_scale(now: Instant, grow: f32) -> f32 {
+  let phase = loop_phase(now, unless_reduced(HEARTBEAT));
+  1.0 + (grow - 1.0) * heartbeat(phase)
+}
+
+/// How far a [`rippling`] ring that spreads to `spread` has spread at `now`, and how strongly it
+/// is drawn.
+pub(crate) fn ripple(now: Instant, spread: f32) -> (f32, f32) {
+  let period = unless_reduced(HEARTBEAT);
+  if period.is_zero() {
+    return (1.0, 0.0);
+  }
+  let eased = ease_out_quint()(loop_phase(now, period));
+  (1.0 + (spread - 1.0) * eased, RIPPLE_ALPHA * (1.0 - eased))
 }
 
 /// Reads the system's reduce motion setting; call it again to notice a change.

@@ -224,6 +224,7 @@ What there is, and when to use it:
 | What a setting does, beside its name       | `info_tip::InfoTip` in `info_tip::explained`     |
 | A count, or a state shown by color         | `badge::badge`, `badge::dot`                     |
 | A session's status as an icon              | `status::status_icon`                            |
+| A session's status as a dot in a row       | `status::StatusDot`                              |
 | A node of a graph                          | `node_card::node_card`                           |
 | News of a session, over the window         | `notice_card::notice_card`                       |
 | Text outside a control                     | `text::{title, heading, body, group_label, note, warning, caption}` |
@@ -232,6 +233,7 @@ What there is, and when to use it:
 | Where a size can be dragged                | `resize_line::resize_line`                       |
 | A row of a list                            | `row::list_row`; `row::row_frame` if it isn't clicked |
 | The row the keyboard is on, in a long list | `row::row_ring`                                  |
+| A button a row shows on hover only         | `row::RowReveal`                                 |
 | A setting with its control                 | `row::setting_row`                               |
 | A group of settings on a page              | `card::card_row`, one for each row               |
 | A pane's frame and the bar along its top   | `card::pane_frame`, `pane_header`, `lifted_pane` |

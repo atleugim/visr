@@ -7,6 +7,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The sidebar dot moves while an agent works, beats when it needs you, and morphs between states
+- A live session's dot sits where its close button goes and slides aside on hover
+
 ## [0.6.0] - 2026-12-29
 
 ### Added
