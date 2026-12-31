@@ -657,8 +657,8 @@ impl Workspace {
   }
 
   /// A folder's line; a click opens or collapses it. Collapsed, it stands in for its rows: it
-  /// shows their most urgent dot (none when none of them has one), and the active tab's highlight
-  /// when that tab is one of them.
+  /// shows their most urgent dot (none when none of them has one besides ended), and the active
+  /// tab's highlight when that tab is one of them.
   fn render_folder_row(&self, folder: &SidebarFolder, cx: &mut Context<Self>) -> AnyElement {
     let colors = Colors::active(cx);
     let icon = if folder.collapsed {
@@ -666,7 +666,11 @@ impl Workspace {
     } else {
       ICON_FOLDER_OPENED
     };
-    let dots = || folder.rows.iter().filter_map(|entry| self.row_dot(entry));
+    // An ended row shows on its own line, which stays listed; it isn't news of the folder.
+    let dots = || {
+      let rows = folder.rows.iter().filter_map(|entry| self.row_dot(entry));
+      rows.filter(|dot| *dot != Indicator::Finished)
+    };
     let (dot, blocked) = match folder.collapsed && dots().next().is_some() {
       true => (Some(most_urgent(dots())), blocked_label(dots())),
       false => (None, None),
