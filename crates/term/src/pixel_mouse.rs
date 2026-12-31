@@ -27,9 +27,17 @@ struct Mode {
 
 impl Perform for Mode {
   fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], ignore: bool, action: char) {
-    let names_it = || params.iter().any(|param| param[0] == 1016);
-    if !ignore && matches!(action, 'h' | 'l') && intermediates == b"?" && names_it() {
-      self.on = action == 'h';
+    if ignore || intermediates != b"?" || !matches!(action, 'h' | 'l') {
+      return;
+    }
+    let set = action == 'h';
+    // As in xterm, one position encoding is in use at a time, and the last one set wins.
+    for param in params.iter() {
+      match param[0] {
+        1016 => self.on = set,
+        1005 | 1006 | 1015 if set => self.on = false,
+        _ => {}
+      }
     }
   }
 
@@ -52,6 +60,11 @@ mod tests {
       ("text", false),
       ("\x1b[?1006;1016h", true),
       ("\x1b[?1000l", true),
+      ("\x1b[?1006l", true),
+      ("\x1b[?1016;1006h", false),
+      ("\x1b[?1016h", true),
+      ("\x1b[?1006h", false),
+      ("\x1b[?1016h", true),
       ("\x1b[?1016l", false),
       ("\x1b[?10", false),
       ("16h", true),
