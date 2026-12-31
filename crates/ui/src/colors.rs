@@ -103,8 +103,6 @@ pub fn install(ui: &theme::UiColors, cx: &mut App) {
   cx.set_global(Colors::from_theme(ui));
 }
 
-/// `color` made see-through enough to show a wallpaper or the desktop behind it: no more opaque
-/// than `opacity`, nor than it already was. Used on the large surfaces that would otherwise hide
 /// The color `t` of the way across `colors`, mixed in RGB so it never passes through a third hue.
 pub(crate) fn mix(colors: Range<Hsla>, t: f32) -> Hsla {
   let (from, to) = (Rgba::from(colors.start), Rgba::from(colors.end));
@@ -117,6 +115,8 @@ pub(crate) fn mix(colors: Range<Hsla>, t: f32) -> Hsla {
   })
 }
 
+/// `color` made see-through enough to show a wallpaper or the desktop behind it: no more opaque
+/// than `opacity`, nor than it already was. Used on the large surfaces that would otherwise hide
 /// them; `GLASS_ALPHA` is the opacity over a wallpaper when the person sets none.
 pub fn glass(color: Hsla, opacity: f32) -> Hsla {
   Hsla {
