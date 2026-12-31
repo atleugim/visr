@@ -60,20 +60,28 @@ impl DocumentView {
       return;
     };
     let top = self.list.logical_scroll_top();
-    let row = self.items.get(top.item_ix).and_then(|item| match item {
-      diff::Item::Row(row) => Some(*row),
-      diff::Item::Fold { start, .. } => Some(*start),
-      diff::Item::Skipped(_) => None,
-    });
+    // The first row or fold from the top, and how many items above it the top is: a mark of
+    // skipped lines stays just above the row it was above.
+    let anchor =
+      self
+        .items
+        .iter()
+        .skip(top.item_ix)
+        .enumerate()
+        .find_map(|(ahead, item)| match item {
+          diff::Item::Row(row) | diff::Item::Fold { start: row, .. } => Some((ahead, *row)),
+          diff::Item::Skipped(_) => None,
+        });
     self.items = diff::fold(rows, *total, &self.unfolded);
     self.list.reset(self.items.len());
     // The row, or the fold it is still the first of.
-    let index = row.and_then(|row| {
+    let index = anchor.and_then(|(ahead, row)| {
       let mut items = self.items.iter();
-      items.position(|item| match item {
+      let found = items.position(|item| match item {
         diff::Item::Row(other) | diff::Item::Fold { start: other, .. } => *other == row,
         diff::Item::Skipped(_) => false,
-      })
+      });
+      found.map(|found| found.saturating_sub(ahead))
     });
     if let Some(item_ix) = index {
       self.list.scroll_to(ListOffset {

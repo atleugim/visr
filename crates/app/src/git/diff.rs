@@ -50,7 +50,7 @@ pub(crate) enum Diff {
     rows: Vec<Row>,
     /// The longest line of each side, in columns: how far that side scrolls.
     widest: [usize; 2],
-    /// How many lines the file has after, when git gave only the lines around each change.
+    /// How many lines the file had before, when git gave only the lines around each change.
     total: Option<usize>,
   },
   Binary,
@@ -103,7 +103,7 @@ pub(crate) fn read(root: &Path, change: &Change) -> Diff {
         Diff::Rows { rows, widest, .. } => Diff::Rows {
           rows,
           widest,
-          total: lines_after(root, change),
+          total: lines_before(root, change),
         },
         diff => diff,
       },
@@ -148,16 +148,15 @@ fn run(root: &Path, change: &Change, context: &str) -> Diff {
   parse(&String::from_utf8_lossy(&bytes))
 }
 
-/// How many lines the file has after the change: in the index for a staged change, in the folder
-/// for any other.
-fn lines_after(root: &Path, change: &Change) -> Option<usize> {
-  if !change.staged {
-    return count_lines(File::open(root.join(&change.path)).ok()?);
-  }
+/// How many lines the file had before the change: in the last commit for a staged change, in the
+/// index for any other. git keeps them as it compares them, whatever encoding the folder uses.
+fn lines_before(root: &Path, change: &Change) -> Option<usize> {
+  let object = match change.staged {
+    true => format!("HEAD:{}", change.from.as_ref().unwrap_or(&change.path)),
+    false => format!(":{}", change.path),
+  };
   let mut git = command(root);
-  git
-    .args(["cat-file", "blob"])
-    .arg(format!(":{}", change.path));
+  git.args(["cat-file", "blob"]).arg(object);
   let mut child = git
     .stdin(Stdio::null())
     .stdout(Stdio::piped())
@@ -405,7 +404,7 @@ pub(crate) fn fold_key(row: &Row) -> Option<usize> {
 
 /// The rows to show: each change with a few unchanged lines around it, and the rest of each
 /// unchanged run folded, unless the fold's key is in `unfolded`. Where git left lines out, it
-/// says how many, up to `total`, the lines the file has after.
+/// says how many, up to `total`, the lines the file had before.
 pub(crate) fn fold(rows: &[Row], total: Option<usize>, unfolded: &HashSet<usize>) -> Vec<Item> {
   let mut items = Vec::with_capacity(rows.len());
   let mut index = 0;
@@ -459,11 +458,10 @@ fn with_skipped(rows: &[Row], total: Option<usize>, items: Vec<Item>) -> Vec<Ite
     marked.push(item);
     next = before(last).map_or(next, |number| number + 1);
   }
-  let shown = rows.iter().rev().find_map(|row| row.after.as_ref());
-  if let (Some(total), Some(shown)) = (total, shown)
-    && total > shown.number
+  if let Some(total) = total
+    && total >= next
   {
-    marked.push(Item::Skipped(total - shown.number));
+    marked.push(Item::Skipped(total + 1 - next));
   }
   marked
 }
