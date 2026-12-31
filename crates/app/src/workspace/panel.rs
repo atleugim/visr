@@ -17,7 +17,7 @@ use ui::tokens::RADIUS_MD;
 use super::more_menu::terminal_dir;
 use super::*;
 
-pub(super) const PANEL_WIDTH: f32 = 280.0;
+pub(super) const PANEL_WIDTH: f32 = SIDEBAR_WIDTH;
 
 /// How long the active terminal stays quiet before the panel looks again.
 const OUTPUT_QUIET: Duration = Duration::from_millis(300);

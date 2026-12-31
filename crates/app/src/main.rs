@@ -53,7 +53,8 @@ use workspace::Workspace;
 /// shortcut names the same one (`scripts/windows/visr.iss`), and it is also the macOS bundle's.
 const APP_ID: &str = "dev.visr.app";
 
-const SIDEBAR_WIDTH: f32 = 220.0;
+/// How wide the sidebar opens, and the right panel too, so the columns beside the panes match.
+const SIDEBAR_WIDTH: f32 = 280.0;
 
 /// The default font ships inside the binary, so every machine renders the same without installing
 /// anything. Licensed under the SIL OFL 1.1: see assets/fonts/LICENSE.txt, and NOTICE.txt for the
