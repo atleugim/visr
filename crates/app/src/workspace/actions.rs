@@ -308,14 +308,19 @@ impl Workspace {
       Action::FocusNext => self.layout.focus_next(),
       Action::FocusPrev => self.layout.focus_prev(),
       Action::SelectTab(number) => {
-        if let Some(index) = app_state::sidebar::visible_tab_index(
-          &self.layout,
-          &self.terminals,
-          self.subagents(),
-          graph::runs_agent,
-          number,
-        ) {
-          self.layout.select_tab(index);
+        let items = self.sidebar_items();
+        // As a click on the row: an ended terminal's row opens nothing.
+        match app_state::sidebar::numbered_row(&items, number) {
+          Some(Entry::Tab { index, .. }) => self.layout.select_tab(*index),
+          Some(Entry::Loose(address))
+            if self
+              .terminals
+              .get(address)
+              .is_some_and(|terminal| terminal.state == TerminalState::Live) =>
+          {
+            self.layout.show(address);
+          }
+          Some(Entry::Loose(_)) | None => {}
         }
       }
       Action::ToggleSidebar => self.toggle_sidebar(),

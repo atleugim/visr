@@ -55,23 +55,15 @@ pub fn sidebar_items(
   build_sidebar(layout, terminals, subagents, is_agent, None, |_| {})
 }
 
-/// Resolves a numbered shortcut in layout order without counting graph-hidden tabs.
-pub fn visible_tab_index(
-  layout: &Layout,
-  terminals: &Terminals,
-  subagents: Subagents,
-  is_agent: impl Fn(&hc_proto::types::Terminal) -> bool,
-  number: usize,
-) -> Option<usize> {
-  layout
-    .tabs
-    .iter()
-    .enumerate()
-    .filter(|(_, tab)| {
-      subagents == Subagents::Listed || !only_subagents(&tab.root.leaves(), terminals, &is_agent)
-    })
-    .nth(number)
-    .map(|(index, _)| index)
+/// The row a numbered shortcut opens, counting from 0: the rows of `items` from the top, with a
+/// folder's rows in its place even while it is closed, so a number never changes on its own, and
+/// the folders' own lines not counted.
+pub fn numbered_row(items: &[SidebarItem], number: usize) -> Option<&Entry> {
+  let mut rows = items.iter().flat_map(|item| match item {
+    SidebarItem::Row(entry) => std::slice::from_ref(entry),
+    SidebarItem::Folder(folder) => folder.rows.as_slice(),
+  });
+  rows.nth(number)
 }
 
 /// Edits the requested sidebar projection without losing saved placements for omitted subagents.
@@ -790,17 +782,36 @@ mod subagent_tests {
   }
 
   #[test]
-  fn numbered_tab_selection_skips_hidden_tabs_in_layout_order() {
+  fn numbers_go_to_the_rows_in_the_order_the_sidebar_shows() {
+    let terminals = core(&["a", "b", "c", "d"]);
+    // Tabs opened as a, b, c; d is in no tab. Moved since: c, then a in a closed folder, b, d.
+    let order = vec![top("c"), folder(1, true, &["a"]), top("b"), top("d")];
+    let layout = layout_with(&["a", "b", "c"], order);
+    let items = sidebar_items(&layout, &terminals, Subagents::InGraph, |_| true);
+    let tab = |index| Entry::Tab {
+      index,
+      terminals: vec![["a", "b", "c"][index].to_string()],
+    };
+    assert_eq!(numbered_row(&items, 0), Some(&tab(2)));
+    assert_eq!(numbered_row(&items, 1), Some(&tab(0)));
+    assert_eq!(numbered_row(&items, 2), Some(&tab(1)));
+    assert_eq!(numbered_row(&items, 3), Some(&Entry::Loose("d".into())));
+    assert_eq!(numbered_row(&items, 4), None);
+  }
+
+  #[test]
+  fn numbers_skip_the_rows_only_the_graph_shows() {
     let terminals = team();
     let mut layout = layout_with(&["t2", "t1", "t4"], vec![top("t4"), top("t1")]);
     layout.split(Axis::Vertical, "t3");
-    let index =
-      |number, subagents| visible_tab_index(&layout, &terminals, subagents, |_| true, number);
-
-    assert_eq!(index(0, Subagents::InGraph), Some(1));
-    assert_eq!(index(1, Subagents::InGraph), Some(2));
-    assert_eq!(index(2, Subagents::InGraph), None);
-    assert_eq!(index(0, Subagents::Listed), Some(0));
+    let first = |number, subagents| {
+      let items = sidebar_items(&layout, &terminals, subagents, |_| true);
+      numbered_row(&items, number).map(|entry| entry.terminals()[0].to_string())
+    };
+    assert_eq!(first(0, Subagents::InGraph).as_deref(), Some("t4"));
+    assert_eq!(first(1, Subagents::InGraph).as_deref(), Some("t1"));
+    assert_eq!(first(2, Subagents::InGraph), None);
+    assert_eq!(first(2, Subagents::Listed).as_deref(), Some("t2"));
   }
 
   #[test]

@@ -23,6 +23,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - A plain shell's row no longer shows the idle dot that means an agent is there
+- The numbered tab shortcuts open the rows in the order the sidebar shows them, after any move
 - Typing in a zoomed pane no longer reaches a pane hidden behind it
 - Moving to the next or previous pane while zoomed zooms that pane
 
