@@ -124,7 +124,10 @@ impl Workspace {
     let limits = scroll_limits(&view.list, rows, *widest, char_width, size);
     for (index, scroll) in view.scroll_x.iter_mut().enumerate() {
       if sides.has(index) {
-        *scroll = (*scroll + by).max(px(0.0)).min(limits[index]);
+        // It may be past the limit, which only showed as the limit, since the window grew.
+        *scroll = ((*scroll).min(limits[index]) + by)
+          .max(px(0.0))
+          .min(limits[index]);
       }
     }
   }

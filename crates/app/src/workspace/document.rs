@@ -509,24 +509,34 @@ impl Workspace {
     let Some(view) = self.document_of(owner) else {
       return;
     };
-    let load: Box<dyn FnOnce() -> Content + Send> = match (&view.source, &view.path) {
-      (Source::Markdown { .. }, None) => return,
-      (Source::Markdown { .. }, Some(path)) => {
-        let path = path.clone();
-        Box::new(move || read(&path))
-      }
-      (Source::Diff { repo, change }, _) => {
-        let (root, change) = (PathBuf::from(&repo.root), change.clone());
-        Box::new(move || Content::Diff(diff::read(&root, &change)))
-      }
-    };
+    // What the file says, and the file itself while it is there: a changed file can be deleted
+    // or come back.
+    let load: Box<dyn FnOnce() -> (Content, Option<PathBuf>) + Send> =
+      match (&view.source, &view.path) {
+        (Source::Markdown { .. }, None) => return,
+        (Source::Markdown { .. }, Some(path)) => {
+          let path = path.clone();
+          Box::new(move || (read(&path), Some(path)))
+        }
+        (Source::Diff { repo, change }, _) => {
+          let (root, change) = (PathBuf::from(&repo.root), change.clone());
+          Box::new(move || {
+            let file = root.join(&change.path);
+            let file = file.exists().then_some(file);
+            (Content::Diff(diff::read(&root, &change)), file)
+          })
+        }
+      };
     let owner = view.owner.clone();
     view._load = Some(cx.spawn(async move |this, cx| {
-      let content = cx.background_executor().spawn(async move { load() }).await;
+      let (content, path) = cx.background_executor().spawn(async move { load() }).await;
       let _ = this.update(cx, |workspace, cx| {
-        if let Some(view) = workspace.document_of(owner.as_deref())
-          && view.show(content)
-        {
+        let Some(view) = workspace.document_of(owner.as_deref()) else {
+          return;
+        };
+        let moved = view.path != path;
+        view.path = path;
+        if view.show(content) || moved {
           cx.notify();
         }
       });
