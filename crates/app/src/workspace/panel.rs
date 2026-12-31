@@ -117,7 +117,7 @@ impl Workspace {
     let last = self
       .git
       .as_ref()
-      .map(|view| (view.dir.clone(), view.root()));
+      .map(|view| (view.dir.clone(), view.repo().cloned()));
     self._refresh = Some(cx.spawn(async move |this, cx| {
       let seen = cx
         .background_executor()
@@ -179,6 +179,8 @@ impl Workspace {
         let view = Some(view);
         if self.git != view {
           self.replace_git(view);
+          // A change shown in place of the panes may have moved, such as from unstaged to staged.
+          self.refresh_documents(cx);
           cx.notify();
         }
       }
@@ -414,21 +416,21 @@ enum Seen {
 }
 
 /// Reads what `panel` shows for `dir`: blocking work, for the background executor. `last` is the
-/// folder and repository root of the git view shown, whose root is reused while the folder is
+/// folder and repository of the git view shown, whose repository is reused while the folder is
 /// the same.
 fn look(
   panel: Panel,
   dir: Option<String>,
   expanded: &HashSet<PathBuf>,
-  last: Option<(String, Option<String>)>,
+  last: Option<(String, Option<git::Repo>)>,
 ) -> Seen {
   let Some(dir) = dir else {
     return Seen::NoFolder;
   };
   match panel {
     Panel::Changes => {
-      let root = last.and_then(|(last_dir, root)| (last_dir == dir).then_some(root)?);
-      let result = git::status(std::path::Path::new(&dir), root);
+      let repo = last.and_then(|(last_dir, repo)| (last_dir == dir).then_some(repo)?);
+      let result = git::status(std::path::Path::new(&dir), repo);
       Seen::Git(GitView::new(dir, result))
     }
     Panel::Files => {

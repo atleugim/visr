@@ -27,9 +27,9 @@ pub(super) struct GitView {
 }
 
 impl GitView {
-  /// The repository's top folder, once git has said.
-  pub(super) fn root(&self) -> Option<String> {
-    self.result.as_ref().ok()?.root.clone()
+  /// Where the repository is, once git has said.
+  pub(super) fn repo(&self) -> Option<&git::Repo> {
+    self.result.as_ref().ok()?.repo.as_ref()
   }
 
   pub(super) fn row_count(&self) -> usize {
@@ -54,7 +54,7 @@ impl GitView {
 
   /// The file a click on `change` opens. A deleted one has none.
   pub(super) fn file_of(&self, change: &Change) -> Option<PathBuf> {
-    let root = self.result.as_ref().ok()?.root.as_deref()?;
+    let root = &self.repo()?.root;
     let path = std::path::Path::new(root).join(&change.path);
     (change.status != Status::Deleted).then_some(path)
   }
@@ -86,7 +86,7 @@ impl GitView {
 }
 
 /// The letter and color the usual editors give each status.
-fn status_mark(status: Status, colors: Colors) -> (&'static str, Hsla) {
+pub(super) fn status_mark(status: Status, colors: Colors) -> (&'static str, Hsla) {
   match status {
     Status::Modified => ("M", colors.git_modified),
     Status::Added => ("A", colors.git_added),
@@ -98,7 +98,7 @@ fn status_mark(status: Status, colors: Colors) -> (&'static str, Hsla) {
 }
 
 /// `src/lib.rs` as its name and the folder it is in.
-fn split_path(path: &str) -> (&str, &str) {
+pub(super) fn split_path(path: &str) -> (&str, &str) {
   let trimmed = path.trim_end_matches('/');
   match trimmed.rfind('/') {
     Some(slash) => (&trimmed[slash + 1..], &trimmed[..slash]),
@@ -126,8 +126,8 @@ fn section_header(title: &str, count: usize, colors: Colors) -> AnyElement {
 }
 
 impl Workspace {
-  /// A change as a row: it opens `target`, its file, in the editor the More menu offers, unless the
-  /// file is gone.
+  /// A change as a row: it shows the change in place of the panes. `target` is its file, to drag
+  /// out unless it is gone.
   fn change_row(
     &self,
     change: &Change,
@@ -145,21 +145,17 @@ impl Workspace {
       file_icons::file(name)
     };
     let id = SharedString::from(format!("change-{}-{}", change.staged, change.path));
-    let row = match target.clone().filter(|_| !self.editors.is_empty()) {
-      Some(target) => {
-        let key = RowKey::Change {
-          path: change.path.clone(),
-          staged: change.staged,
-        };
-        list_row(id, RowSize::Compact, false, colors).on_click(cx.listener(
-          move |workspace, _, _, _| {
-            workspace.pick_row(Panel::Changes, &key);
-            workspace.open_in_editor(&target);
-          },
-        ))
-      }
-      None => row_frame(RowSize::Compact).id(id).relative(),
+    let key = RowKey::Change {
+      path: change.path.clone(),
+      staged: change.staged,
     };
+    let clicked = change.clone();
+    let row = list_row(id, RowSize::Compact, false, colors).on_click(cx.listener(
+      move |workspace, _, window, cx| {
+        workspace.pick_row(Panel::Changes, &key);
+        workspace.open_diff(clicked.clone(), window, cx);
+      },
+    ));
     let row = match target.filter(|_| change.on_disk) {
       Some(target) => draggable(row, &target),
       None => row,

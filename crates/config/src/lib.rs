@@ -792,6 +792,8 @@ pub enum Action {
   ToggleChanges,
   /// Shows the project's instructions for agents in place of the panes, or hides them.
   ToggleInstructions,
+  /// Opens the file shown in place of the panes in the code editor.
+  OpenInEditor,
   /// Moves the keyboard to the side panel, opening it when it is closed, or back from it.
   FocusPanel,
   /// Opens the menu in the header of the active pane.
@@ -817,7 +819,7 @@ pub enum Action {
 
 /// Every action with its name under `[keys]`, grouped as the settings window lists them: tabs,
 /// panes, folders, then the rest.
-pub const ACTIONS: [(&str, Action); 41] = [
+pub const ACTIONS: [(&str, Action); 42] = [
   ("new_tab", Action::NewTab),
   ("close_tab", Action::CloseTab),
   ("move_tab_up", Action::MoveTabUp),
@@ -846,6 +848,7 @@ pub const ACTIONS: [(&str, Action); 41] = [
   ("toggle_files", Action::ToggleFiles),
   ("toggle_changes", Action::ToggleChanges),
   ("toggle_instructions", Action::ToggleInstructions),
+  ("open_in_editor", Action::OpenInEditor),
   ("focus_panel", Action::FocusPanel),
   ("open_more_menu", Action::OpenMoreMenu),
   ("open_tab_menu", Action::OpenTabMenu),

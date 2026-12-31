@@ -4,6 +4,8 @@
 use std::path::Path;
 use std::process::Command;
 
+pub(crate) mod diff;
+
 /// What happened to a changed file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Status {
@@ -25,6 +27,18 @@ pub(crate) struct Change {
   pub(crate) staged: bool,
   /// Whether the file is in its folder. One staged and then deleted is still listed as staged.
   pub(crate) on_disk: bool,
+  /// The path a renamed file had before.
+  pub(crate) from: Option<String>,
+}
+
+/// Where a repository keeps its files.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Repo {
+  /// The top folder, which the changes' paths are relative to.
+  pub(crate) root: String,
+  /// Where git keeps its own files, such as the index. Not always `.git` in `root`: a worktree
+  /// has its own elsewhere.
+  pub(crate) git_dir: String,
 }
 
 /// What `git status` reported for a folder.
@@ -33,8 +47,7 @@ pub(crate) struct Snapshot {
   /// `None` on a detached HEAD.
   pub(crate) branch: Option<String>,
   pub(crate) changes: Vec<Change>,
-  /// The repository's top folder, which the changes' paths are relative to.
-  pub(crate) root: Option<String>,
+  pub(crate) repo: Option<Repo>,
 }
 
 /// Why there is no snapshot.
@@ -62,9 +75,9 @@ fn command(dir: &Path) -> Command {
   command
 }
 
-/// `root` is the repository's top folder when it is already known for `dir`: it only changes
-/// with the directory, so a later look need not ask for it again.
-pub(crate) fn status(dir: &Path, root: Option<String>) -> Result<Snapshot, Error> {
+/// `repo` is where the repository is when it is already known for `dir`: it only changes with
+/// the directory, so a later look need not ask for it again.
+pub(crate) fn status(dir: &Path, repo: Option<Repo>) -> Result<Snapshot, Error> {
   let output = command(dir)
     .args([
       "-c",
@@ -88,13 +101,18 @@ pub(crate) fn status(dir: &Path, root: Option<String>) -> Result<Snapshot, Error
   }
   let mut snapshot = parse(&String::from_utf8_lossy(&output.stdout));
   // The paths above are from the repository's root, wherever `dir` is inside it.
-  snapshot.root = root.or_else(|| {
-    command(dir)
-      .args(["rev-parse", "--show-toplevel"])
+  snapshot.repo = repo.or_else(|| {
+    let output = command(dir)
+      .args(["rev-parse", "--show-toplevel", "--absolute-git-dir"])
       .output()
       .ok()
-      .filter(|output| output.status.success())
-      .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
+      .filter(|output| output.status.success())?;
+    let said = String::from_utf8_lossy(&output.stdout);
+    let mut lines = said.lines();
+    Some(Repo {
+      root: lines.next()?.to_string(),
+      git_dir: lines.next()?.to_string(),
+    })
   });
   Ok(snapshot)
 }
@@ -123,6 +141,7 @@ fn parse(output: &str) -> Snapshot {
         status: Status::Untracked,
         staged: false,
         on_disk: true,
+        from: None,
       });
     } else if let Some(rest) = record.strip_prefix("u ") {
       // u <XY> <sub> <m1> <m2> <m3> <mW> <h1> <h2> <h3> <path>
@@ -134,6 +153,7 @@ fn parse(output: &str) -> Snapshot {
           status: Status::Conflicted,
           staged: false,
           on_disk,
+          from: None,
         });
       }
     } else if let Some(rest) = record.strip_prefix("1 ") {
@@ -142,7 +162,7 @@ fn parse(output: &str) -> Snapshot {
       let code = fields.next().unwrap_or("..");
       let on_disk = fields.nth(3).is_some_and(is_on_disk);
       if let Some(path) = fields.nth(2) {
-        push_tracked(&mut snapshot, code, path, on_disk);
+        push_tracked(&mut snapshot, code, (path, None), on_disk);
       }
     } else if let Some(rest) = record.strip_prefix("2 ") {
       // 2 <XY> <sub> <mH> <mI> <mW> <hH> <hI> <X><score> <path>, then the original path
@@ -150,9 +170,9 @@ fn parse(output: &str) -> Snapshot {
       let code = fields.next().unwrap_or("..");
       let on_disk = fields.nth(3).is_some_and(is_on_disk);
       let path = fields.nth(3);
-      let _original = records.next();
+      let from = records.next();
       if let Some(path) = path {
-        push_tracked(&mut snapshot, code, path, on_disk);
+        push_tracked(&mut snapshot, code, (path, from), on_disk);
       }
     }
   }
@@ -167,7 +187,12 @@ fn is_on_disk(mode: &str) -> bool {
   mode != "000000"
 }
 
-fn push_tracked(snapshot: &mut Snapshot, code: &str, path: &str, on_disk: bool) {
+fn push_tracked(
+  snapshot: &mut Snapshot,
+  code: &str,
+  (path, from): (&str, Option<&str>),
+  on_disk: bool,
+) {
   let mut letters = code.chars();
   let (index, tree) = (letters.next().unwrap_or('.'), letters.next().unwrap_or('.'));
   for (letter, staged) in [(index, true), (tree, false)] {
@@ -177,6 +202,7 @@ fn push_tracked(snapshot: &mut Snapshot, code: &str, path: &str, on_disk: bool) 
         status,
         staged,
         on_disk,
+        from: from.map(str::to_string),
       });
     }
   }
@@ -208,6 +234,7 @@ mod tests {
   fn a_renamed_file_is_on_disk_under_its_new_name() {
     let output = "2 R. N... 100644 100644 100644 e69de29 e69de29 R100 new name.txt\0old.txt\0";
     assert_eq!(listed(output), [("new name.txt".to_string(), true, true)]);
+    assert_eq!(parse(output).changes[0].from.as_deref(), Some("old.txt"));
   }
 
   #[test]

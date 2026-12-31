@@ -235,6 +235,10 @@ impl Workspace {
         self.toggle_instructions(window, cx);
         return;
       }
+      Action::OpenInEditor => {
+        self.open_document_in_editor();
+        return;
+      }
       Action::FocusPanel => {
         self.toggle_panel_focus(window, cx);
         return;

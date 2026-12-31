@@ -230,6 +230,7 @@ What there is, and when to use it:
 | Text outside a control                     | `text::{title, heading, body, group_label, note, warning, caption}` |
 | A place with nothing in it                 | `text::empty_state`                              |
 | A formatted text to read, such as Markdown | `document::document_block`, one for each part    |
+| A row of a changed file, side by side      | `diff::diff_row`                                 |
 | Where a size can be dragged                | `resize_line::resize_line`                       |
 | A row of a list                            | `row::list_row`; `row::row_frame` if it isn't clicked |
 | The row the keyboard is on, in a long list | `row::row_ring`                                  |
