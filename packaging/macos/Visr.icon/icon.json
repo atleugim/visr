@@ -1,37 +1,32 @@
 {
   "fill": {
-    "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+    "linear-gradient": ["srgb:0.11373,0.20392,0.43922,1.00000", "srgb:0.07451,0.13725,0.30980,1.00000"],
+    "orientation": {
+      "start": { "x": 0.5, "y": 0 },
+      "stop": { "x": 0.5, "y": 1 }
+    }
   },
   "groups": [
     {
       "layers": [
-        {
-          "image-name": "glyph.png",
-          "name": "glyph",
-          "fill-specializations": [
-            {
-              "appearance": "dark",
-              "value": {
-                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
-              }
-            },
-            {
-              "appearance": "tinted",
-              "value": {
-                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
-              }
-            }
-          ]
-        }
+        { "image-name": "eyes.png", "name": "eyes", "glass": false }
       ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.5
-      },
-      "translucency": {
-        "enabled": true,
-        "value": 0.5
-      }
+      "shadow": { "kind": "none", "opacity": 0 },
+      "translucency": { "enabled": false, "value": 0 }
+    },
+    {
+      "layers": [
+        { "image-name": "helmet.png", "name": "helmet" }
+      ],
+      "shadow": { "kind": "neutral", "opacity": 0.5 },
+      "translucency": { "enabled": true, "value": 0.3 }
+    },
+    {
+      "layers": [
+        { "image-name": "grain.png", "name": "grain", "glass": false }
+      ],
+      "shadow": { "kind": "none", "opacity": 0 },
+      "translucency": { "enabled": false, "value": 0 }
     }
   ],
   "supported-platforms": {
