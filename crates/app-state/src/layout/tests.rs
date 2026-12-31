@@ -40,7 +40,9 @@ fn showing_a_terminal_of_the_other_section_opens_its_own_tab() {
     let mut layout = layout_with(&["t1"], vec![top("t1"), top("t2")]);
     layout.pinned = vec![pinned.into()];
     layout.show(shown);
-    assert_eq!(layout.shown(), vec!["t1", "t2"], "with {pinned} pinned");
+    let tabs: Vec<_> = layout.tabs.iter().map(|tab| tab.root.leaves()).collect();
+    assert_eq!(tabs, [["t1"], ["t2"]], "with {pinned} pinned");
+    assert_eq!(layout.active_tab, 1);
     assert_eq!(layout.pinned, [pinned]);
   }
 }
