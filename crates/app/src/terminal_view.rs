@@ -24,7 +24,7 @@ use term::keys::{Key, Mods, encode, paste};
 use term::mouse::{self, Button, Kind, MouseEvent};
 use term::palette::Palette;
 use term::render::{Rgb, row_blocks, row_runs};
-use term::screen::{SCROLLBACK_LINES, Screen};
+use term::screen::{Half, SCROLLBACK_LINES, Screen};
 
 const RESIZE_SETTLE: Duration = Duration::from_millis(60);
 const BLINK_INTERVAL: Duration = Duration::from_millis(530);
@@ -352,6 +352,12 @@ impl TerminalView {
     }
   }
 
+  /// Which half of the cell under `position` it is on.
+  fn half_under(&self, position: Point<Pixels>) -> Half {
+    let x = (position.x - self.bounds.origin.x) / px(1.0);
+    input::half_at(x, self.cell_width / px(1.0), self.screen.size().0)
+  }
+
   fn cell_under(&self, position: Point<Pixels>) -> (usize, usize) {
     let cell_width = self.cell_width / px(1.0);
     input::cell_at(
@@ -400,7 +406,8 @@ impl TerminalView {
     let reported = self.report(button, Kind::Press, event.position, event.modifiers);
     self.pressed.press(PressedButton { button, reported }, cell);
     if !reported && button == Button::Left {
-      self.selecting = Some(SelectionDrag::start(&mut self.screen, cell));
+      let half = self.half_under(event.position);
+      self.selecting = Some(SelectionDrag::start(&mut self.screen, cell, half));
       cx.notify();
     }
   }
@@ -437,11 +444,14 @@ impl TerminalView {
       }
       return;
     }
-    let cell = self.cell_under(event.position);
+    let (cell, half) = (
+      self.cell_under(event.position),
+      self.half_under(event.position),
+    );
     if let Some(drag) = &mut self.selecting
       && event.pressed_button == Some(MouseButton::Left)
     {
-      drag.drag_to(&mut self.screen, cell);
+      drag.drag_to(&mut self.screen, cell, half);
       cx.notify();
     }
   }

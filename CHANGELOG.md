@@ -27,6 +27,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A mouse selection takes in a character at either end only past its middle, as in other terminals
 - Output that lines up its columns with tabs, such as `brew list`, is drawn straight
 - An open folder's buttons sit at the end of its line, and slide aside when its dot shows
 - A collapsed folder no longer shows the dot of a row that ended, which its own line shows

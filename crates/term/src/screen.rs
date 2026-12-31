@@ -5,7 +5,7 @@ use alacritty_terminal::grid::Scroll;
 use alacritty_terminal::grid::{Dimensions, GridCell};
 use alacritty_terminal::index::{Column, Line, Point, Side};
 use alacritty_terminal::selection::{Selection, SelectionRange, SelectionType};
-use alacritty_terminal::term::cell::Cell;
+use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::color::Colors;
 use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::Processor;
@@ -52,8 +52,25 @@ pub struct Screen {
   term: Term<VoidListener>,
   parser: Processor,
   keyboard: Keyboard,
-  /// Where the current selection started, in grid coordinates.
-  anchor: Option<Point>,
+  /// Where the current selection started, in grid coordinates, and on which half of that cell.
+  anchor: Option<(Point, Half)>,
+}
+
+/// Which half of a cell the mouse is on. A selection takes in a cell at either end only when it
+/// reaches past that cell's middle, as in other terminals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Half {
+  Left,
+  Right,
+}
+
+impl Half {
+  fn side(self) -> Side {
+    match self {
+      Half::Left => Side::Left,
+      Half::Right => Side::Right,
+    }
+  }
 }
 
 impl Screen {
@@ -194,26 +211,113 @@ impl Screen {
     self.term.grid().display_offset()
   }
 
-  /// Starts a selection at the view cell, replacing any previous one.
-  pub fn select_start(&mut self, row: usize, col: usize) {
-    let point = self.point(row, col);
-    self.anchor = Some(point);
-    self.term.selection = Some(Selection::new(SelectionType::Simple, point, Side::Left));
+  /// Starts a selection at `half` of the view cell, replacing any previous one.
+  pub fn select_start(&mut self, row: usize, col: usize, half: Half) {
+    self.anchor = Some((self.point(row, col), half));
+    self.term.selection = None;
   }
 
-  /// Extends the selection begun by `select_start` to the view cell.
-  pub fn select_to(&mut self, row: usize, col: usize) {
-    let Some(anchor) = self.anchor else { return };
-    let point = self.point(row, col);
-    // Sides say which half of a cell the edge is on; both ends are included either way.
-    let (start_side, end_side) = if point < anchor {
-      (Side::Right, Side::Left)
-    } else {
-      (Side::Left, Side::Right)
+  /// Extends the selection begun by `select_start` to `half` of the view cell.
+  pub fn select_to(&mut self, row: usize, col: usize, half: Half) {
+    let Some((anchor, anchor_half)) = self.anchor else {
+      return;
     };
-    let mut selection = Selection::new(SelectionType::Simple, anchor, start_side);
-    selection.update(point, end_side);
-    self.term.selection = Some(selection);
+    // Both edges are read from the grid as it is now: output may have changed the cell pressed, and
+    // a resize may have left it outside the grid.
+    let anchor = self.edge(self.clamped(anchor), anchor_half);
+    let edge = self.edge(self.point(row, col), half);
+    let key = |(point, side): (Point, Side)| (point, side == Side::Right);
+    let (low, high) = if key(edge) < key(anchor) {
+      (edge, anchor)
+    } else {
+      (anchor, edge)
+    };
+    // The cells between the two edges. They are handed over whole, as alacritty's own trimming of
+    // an edge's cell goes wrong across a wrapped line.
+    let first = match low.1 {
+      Side::Left if !self.is_wrap_room(low.0) => Some(low.0),
+      _ => self.next_cell(low.0),
+    };
+    let last = match high.1 {
+      Side::Right if !self.is_wrap_room(high.0) => Some(high.0),
+      _ => self.previous_cell(high.0),
+    };
+    self.term.selection = match (first, last) {
+      (Some(first), Some(last)) if first <= last => {
+        let mut selection = Selection::new(SelectionType::Simple, first, Side::Left);
+        selection.update(last, Side::Right);
+        Some(selection)
+      }
+      _ => None,
+    };
+  }
+
+  /// Whether `point` is the room a wide character left at a line's end when it wrapped, which
+  /// holds no character.
+  fn is_wrap_room(&self, point: Point) -> bool {
+    let flags = self.term.grid()[point].flags;
+    flags.contains(Flags::LEADING_WIDE_CHAR_SPACER)
+  }
+
+  /// The nearest point in the grid.
+  fn clamped(&self, point: Point) -> Point {
+    let grid = self.term.grid();
+    let line = point
+      .line
+      .clamp(grid.topmost_line(), grid.bottommost_line());
+    Point::new(line, point.column.min(grid.last_column()))
+  }
+
+  /// The cell after `point` in reading order, past the room a wide character left at a line's
+  /// end when it wrapped. `None` after the last.
+  fn next_cell(&self, mut point: Point) -> Option<Point> {
+    let grid = self.term.grid();
+    loop {
+      point = if point.column < grid.last_column() {
+        Point::new(point.line, point.column + 1)
+      } else {
+        Point::new(point.line + 1, Column(0))
+      };
+      if point.line > grid.bottommost_line() {
+        return None;
+      }
+      if !self.is_wrap_room(point) {
+        return Some(point);
+      }
+    }
+  }
+
+  /// The cell before `point` in reading order, like `next_cell`. `None` before the first.
+  fn previous_cell(&self, mut point: Point) -> Option<Point> {
+    let grid = self.term.grid();
+    loop {
+      point = if point.column > Column(0) {
+        Point::new(point.line, point.column - 1)
+      } else {
+        Point::new(point.line - 1, grid.last_column())
+      };
+      if point.line < grid.topmost_line() {
+        return None;
+      }
+      if !self.is_wrap_room(point) {
+        return Some(point);
+      }
+    }
+  }
+
+  /// Where a selection's end is for `half` of the view cell. A wide character is one character
+  /// over two cells, so its halves are its cells: its first cell is before it and its second after
+  /// it. Ends never fall inside it, so what is highlighted and what is copied agree.
+  fn edge(&self, point: Point, half: Half) -> (Point, Side) {
+    let flags = self.term.grid()[point].flags;
+    let side = if flags.contains(Flags::WIDE_CHAR) {
+      Side::Left
+    } else if flags.contains(Flags::WIDE_CHAR_SPACER) {
+      Side::Right
+    } else {
+      half.side()
+    };
+    (point, side)
   }
 
   /// Drops the selection.
@@ -256,5 +360,78 @@ mod tests {
     assert!(screen.key_modes().disambiguate);
     screen.feed(b"\x1b[<65535u");
     assert!(!screen.key_modes().disambiguate);
+  }
+
+  #[test]
+  fn a_wide_character_is_highlighted_when_it_is_copied() {
+    let mut screen = Screen::new(20, 1);
+    screen.feed("\u{754c}ab".as_bytes());
+    // Its first cell is before it and its second after it, as the start and as the end.
+    for (cell, taken) in [(0, true), (1, false)] {
+      for (from, to) in [(cell, 3), (3, cell)] {
+        // On the wide character the half doesn't count; on the "b" the right one takes it in.
+        screen.select_start(0, from, Half::Right);
+        screen.select_to(0, to, Half::Right);
+        let copied = screen.selected_text().unwrap_or_default();
+        let lit = screen
+          .selection_range()
+          .is_some_and(|range| range.contains(screen.point(0, 0)));
+        assert_eq!(copied.contains('\u{754c}'), taken, "{from} to {to}");
+        assert_eq!(lit, taken, "{from} to {to}");
+      }
+    }
+  }
+
+  #[test]
+  fn edges_are_read_from_the_grid_as_it_is_when_the_mouse_moves() {
+    let mut screen = Screen::new(80, 2);
+    screen.feed(b"xyab");
+    screen.select_start(0, 0, Half::Right);
+    screen.feed("\r\u{754c}ab".as_bytes());
+    screen.select_to(0, 3, Half::Right);
+    assert_eq!(screen.selected_text().as_deref(), Some("\u{754c}ab"));
+    assert!(
+      screen
+        .selection_range()
+        .is_some_and(|range| range.contains(screen.point(0, 0)))
+    );
+
+    screen.select_start(1, 79, Half::Left);
+    screen.resize(40, 2);
+    screen.select_to(0, 0, Half::Left);
+    assert!(screen.selected_text().is_some());
+  }
+
+  fn selected(screen: &mut Screen, from: (usize, usize, Half), to: (usize, usize, Half)) -> String {
+    screen.select_start(from.0, from.1, from.2);
+    screen.select_to(to.0, to.1, to.2);
+    screen.selected_text().unwrap_or_default()
+  }
+
+  #[test]
+  fn edges_on_both_sides_of_a_wrap_select_nothing() {
+    let mut screen = Screen::new(4, 2);
+    screen.feed(b"abcdE");
+    let (after_d, before_e) = ((0, 3, Half::Right), (1, 0, Half::Left));
+    assert_eq!(selected(&mut screen, after_d, before_e), "");
+    assert_eq!(selected(&mut screen, before_e, after_d), "");
+    assert!(screen.selection_range().is_none());
+  }
+
+  #[test]
+  fn a_wide_character_wrapped_to_the_next_line_takes_nothing_above_it() {
+    let mut screen = Screen::new(4, 3);
+    screen.feed("Q\r\nabc\u{754c}x".as_bytes());
+    let before_a = (1, 0, Half::Left);
+    assert_eq!(selected(&mut screen, before_a, (2, 0, Half::Right)), "abc");
+    assert_eq!(selected(&mut screen, (2, 0, Half::Right), before_a), "abc");
+    assert_eq!(
+      selected(&mut screen, before_a, (2, 1, Half::Left)),
+      "abc\u{754c}"
+    );
+    // Past the end of the row, on the room the wide character left there.
+    let row_end = (1, 3, Half::Right);
+    assert_eq!(selected(&mut screen, before_a, row_end), "abc");
+    assert_eq!(selected(&mut screen, row_end, before_a), "abc");
   }
 }

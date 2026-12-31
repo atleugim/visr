@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use gpui::{Keystroke, Modifiers, MouseButton};
 use term::keys::{Key, KeyModes, Mods, encode};
 use term::mouse::Button;
-use term::screen::{MouseMode, Screen};
+use term::screen::{Half, MouseMode, Screen};
 
 /// The systems whose keyboards and shells differ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -232,6 +232,14 @@ pub(crate) fn cell_at(
   (clamp(y / line_height, rows), clamp(x / cell_width, cols))
 }
 
+/// Which half of its cell a point `x` pixels into the terminal is on. Past the last column it is
+/// the right half of that column.
+pub(crate) fn half_at(x: f32, cell_width: f32, cols: u16) -> Half {
+  let cells = x.max(0.0) / cell_width;
+  let past_middle = cells >= f32::from(cols) || cells.fract() >= 0.5;
+  if past_middle { Half::Right } else { Half::Left }
+}
+
 /// Adds up wheel deltas, which trackpads send in fractions of a line.
 #[derive(Debug, Default)]
 pub(crate) struct Wheel {
@@ -359,6 +367,15 @@ fn named_key(key: &str) -> Option<Key> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn the_half_of_a_cell_turns_at_its_middle() {
+    let half = |x| half_at(x, 10.0, 4);
+    assert_eq!(half(-3.0), Half::Left);
+    assert_eq!(half(14.9), Half::Left);
+    assert_eq!(half(15.0), Half::Right);
+    assert_eq!(half(41.0), Half::Right);
+  }
 
   fn bytes(keystroke: &'static str, platform: Platform) -> Option<Vec<u8>> {
     let keystroke = Keystroke::parse(keystroke).expect("valid");
