@@ -44,8 +44,9 @@ pub enum Encoding {
 
 /// The legacy encoding's values are one byte each, offset by 32.
 const LEGACY_MAX: usize = 255 - 32;
-/// The size of a cell in pixels as the core tells programs that ask, `(width, height)`. A position
-/// in pixels has to use the same size, or the program finds another cell.
+/// The size of a cell in pixels, `(width, height)`, that the core gives programs when no viewer has
+/// told it one, and Visr doesn't. A position in pixels has to use the same size, or the program
+/// finds another cell.
 const CORE_CELL_PIXELS: (usize, usize) = (10, 20);
 
 /// The bytes to send the program for `event`.

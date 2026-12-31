@@ -444,4 +444,16 @@ mod tests {
     assert_eq!(selected(&mut screen, before_a, row_end), "abc");
     assert_eq!(selected(&mut screen, row_end, before_a), "abc");
   }
+
+  #[test]
+  fn pixels_win_over_cells_only_while_the_program_wants_the_mouse() {
+    let mut screen = Screen::new(80, 2);
+    let encoding = |screen: &Screen| screen.mouse().map(|mode| mode.encoding);
+    screen.feed(b"\x1b[?1000;1006;1016h");
+    assert_eq!(encoding(&screen), Some(Encoding::SgrPixels));
+    screen.feed(b"\x1b[?1006h");
+    assert_eq!(encoding(&screen), Some(Encoding::Sgr));
+    screen.feed(b"\x1b[?1016h\x1b[?1000l");
+    assert_eq!(encoding(&screen), None);
+  }
 }
