@@ -430,10 +430,12 @@ impl Workspace {
         .child(name)
         .into_any_element(),
     };
+    let has_dot = indicator.is_some();
     let status = StatusDot::new((id.clone(), "dot"), indicator.map(indicator_mark));
     // A session's dot and graph button sit where its close button goes while that is hidden. A
-    // folder's dot comes last, so it lines up with theirs.
-    let trailing: [Option<AnyElement>; 3] = match row {
+    // folder's dot comes last, so it lines up with theirs, and its buttons sit in its place while
+    // it has none.
+    let trailing = match row {
       Some(closing) => {
         let button = icon_button_with_style(
           SharedString::from(format!("close-{closing}")),
@@ -460,7 +462,7 @@ impl Workspace {
         )
         .children(graph_button)
         .child(status);
-        [Some(reveal.into_any_element()), None, None]
+        reveal.into_any_element()
       }
       None => {
         // The graph button's room is kept, so the + doesn't move when an agent starts.
@@ -471,7 +473,15 @@ impl Workspace {
             .then(|| action_slot().into_any_element())
         });
         let add = add_button.unwrap_or_else(|| action_slot().into_any_element());
-        [Some(add), graph, Some(status.into_any_element())]
+        let reveal = RowReveal::new(
+          (id.clone(), "dot-room"),
+          SIDEBAR_ACTION_SIZE,
+          has_dot,
+          status,
+        )
+        .child(add)
+        .children(graph);
+        reveal.into_any_element()
       }
     };
     let blocked = matches!(key, SidebarKey::Folder(_)).then(|| {
@@ -513,7 +523,7 @@ impl Workspace {
       .child(icon)
       .child(label)
       .children(blocked)
-      .children(trailing.into_iter().flatten())
+      .child(trailing)
       .children(marker)
       .into_any_element()
   }
