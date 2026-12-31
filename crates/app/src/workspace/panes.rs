@@ -472,6 +472,8 @@ impl Workspace {
         .w(ease(from.size.width, area.size.width))
         .h(ease(from.size.height, area.size.height))
         .opacity(self.opacity_under_covers(now))
+        // Shrinking back, it lets clicks through to the panes coming back.
+        .when(zoom.tween.target() > 0.0, |card| card.occlude())
         .child(self.render_pane(&zoom.address, pane, (true, true), true, cx)),
     )
   }
@@ -548,7 +550,20 @@ impl Workspace {
   pub(super) fn zoomed(&self) -> Option<&Zoom> {
     let zoom = self.zoom.as_ref()?;
     let shown = self.layout.active()?.root.leaves();
-    (shown.len() > 1 && shown.contains(&zoom.address.as_str())).then_some(zoom)
+    zoom_in_sight(&zoom.address, &shown).then_some(zoom)
+  }
+
+  /// Moves the zoom onto the focused pane, so the keyboard never goes to one hidden behind it.
+  pub(super) fn zoom_focused(&mut self) {
+    let Some(focused) = self.layout.focused() else {
+      return;
+    };
+    let moves = self
+      .zoomed()
+      .is_some_and(|zoom| zoom_follows(&zoom.address, zoom.tween.target(), focused));
+    if moves && let Some(zoom) = self.zoom.as_mut() {
+      zoom.address = focused.to_string();
+    }
   }
 
   /// Draws the pane over its tab, or puts it back where it was.
@@ -623,5 +638,36 @@ impl Workspace {
       _done: done,
     });
     cx.notify();
+  }
+}
+
+/// Whether a zoom on `address` shows among the active tab's `shown` panes: a pane alone in its tab
+/// has nothing to be zoomed over.
+fn zoom_in_sight(address: &str, shown: &[&str]) -> bool {
+  shown.len() > 1 && shown.contains(&address)
+}
+
+/// Whether a zoom on `address`, heading for `target`, moves to the `focused` pane. One shrinking
+/// back stays on its pane until it is in place.
+fn zoom_follows(address: &str, target: f32, focused: &str) -> bool {
+  target > 0.0 && address != focused
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn a_zoom_shows_only_over_other_panes_of_its_tab() {
+    assert!(zoom_in_sight("a", &["a", "b"]));
+    assert!(!zoom_in_sight("a", &["a"]));
+    assert!(!zoom_in_sight("c", &["a", "b"]));
+  }
+
+  #[test]
+  fn a_zoom_follows_the_focus_unless_it_is_shrinking_or_already_there() {
+    assert!(zoom_follows("a", 1.0, "b"));
+    assert!(!zoom_follows("a", 0.0, "b"));
+    assert!(!zoom_follows("a", 1.0, "a"));
   }
 }
