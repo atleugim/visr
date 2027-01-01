@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-31
+
 ### Added
 
 - Folders and tabs can be pinned to the top of the sidebar, in the order you like
@@ -301,7 +303,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Reload the theme with a shortcut, so edits to its file show without a restart
 - Your own themes in the `themes` folder next to `config.toml`
 
-[Unreleased]: https://github.com/atleugim/visr/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/atleugim/visr/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/atleugim/visr/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/atleugim/visr/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/atleugim/visr/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/atleugim/visr/compare/v0.4.1...v0.5.0
