@@ -8,6 +8,7 @@ use hc_client::chan::Receiver;
 use super::document::keeps_document;
 use super::more_menu::terminal_dir;
 use super::*;
+use crate::unshifted::unshifted;
 
 impl Workspace {
   /// A new tab, its shell starting in `cwd` (the default one when `None`).
@@ -431,10 +432,11 @@ impl Workspace {
     if self.renaming.is_some() {
       return;
     }
-    let action = self
-      .config
-      .keys
-      .action(&input::key_press(&event.keystroke))
+    let keys = &self.config.keys;
+    let keystroke = &event.keystroke;
+    let base = input::shifted_base(keystroke, window.modifiers(), unshifted);
+    let action = keys
+      .action(&input::bound_press(keystroke, base, keys))
       // With the graph view off its keys are the terminal's.
       .filter(|action| *action != Action::ToggleGraph || self.config.graph_view);
     if let Some(action) = action {
@@ -447,7 +449,6 @@ impl Workspace {
       self.run_action(action, window, cx);
       return;
     }
-    let keystroke = &event.keystroke;
     // Shift is let through, as it types + on many keyboards.
     let modifiers = gpui::Modifiers {
       shift: false,

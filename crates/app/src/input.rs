@@ -219,6 +219,31 @@ pub(crate) fn key_press(keystroke: &Keystroke) -> config::KeyPress {
   }
 }
 
+/// The press as `keys` knows it. GPUI names a symbol or digit pressed with shift by the character
+/// it types and drops the shift, so on Windows Ctrl+Shift+, arrives as Ctrl+<, while the keymap
+/// writes `ctrl-shift-,`. The press as GPUI names it wins when it is bound, so `ctrl-+` and keys
+/// recorded that way still match. `base` is what `shifted_base` says of the keystroke.
+pub(crate) fn bound_press(
+  keystroke: &Keystroke,
+  base: Option<char>,
+  keys: &config::Keymap,
+) -> config::KeyPress {
+  let press = key_press(keystroke);
+  let Some(base) = base.filter(|base| single_char(&keystroke.key) != Some(*base)) else {
+    return press;
+  };
+  let unshifted = config::KeyPress {
+    key: base.to_string(),
+    shift: true,
+    ..press.clone()
+  };
+  if keys.action(&press).is_none() && keys.action(&unshifted).is_some() {
+    unshifted
+  } else {
+    press
+  }
+}
+
 /// The `(row, col)` under a point in the terminal, clamped to the grid; `size` is `(cols, rows)`.
 pub(crate) fn cell_at(
   x: f32,
@@ -401,6 +426,38 @@ mod tests {
       );
     }
     assert_eq!(bytes("cmd-k", Platform::MacOs), None);
+  }
+
+  #[test]
+  fn a_symbol_with_shift_finds_the_shortcut_written_with_its_own_key() {
+    use config::{Action, KeySetting, Keymap};
+    let press = |text| key_press(&Keystroke::parse(text).expect("valid"));
+    let mut keys = Keymap::defaults();
+    for (action, text) in [
+      (Action::OpenSettings, "ctrl-shift-,"),
+      (Action::IncreaseFontSize, "ctrl-+"),
+      (Action::DecreaseFontSize, "ctrl-shift-="),
+    ] {
+      keys.set(action, &KeySetting::Key(press(text)));
+    }
+    for (keystroke, base, expected) in [
+      // What GPUI says of Ctrl+Shift+, on Windows.
+      ("ctrl-<", Some(','), "ctrl-shift-,"),
+      // As GPUI names it wins when both are bound.
+      ("ctrl-+", Some('='), "ctrl-+"),
+      // Nothing is bound to either: kept as GPUI names it.
+      ("ctrl-:", Some(';'), "ctrl-:"),
+      // The system couldn't tell the key.
+      ("ctrl-<", Some('<'), "ctrl-<"),
+      ("ctrl-<", None, "ctrl-<"),
+    ] {
+      let pressed = Keystroke::parse(keystroke).expect("valid");
+      assert_eq!(
+        bound_press(&pressed, base, &keys),
+        press(expected),
+        "{keystroke} {base:?}"
+      );
+    }
   }
 
   #[test]

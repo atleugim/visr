@@ -10,6 +10,7 @@ use ui::tokens::ControlSize;
 use super::appearance_view::{Row, section_title, setting_note, setting_warning, text_button};
 use super::settings::Settings;
 use super::*;
+use crate::unshifted::unshifted;
 
 /// Room for the longest text a shortcut shows, "Press a shortcut…", so the column never moves.
 const SHORTCUT_WIDTH: f32 = 136.0;
@@ -166,11 +167,17 @@ impl Settings {
       self.set_key(action, KeySetting::Unbound, window, cx);
       return;
     }
-    let press = input::key_press(keystroke);
-    let quit = self
-      .workspace
-      .read(cx)
-      .is_ok_and(|workspace| workspace.config.keys.action(&press) == Some(Action::Quit));
+    // Named as the keymap has it, so a key another action has is seen as taken.
+    let base = input::shifted_base(keystroke, window.modifiers(), unshifted);
+    let (press, quit) = match self.workspace.read(cx) {
+      Ok(workspace) => {
+        let keys = &workspace.config.keys;
+        let press = input::bound_press(keystroke, base, keys);
+        let quit = keys.action(&press) == Some(Action::Quit);
+        (press, quit)
+      }
+      Err(_) => (input::key_press(keystroke), false),
+    };
     let refused = match refusal(&press) {
       Some(why) => Some(why.to_string()),
       None => quit.then(|| format!("{} is kept for Quit.", press.label())),
