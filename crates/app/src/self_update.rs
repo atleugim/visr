@@ -22,6 +22,11 @@ const MOUNT: &str = "image";
 const DOWNLOAD: &str = "visr-update";
 /// The start of the name of the folder beside the app, where the new one waits to take its place.
 const ASIDE: &str = ".visr-update";
+/// What registers an app with macOS, which then reads its icon again.
+const LSREGISTER: &str = "/System/Library/Frameworks/CoreServices.framework/Frameworks/\
+                          LaunchServices.framework/Support/lsregister";
+/// How long registering the new app may hold up its restart.
+const REGISTER_LIMIT: Duration = Duration::from_secs(10);
 /// A folder older than this was left by a Visr that quit halfway, not by one still at work.
 const LEFT_BEHIND: Duration = Duration::from_secs(24 * 60 * 60);
 /// The Windows installer leaves its uninstaller beside the executable.
@@ -362,6 +367,32 @@ fn replace_app(staged: Staged, app: &Path) -> Result<(), String> {
   swapped.map_err(failed)
 }
 
+/// Registers the app that `replace` put in place with macOS again, which keeps an app's icon by its
+/// path. A failure only leaves the new icon for the next launch, so it is left out, and the restart
+/// never waits longer than `REGISTER_LIMIT`.
+pub(crate) fn register(app: &Path) {
+  let mut command = Command::new(LSREGISTER);
+  command.arg("-f").arg(app);
+  if let Ok((events, cancel)) = install::run(command) {
+    wait_or_stop(&events, &cancel, REGISTER_LIMIT);
+  }
+}
+
+/// Waits for a program started with `install::run` to end, and stops it once `limit` has passed.
+fn wait_or_stop(events: &Receiver<Event>, cancel: &Cancel, limit: Duration) {
+  let deadline = Instant::now() + limit;
+  loop {
+    match events.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+      Ok(Event::Line(_)) => {}
+      Ok(Event::Finished(_)) | Err(RecvTimeoutError::Disconnected) => return,
+      Err(RecvTimeoutError::Timeout) => {
+        cancel.cancel();
+        return;
+      }
+    }
+  }
+}
+
 /// Moves `app` to `old` and `new` to where it was, or leaves things as they were.
 fn swap(app: &Path, new: &Path, old: &Path) -> Result<(), String> {
   let said = |error: io::Error| error.to_string();
@@ -402,6 +433,25 @@ fn tool<S: AsRef<OsStr>>(
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn a_program_that_takes_too_long_is_stopped() {
+    let (program, args): (PathBuf, &[&str]) = if cfg!(windows) {
+      (system_program("ping.exe"), &["-n", "20", "127.0.0.1"])
+    } else {
+      ("/bin/sleep".into(), &["20"])
+    };
+    let mut command = Command::new(program);
+    command.args(args);
+    let (events, cancel) = install::run(command).expect("it starts");
+    let started = Instant::now();
+    wait_or_stop(&events, &cancel, Duration::from_millis(200));
+    let ended = events
+      .iter()
+      .any(|event| matches!(event, Event::Finished(_)));
+    // It would run for 20 seconds if it wasn't stopped.
+    assert!(ended && started.elapsed() < Duration::from_secs(5));
+  }
 
   #[test]
   fn only_an_executable_in_an_app_has_one() {

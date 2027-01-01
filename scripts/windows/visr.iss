@@ -24,6 +24,8 @@ AppPublisher={#AppName}
 DefaultDirName={localappdata}\Programs\{#AppName}
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\{#AppExeName}
+; Explorer caches icons by path: this tells it they changed after installing, before Visr opens.
+ChangesAssociations=yes
 SetupIconFile=..\..\packaging\windows\visr.ico
 OutputDir={#OutputDir}
 OutputBaseFilename={#SetupName}
