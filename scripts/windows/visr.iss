@@ -24,6 +24,8 @@ AppPublisher={#AppName}
 DefaultDirName={localappdata}\Programs\{#AppName}
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\{#AppExeName}
+; Explorer caches icons by path: this tells it they changed after installing, before Visr opens.
+ChangesAssociations=yes
 SetupIconFile=..\..\packaging\windows\visr.ico
 OutputDir={#OutputDir}
 OutputBaseFilename={#SetupName}
@@ -59,6 +61,8 @@ Filename: "{app}\{#AppExeName}"; Description: "Launch Visr"; Flags: nowait posti
 const
   PROCESS_SYNCHRONIZE = $00100000;
   CLOSE_TIMEOUT = 30000;
+  SHCNE_UPDATEITEM = $00002000;
+  SHCNF_PATHW = $0005;
 
 var
   Installed: Boolean;
@@ -69,6 +73,29 @@ function WaitForSingleObject(Handle: THandle; Milliseconds: DWORD): DWORD;
   external 'WaitForSingleObject@kernel32.dll stdcall';
 function CloseHandle(Handle: THandle): BOOL;
   external 'CloseHandle@kernel32.dll stdcall';
+procedure SHChangeNotify(EventId: Integer; Flags: Cardinal; Item1: String; Item2: THandle);
+  external 'SHChangeNotify@shell32.dll stdcall';
+
+{ The taskbar keeps its own copy of a pinned app's icon, which ChangesAssociations leaves as it
+  was: only a notice about the pin itself renews it. Which pin is Visr's can't be told by its name,
+  and the notice changes nothing in the others. }
+procedure RefreshPinnedIcons;
+var
+  Folder: String;
+  Pin: TFindRec;
+begin
+  Folder := ExpandConstant('{userappdata}\Microsoft\Internet Explorer\Quick Launch\') +
+    'User Pinned\TaskBar\';
+  if not FindFirst(Folder + '*.lnk', Pin) then
+    Exit;
+  try
+    repeat
+      SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, Folder + Pin.Name, 0);
+    until not FindNext(Pin);
+  finally
+    FindClose(Pin);
+  end;
+end;
 
 { The process of the Visr that is updating, or 0 in any other install. }
 function UpdatingProcess: Integer;
@@ -98,7 +125,10 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
+  begin
     Installed := True;
+    RefreshPinnedIcons;
+  end;
 end;
 
 { Runs however Setup ends, where a [Run] entry would need it to succeed. }
