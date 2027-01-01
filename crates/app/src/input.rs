@@ -222,25 +222,21 @@ pub(crate) fn key_press(keystroke: &Keystroke) -> config::KeyPress {
 /// The press as `keys` knows it. GPUI names a symbol or digit pressed with shift by the character
 /// it types and drops the shift, so on Windows Ctrl+Shift+, arrives as Ctrl+<, while the keymap
 /// writes `ctrl-shift-,`. The press as GPUI names it wins when it is bound, so `ctrl-+` and keys
-/// recorded that way still match. `base` is what `shifted_base` says of the keystroke.
+/// recorded that way still match; a free one is recorded in the keymap's way. `base` is what
+/// `shifted_base` says of the keystroke.
 pub(crate) fn bound_press(
   keystroke: &Keystroke,
   base: Option<char>,
   keys: &config::Keymap,
 ) -> config::KeyPress {
   let press = key_press(keystroke);
-  let Some(base) = base.filter(|base| single_char(&keystroke.key) != Some(*base)) else {
-    return press;
-  };
-  let unshifted = config::KeyPress {
-    key: base.to_string(),
-    shift: true,
-    ..press.clone()
-  };
-  if keys.action(&press).is_none() && keys.action(&unshifted).is_some() {
-    unshifted
-  } else {
-    press
+  match base.filter(|base| single_char(&keystroke.key) != Some(*base)) {
+    Some(base) if keys.action(&press).is_none() => config::KeyPress {
+      key: base.to_string(),
+      shift: true,
+      ..press
+    },
+    _ => press,
   }
 }
 
@@ -445,8 +441,8 @@ mod tests {
       ("ctrl-<", Some(','), "ctrl-shift-,"),
       // As GPUI names it wins when both are bound.
       ("ctrl-+", Some('='), "ctrl-+"),
-      // Nothing is bound to either: kept as GPUI names it.
-      ("ctrl-:", Some(';'), "ctrl-:"),
+      // A free key, as it would be recorded.
+      ("ctrl-:", Some(';'), "ctrl-shift-;"),
       // The system couldn't tell the key.
       ("ctrl-<", Some('<'), "ctrl-<"),
       ("ctrl-<", None, "ctrl-<"),
