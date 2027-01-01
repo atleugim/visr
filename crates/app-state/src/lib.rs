@@ -363,7 +363,11 @@ pub fn running_program(terminal: &Terminal) -> Option<&str> {
   let shell = name.trim_start_matches('-').to_ascii_lowercase();
   let is_shell = SHELLS.contains(&shell.as_str());
   let is_option = |arg: &str| arg.starts_with('-') || (shell == "cmd" && arg.starts_with('/'));
-  let has_work = args.iter().any(|arg| !is_option(arg));
+  // PowerShell told not to exit waits for a command once it has run the one it was given, such as
+  // the prompt hook the core starts every PowerShell with.
+  let waits = matches!(shell.as_str(), "powershell" | "pwsh")
+    && args.iter().any(|arg| arg.eq_ignore_ascii_case("-NoExit"));
+  let has_work = !waits && args.iter().any(|arg| !is_option(arg));
   (!is_shell || has_work).then_some(name)
 }
 
@@ -398,6 +402,13 @@ mod tests {
       running_program(terminal).map(str::to_string)
     };
     let shell = &["/bin/zsh", "-l"][..];
+    // How the core starts a PowerShell, with its prompt hook cut short.
+    let pwsh = &[
+      "C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe",
+      "-NoExit",
+      "-Command",
+      "$global:__hc_prompt = $function:prompt; function global:prompt { ... }",
+    ][..];
     for (launched, foreground, expected) in [
       (shell, Some(("zsh", shell)), None),
       (shell, Some(("-zsh", &["-zsh"][..])), None),
@@ -405,6 +416,9 @@ mod tests {
       (&["C:\\Windows\\PowerShell.exe", "-NoLogo"], None, None),
       (&["C:\\Windows\\CMD.EXE", "/K"], None, None),
       (&["cmd.exe", "/K", "build.bat"], None, Some("cmd")),
+      (pwsh, Some(("pwsh.exe", pwsh)), None),
+      (&["powershell.exe", "-noexit", "-Command", "ls"], None, None),
+      (&["pwsh.exe", "-Command", "build.ps1"], None, Some("pwsh")),
       (shell, Some(("vim", &["vim", "a.txt"])), Some("vim")),
       (shell, Some(("bash", &["bash", "build.sh"])), Some("bash")),
       (shell, Some(("zsh", &[])), None),
