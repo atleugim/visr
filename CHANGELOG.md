@@ -7,6 +7,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows, shortcuts with Shift and a symbol or number, such as Ctrl+Shift+, for Settings, work
+  instead of typing into the terminal
+
 ## [0.7.0] - 2026-12-31
 
 ### Added
