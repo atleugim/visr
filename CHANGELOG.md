@@ -11,7 +11,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - On Windows, shortcuts with Shift and a symbol or number, such as Ctrl+Shift+, for Settings, work
   instead of typing into the terminal
-- After an update, the Dock and the taskbar show the new version's icon right away
+- On Windows, the taskbar and the Start menu show the new version's icon right after an update
 
 ## [0.7.0] - 2026-12-31
 

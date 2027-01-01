@@ -172,14 +172,7 @@ impl Workspace {
         .background_executor()
         .spawn({
           let app = app.clone();
-          async move {
-            let replaced = self_update::replace(staged, &app);
-            // On Windows the installer does it, once it has installed.
-            if replaced.is_ok() && !cfg!(windows) {
-              self_update::register(&app);
-            }
-            replaced
-          }
+          async move { self_update::replace(staged, &app) }
         })
         .await;
       let _ = this.update(cx, |workspace, cx| match replaced {
