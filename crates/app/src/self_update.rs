@@ -449,7 +449,6 @@ mod tests {
     let ended = events
       .iter()
       .any(|event| matches!(event, Event::Finished(_)));
-    // It would run for 20 seconds if it wasn't stopped.
     assert!(ended && started.elapsed() < Duration::from_secs(5));
   }
 
