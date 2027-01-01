@@ -334,6 +334,9 @@ const SHELLS: &[&str] = &[
   "zsh",
 ];
 
+/// How the prompt hook the core starts PowerShell with begins (`own_shell` in herdr-core).
+const CORE_PROMPT_HOOK: &str = "$global:__hc_prompt";
+
 /// The program that would be lost if the terminal ended now. `None` when it already ended, or when
 /// it is only a shell waiting for a command. A shell given something to run, like a script, counts.
 /// The core reports the foreground program alone, so a job in a shell's background isn't seen.
@@ -363,12 +366,17 @@ pub fn running_program(terminal: &Terminal) -> Option<&str> {
   let shell = name.trim_start_matches('-').to_ascii_lowercase();
   let is_shell = SHELLS.contains(&shell.as_str());
   let is_option = |arg: &str| arg.starts_with('-') || (shell == "cmd" && arg.starts_with('/'));
-  // PowerShell told not to exit waits for a command once it has run the one it was given, such as
-  // the prompt hook the core starts every PowerShell with.
-  let waits = matches!(shell.as_str(), "powershell" | "pwsh")
-    && args.iter().any(|arg| arg.eq_ignore_ascii_case("-NoExit"));
-  let has_work = !waits && args.iter().any(|arg| !is_option(arg));
+  let core_powershell = matches!(shell.as_str(), "powershell" | "pwsh") && is_core_powershell(args);
+  let has_work = !core_powershell && args.iter().any(|arg| !is_option(arg));
   (!is_shell || has_work).then_some(name)
+}
+
+/// Whether these are the arguments the core starts every PowerShell with: its prompt hook, which
+/// returns at once and leaves PowerShell waiting for a command. Any other command given with
+/// `-NoExit` may still be running, as PowerShell runs scripts in its own process.
+fn is_core_powershell(args: &[String]) -> bool {
+  matches!(args, [stay, command, hook]
+    if stay == "-NoExit" && command == "-Command" && hook.starts_with(CORE_PROMPT_HOOK))
 }
 
 /// A command's name, without its folder or a program's extension.
@@ -417,8 +425,22 @@ mod tests {
       (&["C:\\Windows\\CMD.EXE", "/K"], None, None),
       (&["cmd.exe", "/K", "build.bat"], None, Some("cmd")),
       (pwsh, Some(("pwsh.exe", pwsh)), None),
-      (&["powershell.exe", "-noexit", "-Command", "ls"], None, None),
       (&["pwsh.exe", "-Command", "build.ps1"], None, Some("pwsh")),
+      (
+        &["powershell.exe", "-NoExit", "-Command", "ls"],
+        None,
+        Some("powershell"),
+      ),
+      (
+        &["pwsh.exe", "-NoExit", "-File", "long.ps1"],
+        None,
+        Some("pwsh"),
+      ),
+      (
+        &["pwsh.exe", "-File", "work.ps1", "-NoExit"],
+        None,
+        Some("pwsh"),
+      ),
       (shell, Some(("vim", &["vim", "a.txt"])), Some("vim")),
       (shell, Some(("bash", &["bash", "build.sh"])), Some("bash")),
       (shell, Some(("zsh", &[])), None),
