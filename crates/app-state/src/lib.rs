@@ -366,9 +366,21 @@ pub fn running_program(terminal: &Terminal) -> Option<&str> {
   let shell = name.trim_start_matches('-').to_ascii_lowercase();
   let is_shell = SHELLS.contains(&shell.as_str());
   let is_option = |arg: &str| arg.starts_with('-') || (shell == "cmd" && arg.starts_with('/'));
-  let core_powershell = matches!(shell.as_str(), "powershell" | "pwsh") && is_core_powershell(args);
+  let core_powershell = matches!(shell.as_str(), "powershell" | "pwsh")
+    && is_core_powershell(args)
+    && !terminal
+      .argv
+      .first()
+      .is_some_and(|command| is_from_store(command));
   let has_work = !core_powershell && args.iter().any(|arg| !is_option(arg));
   (!is_shell || has_work).then_some(name)
+}
+
+/// Whether a program is an app from the Microsoft Store. The core can't see what a Store
+/// PowerShell runs (herdr-core#340): it keeps reporting the shell, even with a program running in
+/// it, so such a shell can't be taken to be waiting for a command.
+fn is_from_store(command: &str) -> bool {
+  command.to_ascii_lowercase().contains("\\windowsapps\\")
 }
 
 /// Whether these are the arguments the core starts every PowerShell with: its prompt hook, which
@@ -411,11 +423,18 @@ mod tests {
     };
     let shell = &["/bin/zsh", "-l"][..];
     // How the core starts a PowerShell, with its prompt hook cut short.
+    let hook = "$global:__hc_prompt = $function:prompt; function global:prompt { ... }";
     let pwsh = &[
+      "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+      "-NoExit",
+      "-Command",
+      hook,
+    ][..];
+    let store_pwsh = &[
       "C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe",
       "-NoExit",
       "-Command",
-      "$global:__hc_prompt = $function:prompt; function global:prompt { ... }",
+      hook,
     ][..];
     for (launched, foreground, expected) in [
       (shell, Some(("zsh", shell)), None),
@@ -425,6 +444,7 @@ mod tests {
       (&["C:\\Windows\\CMD.EXE", "/K"], None, None),
       (&["cmd.exe", "/K", "build.bat"], None, Some("cmd")),
       (pwsh, Some(("pwsh.exe", pwsh)), None),
+      (store_pwsh, Some(("pwsh.exe", store_pwsh)), Some("pwsh")),
       (&["pwsh.exe", "-Command", "build.ps1"], None, Some("pwsh")),
       (
         &["powershell.exe", "-NoExit", "-Command", "ls"],
