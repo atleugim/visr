@@ -334,6 +334,9 @@ const SHELLS: &[&str] = &[
   "zsh",
 ];
 
+/// How the prompt hook the core starts PowerShell with begins (`own_shell` in herdr-core).
+const CORE_PROMPT_HOOK: &str = "$global:__hc_prompt";
+
 /// The program that would be lost if the terminal ended now. `None` when it already ended, or when
 /// it is only a shell waiting for a command. A shell given something to run, like a script, counts.
 /// The core reports the foreground program alone, so a job in a shell's background isn't seen.
@@ -363,8 +366,29 @@ pub fn running_program(terminal: &Terminal) -> Option<&str> {
   let shell = name.trim_start_matches('-').to_ascii_lowercase();
   let is_shell = SHELLS.contains(&shell.as_str());
   let is_option = |arg: &str| arg.starts_with('-') || (shell == "cmd" && arg.starts_with('/'));
-  let has_work = args.iter().any(|arg| !is_option(arg));
+  let core_powershell = matches!(shell.as_str(), "powershell" | "pwsh")
+    && is_core_powershell(args)
+    && !terminal
+      .argv
+      .first()
+      .is_some_and(|command| is_from_store(command));
+  let has_work = !core_powershell && args.iter().any(|arg| !is_option(arg));
   (!is_shell || has_work).then_some(name)
+}
+
+/// Whether a program is an app from the Microsoft Store. The core can't see what a Store
+/// PowerShell runs (herdr-core#340): it keeps reporting the shell, even with a program running in
+/// it, so such a shell can't be taken to be waiting for a command.
+fn is_from_store(command: &str) -> bool {
+  command.to_ascii_lowercase().contains("\\windowsapps\\")
+}
+
+/// Whether these are the arguments the core starts every PowerShell with: its prompt hook, which
+/// returns at once and leaves PowerShell waiting for a command. Any other command given with
+/// `-NoExit` may still be running, as PowerShell runs scripts in its own process.
+fn is_core_powershell(args: &[String]) -> bool {
+  matches!(args, [stay, command, hook]
+    if stay == "-NoExit" && command == "-Command" && hook.starts_with(CORE_PROMPT_HOOK))
 }
 
 /// A command's name, without its folder or a program's extension.
@@ -398,6 +422,20 @@ mod tests {
       running_program(terminal).map(str::to_string)
     };
     let shell = &["/bin/zsh", "-l"][..];
+    // How the core starts a PowerShell, with its prompt hook cut short.
+    let hook = "$global:__hc_prompt = $function:prompt; function global:prompt { ... }";
+    let pwsh = &[
+      "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+      "-NoExit",
+      "-Command",
+      hook,
+    ][..];
+    let store_pwsh = &[
+      "C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe",
+      "-NoExit",
+      "-Command",
+      hook,
+    ][..];
     for (launched, foreground, expected) in [
       (shell, Some(("zsh", shell)), None),
       (shell, Some(("-zsh", &["-zsh"][..])), None),
@@ -405,6 +443,24 @@ mod tests {
       (&["C:\\Windows\\PowerShell.exe", "-NoLogo"], None, None),
       (&["C:\\Windows\\CMD.EXE", "/K"], None, None),
       (&["cmd.exe", "/K", "build.bat"], None, Some("cmd")),
+      (pwsh, Some(("pwsh.exe", pwsh)), None),
+      (store_pwsh, Some(("pwsh.exe", store_pwsh)), Some("pwsh")),
+      (&["pwsh.exe", "-Command", "build.ps1"], None, Some("pwsh")),
+      (
+        &["powershell.exe", "-NoExit", "-Command", "ls"],
+        None,
+        Some("powershell"),
+      ),
+      (
+        &["pwsh.exe", "-NoExit", "-File", "long.ps1"],
+        None,
+        Some("pwsh"),
+      ),
+      (
+        &["pwsh.exe", "-File", "work.ps1", "-NoExit"],
+        None,
+        Some("pwsh"),
+      ),
       (shell, Some(("vim", &["vim", "a.txt"])), Some("vim")),
       (shell, Some(("bash", &["bash", "build.sh"])), Some("bash")),
       (shell, Some(("zsh", &[])), None),

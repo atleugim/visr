@@ -12,6 +12,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - On Windows, shortcuts with Shift and a symbol or number, such as Ctrl+Shift+, for Settings, work
   instead of typing into the terminal
 - On Windows, the taskbar and the Start menu show the new version's icon right after an update
+- On Windows, closing a PowerShell that waits for a command no longer asks first, except for the
+  one from the Microsoft Store, which still asks because what runs in it can't be seen yet
 
 ## [0.7.0] - 2026-12-31
 
